@@ -208,9 +208,14 @@ private void startScreens() {
     runtime.useMaps(new ScreenMapFrames.Packets());
     // 0.66.2: the wheel notches of one tick become one Scroll and one relayout
     runtime.coalesceWheel(task -> getServer().getScheduler().runTask(this, task));
+    // 0.74.0: no hotbar, hearts, XP bar or held item over PINNED screens (the client alone is told "spectator")
+    runtime.hideHudWhen(() -> getConfig().getBoolean("screens.hide-hud", true),
+            task -> { if (isEnabled()) getServer().getScheduler().runTask(this, task); });
     // 0.65.1: without Core's pack applied (declined, failed download or reload, not sent) screens fall back to the classic menu
     runtime.requirePack(main::packApplied);
     runtime.mapsDrawableFor(main::mapWidgetsDrawable);
+    // 0.74.0: on clients that cannot draw maps over the panel (26.3) the panel and fills are cut around the maps
+    runtime.autoMapHoles(() -> getConfig().getBoolean("screens.map-holes", true));
     // 0.62.0: screens.enabled false = no screens at all, screens.off = single menus or plugins; both show the fallback
     runtime.blockWhen((owner, keys) -> !getConfig().getBoolean("screens.enabled", true)
             || ScreenRuntime.listed(getConfig().getStringList("screens.off"), owner, keys));

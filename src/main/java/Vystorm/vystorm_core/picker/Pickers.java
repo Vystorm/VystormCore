@@ -63,6 +63,33 @@ public final class Pickers {
     /** From a chest menu, a command or anything else: {@code back} says where the player goes afterwards. */
     public static PickFlow world(Plugin owner, Player viewer, WorldPick pick, PickReturn back) { return runtime().world(owner, viewer, pick, back); }
 
+    /**
+     * From a panel handler: closes the panel, opens Core's item picker two ticks later (search by English name or id,
+     * categories, Recent, Favourites, the player's inventory, amount) and comes back to the same panel like
+     * {@link #players(PanelAction, PlayerPick)}. {@code pick} must come from {@link EntryPick#items}. Capability
+     * {@code item-picker}. @since 0.74.0
+     */
+    public static Result items(PanelAction from, EntryPick pick) { return runtime().entries(from, itemPick(pick)); }
+
+    /** The item picker from a chest menu, a command or anything else. @since 0.74.0 */
+    public static PickFlow items(Plugin owner, Player viewer, EntryPick pick, PickReturn back) { return runtime().entries(owner, viewer, itemPick(pick), back); }
+
+    /**
+     * From a panel handler: Core's registry picker for {@link EntryPick#of(Vystorm.vystorm_core.compat.registry.RegistryKind, Object)}
+     * (effects with level and duration, enchantments with the levels that apply to an item, entity types, biomes,
+     * attributes; items work too). Labels show in the player's language on screens, the search uses English names and
+     * ids. Capability {@code registry-picker}. @since 0.74.0
+     */
+    public static Result registry(PanelAction from, EntryPick pick) { return runtime().entries(from, pick); }
+
+    /** The registry picker from a chest menu, a command or anything else. @since 0.74.0 */
+    public static PickFlow registry(Plugin owner, Player viewer, EntryPick pick, PickReturn back) { return runtime().entries(owner, viewer, pick, back); }
+
+    private static EntryPick itemPick(EntryPick pick) {
+        if (pick.kind() != Vystorm.vystorm_core.compat.registry.RegistryKind.ITEM) throw new IllegalArgumentException("items(..) needs EntryPick.items(..)");
+        return pick;
+    }
+
     /** The flow this player is in, if any (a player picker or a world pick). */
     public static Optional<PickFlow> active(Player viewer) {
         PickerRuntime r = PickerRuntime.get();

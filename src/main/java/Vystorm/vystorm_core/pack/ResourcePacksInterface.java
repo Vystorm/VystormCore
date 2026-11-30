@@ -76,4 +76,13 @@ public interface ResourcePacksInterface {
 
     /** See {@link ResourcePacks#rebuildSoon}. */
     default void rebuildSoon() { ResourcePacks.rebuildSoon(); }
+
+    /** See {@link ResourcePacks#packId}. @since 0.73.1 */
+    default UUID packId() { return ResourcePacks.packId(); }
+
+    /** See {@link ResourcePacks#exclusive}. @since 0.73.1 */
+    default boolean exclusive() { return ResourcePacks.exclusive(); }
+
+    /** See {@link ResourcePacks#minecraftFiles}. @since 0.73.1 */
+    default List<String> minecraftFiles() { return ResourcePacks.minecraftFiles(); }
 }

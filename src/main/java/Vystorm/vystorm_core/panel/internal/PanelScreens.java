@@ -43,6 +43,8 @@ final class PanelScreens {
         final PanelScreenLayout.View view = new PanelScreenLayout.View();
         PanelScreenLayout.Result result;
         List<String> status = List.of();
+        /** 0.74.0: the widget under the pointer (for the wheel of a scrolling region). */
+        String hovered;
         ScreenSession screen;
         State(PanelHub.Session session) { this.session = session; }
     }
@@ -64,6 +66,20 @@ final class PanelScreens {
                 new Vystorm.vystorm_core.screen.internal.ScreenRuntime.Origin(key, p -> PanelOpener.open(p, reg, arg), true)).opened();
         if (opened && seed != null) seed.statusShown = true;
         return opened;
+    }
+
+    /**
+     * 0.74.0: the scrolling region the wheel moves: the one under the pointer, else the only region of a page that does
+     * not scroll itself; null = the page scrolls.
+     */
+    static String regionFor(PanelScreenLayout.Result result, String hovered) {
+        String r = hovered == null ? null : result.regionOf().get(hovered);
+        if (r != null && result.regionMax().getOrDefault(r, 0.0) > 0) return r;
+        if (result.maxScroll() <= 0) {
+            List<String> scrolling = result.regionMax().entrySet().stream().filter(e -> e.getValue() > 0).map(Map.Entry::getKey).toList();
+            if (scrolling.size() == 1) return scrolling.getFirst();
+        }
+        return null;
     }
 
     /** After a confirmation (its screen replaced the panel): show the panel again. */
@@ -97,6 +113,8 @@ final class PanelScreens {
             @Override public Component off() { return lang.component(player, "features.state-off"); }
             @Override public Component rows(int from, int to, int total) { return lang.component(player, "screen.list.position", "from", from, "to", to, "total", total); }
             @Override public Component listHelp(String kind) { return lang.component(player, "screen.list.help-" + kind); }
+            @Override public Object head(String playerId, String name) { return PanelHeads.head(playerId, name); }
+            @Override public Component back() { return lang.component(player, "menu.back"); }
             @Override public Object listIcon(String entryKey, org.bukkit.Material material) {
                 PanelOpener.ListIcons icons = PanelOpener.listIcons;
                 if (icons == null || entryKey == null) return material;
@@ -108,7 +126,8 @@ final class PanelScreens {
                 }
             }
         };
-        return PanelScreenLayout.layout(state.session.model, state.view, metrics, texts, state.status, PanelScreenLayout.listIds(state.session.doc));
+        return PanelScreenLayout.layout(state.session.model, state.view, metrics, texts, state.status, PanelScreenLayout.listIds(state.session.doc),
+                PanelScreenLayout.hints(state.session.doc));
     }
 
     private void handle(State state, ScreenInput input) {
@@ -120,11 +139,20 @@ final class PanelScreens {
             }
             case ScreenInput.Hover hover -> {
                 if (state.result == null || state.screen == null) return;
+                state.hovered = hover.widgetId();
                 Component hint = hover.widgetId() == null ? null : state.result.hints().get(hover.widgetId());
                 state.screen.setText(PanelScreenLayout.HINT, hint != null ? hint : state.result.hint());
             }
             case ScreenInput.Scroll scroll -> {
-                if (state.result == null || state.result.maxScroll() <= 0) return;
+                if (state.result == null) return;
+                String region = regionFor(state.result, state.hovered);
+                if (region != null) {
+                    double before = state.view.regions.getOrDefault(region, 0.0);
+                    double now = Math.max(0, Math.min(state.result.regionMax().getOrDefault(region, 0.0), before + scroll.delta() * 0.12));
+                    if (now != before) { state.view.regions.put(region, now); relayout(state); }
+                    return;
+                }
+                if (state.result.maxScroll() <= 0) return;
                 double before = state.view.scroll;
                 state.view.scroll = Math.max(0, Math.min(state.result.maxScroll(), before + scroll.delta() * 0.12));
                 if (state.view.scroll != before) relayout(state);

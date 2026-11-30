@@ -73,6 +73,27 @@ public final class ScreenRuntime {
         return px;
     }
 
+    /**
+     * 0.74.0: {@link #textWidth(String)} of a component, plus one text pixel per bold glyph (the font draws bold one
+     * pixel wider). Without it a bold title was placed for its plain width: the text display grew to both sides and a
+     * START-aligned bold title ran left over the page icon.
+     */
+    public static int textWidth(net.kyori.adventure.text.Component text) {
+        int[] bold = {0};
+        countBold(text, false, bold);
+        return textWidth(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(text)) + bold[0];
+    }
+
+    private static void countBold(net.kyori.adventure.text.Component c, boolean inherited, int[] out) {
+        net.kyori.adventure.text.format.TextDecoration.State s = c.decoration(net.kyori.adventure.text.format.TextDecoration.BOLD);
+        boolean bold = s == net.kyori.adventure.text.format.TextDecoration.State.TRUE || (s == net.kyori.adventure.text.format.TextDecoration.State.NOT_SET && inherited);
+        if (bold && c instanceof net.kyori.adventure.text.TextComponent t) {
+            String content = t.content();
+            for (int i = 0; i < content.length(); i++) if (content.charAt(i) != ' ' && content.charAt(i) != '\n') out[0]++;
+        }
+        for (net.kyori.adventure.text.Component child : c.children()) countBold(child, bold, out);
+    }
+
     private final Plugin core;
     private final ScreenEntities entities;
     private final LongSupplier clock;
@@ -103,6 +124,32 @@ public final class ScreenRuntime {
         this.classic = classic;
         this.tag = ScreenEntities.tag(core);
         this.hiding = new HandHiding(line -> { try { core.getLogger().warning("[Screens] " + line); } catch (RuntimeException noLog) { } });
+        this.hud.onClick(this::onAttackKey);
+    }
+
+    /** 0.74.0: the vanilla HUD off PINNED screens (see {@link ScreenHud}); off until {@link #hideHudWhen}. */
+    private final ScreenHud hud = new ScreenHud();
+
+    /**
+     * 0.74.0: while a PINNED screen is open, this player's client is told it is a spectator (only the client; the server
+     * keeps the real game mode), so it draws no hotbar, hearts, food, XP bar, hand or held item over the screen.
+     * {@code enabled} is asked at every open ({@code screens.hide-hud}); {@code serverThread} runs a task on the server thread.
+     */
+    public void hideHudWhen(java.util.function.BooleanSupplier enabled, java.util.function.Consumer<Runnable> serverThread) {
+        hud.use(new ScreenHud.Live(), enabled, serverThread);
+    }
+
+    /** Tests: the HUD presentation with a stand-in connection. */
+    void useHud(ScreenHud.Client client, java.util.function.BooleanSupplier enabled) { hud.use(client, enabled, Runnable::run); }
+
+    /** True while the client of this player is told it is a spectator for a screen. */
+    boolean hudHidden(Player player) { return hud.holds(player); }
+
+    /** The client of a player with a hidden HUD pressed the attack key: a left click on the screen. */
+    void onAttackKey(Player player) {
+        Session session = sessions.get(player.getUniqueId());
+        if (session == null || session.interaction == null) return;
+        onClick(player, session.interaction, false);
     }
 
     /** 0.71.1: invisible flag, player weather and held slot changed for PINNED screens, kept once per player. */
@@ -144,6 +191,10 @@ public final class ScreenRuntime {
     void onGameMode(Player player, org.bukkit.GameMode next) {
         if (next == org.bukkit.GameMode.SPECTATOR && sessions.containsKey(player.getUniqueId())) close(player, ScreenInput.Reason.COMMAND);
         else if (next != org.bukkit.GameMode.SPECTATOR && player.getGameMode() == org.bukkit.GameMode.SPECTATOR) recheckInvisible(player);
+        // 0.74.0: the server's own game mode packet (sent after this event) shows the HUD again: hide it once more after it
+        if (next != org.bukkit.GameMode.SPECTATOR && hud.holds(player)) {
+            try { later.accept(() -> hud.again(player)); } catch (RuntimeException | LinkageError schedulerGone) { }
+        }
     }
 
     public static ScreenRuntime get() {
@@ -157,7 +208,7 @@ public final class ScreenRuntime {
         if (instance != null) {
             // 0.71.1: plugin disable and server stop run before the players are saved: nobody keeps Core's changes
             try { instance.closeAll(ScreenInput.Reason.PLUGIN); }
-            finally { instance.hiding.releaseAll(); }
+            finally { instance.hiding.releaseAll(); instance.hud.releaseAll(List.of()); }
         }
         instance = null;
     }
@@ -299,6 +350,24 @@ public final class ScreenRuntime {
 
     public void mapsDrawableFor(Predicate<Player> drawable) { mapsDrawable = drawable == null ? p -> true : drawable; }
 
+    private volatile java.util.function.BooleanSupplier autoMapHoles = () -> false;
+
+    /**
+     * 0.74.0 ({@code screens.map-holes}): when true, PINNED screens with a map widget cut the panel background and any
+     * fill around their maps for every player whose client cannot draw maps over the panel ({@link #mapsDrawableFor},
+     * 26.3), so the maps show there too. Asked when a screen opens. Default: off (tests); the live server reads the config.
+     */
+    public void autoMapHoles(java.util.function.BooleanSupplier on) { autoMapHoles = on == null ? () -> false : on; }
+
+    /** Whether a screen opened now for {@code player} cuts holes for its maps: asked by the paint demo, or automatic on a client that cannot draw maps. */
+    boolean holesWanted(Player player) {
+        if (holesFor.contains(player.getUniqueId())) return true;
+        boolean auto;
+        try { auto = autoMapHoles.getAsBoolean(); } catch (RuntimeException failed) { auto = false; }
+        if (!auto) return false;
+        try { return !mapsDrawable.test(player); } catch (RuntimeException failed) { return false; }
+    }
+
     /** True for refusals that already explain themselves elsewhere and need no chat line (screens off, no pack). */
     public static boolean silentRefusal(String key) { return REFUSED_OFF.equals(key) || REFUSED_PACK.equals(key) || REFUSED_SPECTATOR.equals(key); }
 
@@ -411,6 +480,15 @@ public final class ScreenRuntime {
      * chest shown as a screen): when it is refused the chest simply stays, so there is nothing to explain.
      */
     public ScreenOpenResult open(Plugin owner, Player player, ScreenSpec spec, Origin origin, boolean tellRefusal) {
+        // 0.74.0: a screen that replaces a PINNED one takes its hidden HUD over (no HUD flash between the two); when the
+        // new one does not hide it (refused, FLOATING), the HUD comes back at the end of this call
+        Object bridge = null;
+        if (sessions.containsKey(player.getUniqueId()) && hud.holds(player)) { bridge = new Object(); hud.handOver(player, bridge); }
+        try { return openReplacing(owner, player, spec, origin, tellRefusal); }
+        finally { if (bridge != null) hud.show(player, bridge); }
+    }
+
+    private ScreenOpenResult openReplacing(Plugin owner, Player player, ScreenSpec spec, Origin origin, boolean tellRefusal) {
         // 0.60.0: a new screen replaces the one that is open (like opening another inventory). Before, the open
         // screen made every further open fall back to the classic menu without a word ("/vmenu opens the wrong menu").
         if (sessions.containsKey(player.getUniqueId())) close(player, ScreenInput.Reason.PLUGIN);
@@ -518,7 +596,7 @@ public final class ScreenRuntime {
         Session session = sessions.remove(id);
         if (reason == ScreenInput.Reason.QUIT) lastRefusalNotice.remove(id);
         if (session == null) {
-            if (reason == ScreenInput.Reason.QUIT) { lastLeftClick.remove(id); lastClick.remove(id); guards.remove(id); hiding.release(player); }
+            if (reason == ScreenInput.Reason.QUIT) { lastLeftClick.remove(id); lastClick.remove(id); guards.remove(id); hiding.release(player); hud.release(player); }
             return;
         }
         try {
@@ -834,6 +912,7 @@ public final class ScreenRuntime {
         }
 
         void showHand() {
+            hud.show(player, this);   // 0.74.0: only when this screen is the one holding the HUD
             showOffHand();   // first: also when hiding the main hand failed after the off hand was hidden
             if (!handHidden) return;
             handHidden = false;
@@ -887,13 +966,16 @@ public final class ScreenRuntime {
             this.anchorYaw = eye.getYaw();
             this.anchorPitch = Math.max(-60f, Math.min(60f, eye.getPitch()));
             this.layout = withBack(player, origin, spec.layout());
-            this.holesAsked = holesFor.contains(player.getUniqueId());
+            this.holesAsked = holesWanted(player);
             for (ScreenWidget widget : layout.widgets()) widgets.put(widget.id(), widget);
         }
 
         void build() {
             mount = entities.mount(player, saved);
             if (mount != null) mount.addPassenger(player);
+            // 0.74.0: at once, not with the visuals: a screen that replaces another one takes the hidden HUD over in the
+            // same tick, so the HUD does not flash between two screens
+            if (mode == ScreenSpec.Mode.PINNED) hud.hide(player, this);
             // 0.65.0: the click box is spawned at once, not with the visuals two ticks later. When this screen replaces
             // another one, the old box goes and the new one comes in the same tick, so the mouse button that is still
             // down from the click never finds the world behind the screens. The player is inside the box either way
@@ -901,6 +983,9 @@ public final class ScreenRuntime {
             interaction = entities.interaction(player, eye.clone().subtract(0, 1.5, 0), 3f, 3f);
             later.accept(() -> {
                 if (!open) return;
+                // 0.74.0: the game shows "Press Left Shift to dismount" for 3 s after every mount, over the screen's
+                // footer; an empty action bar replaces that overlay at once
+                if (mount != null) Vystorm.vystorm_core.compat.PlatformCompat.sendActionBar(player, net.kyori.adventure.text.Component.empty());
                 Location seated = player.getEyeLocation().clone();
                 seated.setYaw(anchorYaw);
                 seated.setPitch(eye.getPitch());
@@ -913,9 +998,7 @@ public final class ScreenRuntime {
             hideHand();
             hideNearBlocks();
             centreClickBox();
-            holes = mode == ScreenSpec.Mode.PINNED && holesAsked && maps.supported()
-                    && widgets.values().stream().anyMatch(w -> w.kind() == ScreenWidget.Kind.MAP);
-            if (holes) { try { mapsBeforeText = !mapsDrawable.test(player); } catch (RuntimeException failed) { mapsBeforeText = false; } }
+            updateHoles();
             if (mode == ScreenSpec.Mode.PINNED && spec.backdrop() != ScreenSpec.Backdrop.NONE) backdrop = entities.text(player, panelLocation(), this::placeBackdrop);
             background = entities.text(player, panelLocation(), d -> placeBackground(d));
             spawnBackgroundParts();
@@ -1010,8 +1093,47 @@ public final class ScreenRuntime {
 
         // -- C0 experiment: panel holes over map widgets (26.3 draws maps before see-through text) --
 
-        /** True for a screen of a player in {@link #holesFor} that has a map widget (set when the visuals are built). */
+        /**
+         * True for a PINNED screen that cuts holes ({@link #holesWanted}) and has a map widget; set when the visuals are
+         * built and again with every new layout (0.74.0: a layout may gain or lose its map).
+         */
         boolean holes;
+
+        private void updateHoles() {
+            holes = mode == ScreenSpec.Mode.PINNED && holesAsked && maps.supported()
+                    && widgets.values().stream().anyMatch(w -> w.kind() == ScreenWidget.Kind.MAP);
+            if (holes) { try { mapsBeforeText = !mapsDrawable.test(player); } catch (RuntimeException failed) { mapsBeforeText = false; } }
+        }
+
+        /** Extra rectangles of fills that a map cut into pieces (0.74.0), per widget id; the widget's box carries the first. */
+        final Map<String, List<TextDisplay>> boxParts = new LinkedHashMap<>();
+
+        /** The map widgets in centre-origin panel units {x0, y0, x1, y1} (y up). */
+        private List<double[]> mapRects() {
+            List<double[]> maps = new java.util.ArrayList<>();
+            for (ScreenWidget w : widgets.values()) {
+                if (w.kind() != ScreenWidget.Kind.MAP) continue;
+                double x0 = w.u() - layout.width() / 2, top = layout.height() / 2 - w.v();
+                maps.add(new double[] { x0, top - w.height(), x0 + w.width(), top });
+            }
+            return maps;
+        }
+
+        /**
+         * The rectangles a widget's box is drawn as, centre-origin {x0, y0, x1, y1}: the whole box, or with holes for a
+         * FILL the parts beside the maps (empty = the maps cover it all). 26.3 draws see-through text after the maps, so a
+         * fill over a map (a tutorial's picture frame, a plugin's detail pane) would cover it like the panel did.
+         */
+        List<double[]> boxPieces(ScreenWidget widget) {
+            double[] whole = whole(widget);
+            if (!holes || widget.kind() != ScreenWidget.Kind.FILL) return List.of(whole);
+            return PanelHoles.pieces(whole, mapRects());
+        }
+
+        private double[] whole(ScreenWidget widget) {
+            double x0 = widget.u() - layout.width() / 2, top = layout.height() / 2 - widget.v();
+            return new double[] { x0, top - widget.height(), x0 + widget.width(), top };
+        }
         /**
          * The client draws maps before see-through text (26.3: FeatureRenderDispatcher runs solid, translucent, then
          * see-through), so a see-through pointer lies on top of a map. 26.2 draws maps after text: there the pointer
@@ -1136,7 +1258,10 @@ public final class ScreenRuntime {
         private void spawnWidgets() {
             computeLayers();
             for (ScreenWidget widget : widgets.values()) {
-                if (hasBox(widget)) boxes.put(widget.id(), entities.text(player, panelLocation(), d -> placeBox(d, widget)));
+                if (hasBox(widget)) {
+                    boxes.put(widget.id(), entities.text(player, panelLocation(), d -> placeBox(d, widget)));
+                    if (holes && widget.kind() == ScreenWidget.Kind.FILL) spawnBoxParts(widget);
+                }
                 if (widget.kind() == ScreenWidget.Kind.ICON) icons.put(widget.id(), spawnIcon(widget));
                 else if (widget.kind() == ScreenWidget.Kind.MAP && showMap(widget)) continue;
                 else if (widget.kind() != ScreenWidget.Kind.FILL) displays.put(widget.id(), entities.text(player, panelLocation(), d -> placeContent(d, widget)));
@@ -1251,9 +1376,34 @@ public final class ScreenRuntime {
             boolean lit = widget.selected() || (widget.clickable() && widget.id().equals(hovered));
             int argb = lit ? widget.litFill() : widget.restingFill();
             if (holes && widget.kind() == ScreenWidget.Kind.MAP) argb = 0;   // C0: nothing see-through over a map
+            if (holes && widget.kind() == ScreenWidget.Kind.FILL) {
+                // 0.74.0: a fill over a map is cut around it; the box carries the first piece, spawnBoxParts the others
+                List<double[]> pieces = boxPieces(widget);
+                if (pieces.isEmpty()) drawPiece(d, widget, whole(widget), 0);   // a fill the maps cover completely
+                else drawPiece(d, widget, pieces.get(0), argb);
+                return;
+            }
             double cx = widget.u() + widget.width() / 2 - layout.width() / 2;
             double cy = layout.height() / 2 - (widget.v() + widget.height() / 2);
             solidAt(d, cx, cy, widget.width(), widget.height(), mode == ScreenSpec.Mode.PINNED ? 0 : 0.004, argb, argb >>> 24, boxLayer(widget));
+        }
+
+        private void drawPiece(TextDisplay d, ScreenWidget widget, double[] r, int argb) {
+            double w = r[2] - r[0], h = r[3] - r[1];
+            solidAt(d, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, w, h, mode == ScreenSpec.Mode.PINNED ? 0 : 0.004,
+                    argb, argb >>> 24, boxLayer(widget));
+        }
+
+        /** The pieces after the first of a FILL that a map cuts (0.74.0), spawned right after the widget's box. */
+        private void spawnBoxParts(ScreenWidget widget) {
+            List<double[]> pieces = boxPieces(widget);
+            if (pieces.size() < 2) return;
+            List<TextDisplay> parts = new java.util.ArrayList<>(pieces.size() - 1);
+            for (int i = 1; i < pieces.size(); i++) {
+                double[] r = pieces.get(i);
+                parts.add(entities.text(player, panelLocation(), d -> { common(d); drawPiece(d, widget, r, widget.restingFill()); }));
+            }
+            boxParts.put(widget.id(), parts);
         }
 
         /** Item icon centred in the widget box, as large as the box's smaller side. */
@@ -1331,13 +1481,16 @@ public final class ScreenRuntime {
             else if (!widget.enabled() && widget.kind() != ScreenWidget.Kind.LABEL) text = text.color(TextColor.color(0x8A919C));
             PlatformCompat.text(d, text);
             d.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
-            fit(d, widget, net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(text));
+            fit(d, widget, net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(text), textWidth(text));
         }
 
-        /** Shrinks the text so its estimated width stays inside the widget box (never above the line height). */
-        private void fit(TextDisplay d, ScreenWidget widget, String plain) {
+        /**
+         * Shrinks the text so its estimated width stays inside the widget box (never above the line height).
+         * {@code estimate}: the width in text pixels with bold glyphs counted (0.74.0).
+         */
+        private void fit(TextDisplay d, ScreenWidget widget, String plain, int estimate) {
             double scale = Math.max(0.05, (widget.textHeight() > 0 ? widget.textHeight() : Math.min(widget.height(), TEXT_MAX)) / LINE * 0.8);
-            double width = textWidth(plain) * PIXEL;
+            double width = estimate * PIXEL;
             double pad = widget.align() == ScreenWidget.Align.CENTER ? 0 : Math.min(0.02, widget.width() * 0.05);
             if (width > 0) scale = Math.min(scale, (widget.width() - 2 * pad) * 0.96 / width);
             double x = widget.u() + widget.width() / 2 - layout.width() / 2;
@@ -1437,6 +1590,7 @@ public final class ScreenRuntime {
             all.addAll(displays.values());
             all.addAll(icons.values());
             all.addAll(backgroundParts);
+            for (List<TextDisplay> parts : boxParts.values()) all.addAll(parts);
             all.add(background);
             all.add(backdrop);
             all.add(pointer);
@@ -1547,10 +1701,12 @@ public final class ScreenRuntime {
             old.addAll(displays.values());
             old.addAll(icons.values());
             old.addAll(boxes.values());
+            for (List<TextDisplay> parts : boxParts.values()) old.addAll(parts);
             List<ScreenMapFrames.Handle> oldMaps = List.copyOf(mapFrames.values());
             displays.clear();
             icons.clear();
             boxes.clear();
+            boxParts.clear();
             mapFrames.clear();
             senders.clear();
             widgets.clear();
@@ -1560,8 +1716,11 @@ public final class ScreenRuntime {
             for (ScreenWidget widget : next.widgets()) widgets.put(widget.id(), widget);
             hovered = null;
             if (built) {
-                if ((resized || holes) && background != null && background.isValid()) placeBackground(background);
-                if (holes) { old.addAll(backgroundParts); backgroundParts.clear(); spawnBackgroundParts(); }   // C0: the maps may have moved
+                boolean hadHoles = holes;
+                updateHoles();   // 0.74.0: the new layout may gain or lose its map
+                if ((resized || holes || hadHoles) && background != null && background.isValid()) placeBackground(background);
+                if (holes || hadHoles) { old.addAll(backgroundParts); backgroundParts.clear(); spawnBackgroundParts(); }   // C0: the maps may have moved
+                if (holes != hadHoles && backdrop != null && backdrop.isValid()) placeBackdrop(backdrop);
                 spawnWidgets();
                 // the pointer must stay the last (topmost) display: the new one is shown after the new widgets, the
                 // old one goes with the old set (both draw the same glyph at the same place meanwhile)

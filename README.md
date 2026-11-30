@@ -65,6 +65,9 @@ cannot promise persistence of newly created/renamed directory entries after powe
 | `/vadmin news edit <number> [title \| text]` | correct a post; omit the text to open a prefilled editor (players only) | `vystorm_core.admin` + `vystorm_core.news.write` |
 | `/vadmin news post <title> \| <text>` | post from chat or the console; `\n` in the text starts a new line | `vystorm_core.admin` |
 | `/vadmin permissions [plugin] [page]` | list permission nodes | `vystorm_core.admin` |
+| `/vadmin pack [conflicts\|rebuild]` | Core's resource pack: hash, URL, mode, players per pack state; `conflicts` lists clashing files and the files another pack must not replace | `vystorm_core.admin` |
+| `/vadmin pack sources`, `/vadmin pack merge` | other server packs Core found; preview of merging them into Core's pack (nothing is sent) | `vystorm_core.admin` |
+| `/vadmin pack merge\|leave\|later\|check <id>`, `/vadmin pack menu` | answer Core's question about another server pack (merge it into the Vystorm pack, keep it separate, ask after the next restart, download it once to list its clashes); the menu shows all of them | `vystorm_core.admin` |
 | `/language` (also `/lang`, `/sprache`, `/语言`) | choose your language in a menu; `/language <code\|auto>` sets it directly, `/language list` lists them | `vystorm_core.language` |
 | `/language <player> [code\|auto]` | show or set another player's language (also from the console) | `vystorm_core.language.others` |
 | `/vadmin language [reload]` | show the language setup; reload all language files and settings without a restart | `vystorm_core.admin` |
@@ -115,6 +118,38 @@ Commands and tab completion only show what the sender may use.
 - Since 0.68.0 to 0.71.0: `survey` (world survey, off by default: `survey.enabled`, budgets per tick, workers, audit), `known-players` (`enabled`, needs a restart; `forget-after-days` 365), `pickers` (`enabled`, `pickers.players` limits for the player picker, `pickers.world` with `enabled`, reach, preview limits and `max-area`). The four switches `survey.enabled`, `known-players.enabled`, `pickers.enabled` and `pickers.world.enabled` are listed in `/vadmin features`.
 
 - Feature switches (0.65.0): `trade-chat.enabled` (`/vtrade`), `clickable-coordinates.enabled`, `tutorials.enabled` (all tutorials and the first-steps guide), `setup.enabled` (setup wizard and first-run setups), `diagnostics.enabled` (`/vadmin diagnostics`, `/vmenu access`, `/vadmin migration`, `/vadmin trace`), `loot.enabled` (mob-level luck, pity and `/vadmin loot`; the loot tables stay for the plugins), `plugin-worlds.enabled` (`/vworlds`; visits keep protecting the players' state), `region-register.enabled` (`/vregion` and the region placeholders; the register stays for the plugins). All on by default and listed in `/vadmin features` together with the older switches; `menu.sneak-click-shortcut`, `messages.show-source`, the `screens.*` parts, `metrics`, `update-check.enabled` and `review-reminder.enabled` are listed there now too. A switched-off feature answers "This feature is switched off on this server.". Everything applies at once except `web`, `database` and `metrics` (restart). The main menu, settings, config editor, language system, `/vhelp`, event order and the placeholder manager have no switch: the other plugins are built on them.
+
+### Resource packs of other plugins
+
+Core sends one resource pack (its own files plus the files of the Vystorm plugins). Since 0.73.1 it **adds** that pack next to the packs other plugins or `server.properties` (`resource-pack=`) give your players; it no longer removes them. Clients since 1.20.3 keep several server packs at once. The packs are **not merged**:
+
+- A pack added later sits on top. For the same file, the top pack wins; different files work side by side.
+- Core's pack replaces a few vanilla files that screens need: `assets/minecraft/shaders/core/text.vsh` (and the same file in the folder `vystorm_26_3/` for 26.3 clients) and the white boss bar sprites. Another pack with its own `text.vsh` (some emoji, GUI or custom item plugins have one) that sits above Core's breaks Vystorm Screens; one below Core's loses its shader. `/vadmin pack conflicts` prints the exact list to compare a foreign pack against.
+- A plugin that sends its pack with the old "set" call removes every other server pack, Core's included. Core notices that, adds its pack again on top (at most twice per player and session) and then logs one line naming the fix: that plugin should add its pack instead, or you put its files into Core's pack.
+- To fold a small pack of your own into Core's (one download instead of two), put its files (`assets/...`) or the pack zip into `plugins/vystorm_core/resource-pack/include/` and run `/vadmin pack rebuild`. These files have the lowest priority: where a Vystorm plugin has the same file, the plugin's file is used and `/vadmin pack conflicts` lists it. `pack.mcmeta` and files outside `assets/` are skipped.
+- `exclusive: true` in `resource-pack.yml` brings back the old behaviour (Core's pack is the only server pack).
+
+**Merging them (0.74.0, only after you answer).** Core finds the other packs by itself: `server.properties`, packs other plugins send, the zips of ItemsAdder, Oraxen, Nexo and ModelEngine, and `merge.sources` (URLs or files). For each pack it finds it asks you once: in the console, in chat for admins online (clickable [Merge] [Leave] [Ask later] [Check] [Details]) and in the "Resource packs" entry of the admin menu, with the pack's origin, size and the files it shares with the Vystorm pack. Until you answer, nothing is merged and no URL is downloaded. From the console: `/vadmin pack` lists the questions, `/vadmin pack merge <id>`, `leave <id>`, `later <id>`, `check <id>` (downloads it once to list its clashes). Answers are kept in `resource-pack/answers.yml`; a pack that only gets a new version keeps its answer, one that moves to another host or file is asked about again. `/vadmin pack sources` lists every pack with its state, and `/vadmin pack merge` (without an id) shows what merging all of them would do, without sending anything. For the packs you answered with Merge, Core puts their files into its own pack:
+
+- Font, atlas, sound and language files with the same name are joined, as the game does across packs.
+- For other files with the same name, the later pack in `merge.order` wins, with Core's own files on top. `resource-pack/merge-report.txt` lists every file that lost.
+- The files screens need always stay Core's.
+- Packs that cannot be read (protected or broken zips, too big, different per player) stay separate packs.
+- The other plugins' packs still load. Core's merged pack is kept on top of them, so plugins that wait for their own pack keep working.
+
+Settings in `resource-pack.yml` under `merge:`:
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `policy` | `ask` | `ask`: you are asked once per pack; `merge`: every pack is merged without questions; `leave`: none is merged (`sources` entries still are) |
+| `from-server-properties`, `from-pushed`, `from-plugin-outputs` | `true` | which kinds of packs are used |
+| `sources` | empty | extra packs: URLs or files |
+| `exclude` | empty | keys from `/vadmin pack sources` that are not merged |
+| `order` | empty | keys from `/vadmin pack sources`, lowest first |
+| `max-size-mb` | `100` | largest pack that is downloaded |
+| `allow-hosts` | empty | hosts in your own network that may be downloaded from |
+
+You merge packs you run yourself; Core does not ship anyone else's files.
 
 ### Configuration in game
 

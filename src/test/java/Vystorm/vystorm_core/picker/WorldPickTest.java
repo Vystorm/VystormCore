@@ -48,7 +48,7 @@ class WorldPickTest {
     }
 
     @Test void givenEveryWorldKind_whenAsked_thenItIsAWorldPick() {
-        for (PickKind k : PickKind.values()) assertEquals(k != PickKind.PLAYERS, k.world(), k.name());
+        for (PickKind k : PickKind.values()) assertEquals(k != PickKind.PLAYERS && k != PickKind.ITEM && k != PickKind.ENTRY, k.world(), k.name());
     }
 
     @Test void givenBoxCornersInAnyOrder_whenBuilt_thenMinAndMaxAreSorted() {

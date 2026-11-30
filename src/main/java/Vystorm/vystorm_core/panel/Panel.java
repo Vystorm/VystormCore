@@ -18,6 +18,10 @@ public final class Panel {
     String accent;
     final List<Ui.Element<?>> children = new ArrayList<>();
     final List<Ui.Button> footer = new ArrayList<>();
+    Object footerNote;
+    Object footerStatus;
+    String footerStatusColor;
+    Ui.Nav back;
 
     private Panel(Object title) { this.title = Objects.requireNonNull(title); }
 
@@ -34,4 +38,26 @@ public final class Panel {
     public Panel child(Ui.Element<?> element) { children.add(Objects.requireNonNull(element)); return this; }
     /** Feste Knopfleiste unten. */
     public Panel footer(Ui.Button... buttons) { for (Ui.Button b : buttons) footer.add(Objects.requireNonNull(b)); return this; }
+    /**
+     * Screen layout (capability {@code screen-layout}): one line on the left of the fixed bottom bar, beside the footer
+     * buttons (for example the last change). Vystorm Screens draw it in the bar; dialog, chest, client mod and web page
+     * ignore it, so it must not carry anything the player needs to act. String, {@code Lang.ref} or Component. @since 0.74.0
+     */
+    public Panel footerNote(Object text) { this.footerNote = text; return this; }
+    /**
+     * Panel block (capability {@code panel-form-rows}): a coloured status segment right after the bottom bar's note
+     * ("ok, 18:02 by Admin1" in green). {@code color}: a theme name ({@code ok}, {@code warn}, {@code danger},
+     * {@code accent}, {@code muted}) or {@code #RRGGBB}. Shown only on Vystorm Screens, like the note. @since 0.74.0
+     */
+    public Panel footerStatus(Object text, String color) { this.footerStatus = text; this.footerStatusColor = color; return this; }
+    /**
+     * Panel block (capability {@code panel-back}): a Back button to a parent page that the plugin names itself (name in
+     * the own namespace or full id {@code ns:name}, {@code arg} as for {@link Ui.Button#navigate}). Vystorm Screens draw
+     * Back in the header in place of Close (a screen opened as a child of another still goes back to that one), the
+     * automatic dialog adds a Back button; a plugin's own chest fallback is not touched. @since 0.74.0
+     */
+    public Panel back(String panel, String arg) {
+        this.back = new Ui.Nav(Objects.requireNonNull(panel, "panel"), arg == null ? "" : arg);
+        return this;
+    }
 }

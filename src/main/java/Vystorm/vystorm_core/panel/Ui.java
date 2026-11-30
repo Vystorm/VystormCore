@@ -118,6 +118,35 @@ public final class Ui {
         public ItemIcon rarity(String rarity) { fields.put("rarity", rarity); return this; }
         /** Clickable (needs {@link #id(String)}). */
         public ItemIcon onClick(Click click) { fields.put("action", true); return handler(1, click); }
+        /**
+         * Panel block (capability {@code panel-head}): the icon's size on Vystorm Screens in GUI pixels, 16 to 64 (a
+         * player card's face). Other routes keep {@link #size(int)} (16, 24 or 32). @since 0.74.0
+         */
+        public ItemIcon screenSize(int px) {
+            if (px < 16 || px > 64) throw new IllegalArgumentException("screen icon size must be 16..64: " + px);
+            fields.put("px", px);
+            return this;
+        }
+    }
+
+    /**
+     * Panel block (capability {@code panel-head}): a player head showing this player's real skin on Vystorm Screens,
+     * as an element or as the panel icon ({@link Panel#icon}). Core takes the skin the server already has: from the
+     * online player's profile, else from Core's known players (a player who joined once); nothing is looked up on the
+     * network. Without a skin, and in dialog, chest, client mod and web page, the plain head item is shown.
+     * Combine with {@link ItemIcon#screenSize(int)} for a card (up to 64 px). @since 0.74.0
+     */
+    public static ItemIcon head(java.util.UUID player, String name) {
+        ItemIcon icon = new ItemIcon("minecraft:player_head", null);
+        icon.fields.put("head", Objects.requireNonNull(player, "player").toString());
+        if (name != null && !name.isEmpty()) icon.fields.put("headName", name);
+        return icon;
+    }
+
+    /** {@link #head(java.util.UUID, String)} of an online or offline player. @since 0.74.0 */
+    public static ItemIcon head(org.bukkit.OfflinePlayer player) {
+        Objects.requireNonNull(player, "player");
+        return head(player.getUniqueId(), player.getName());
     }
 
     public static ItemIcon item(Material material) { return new ItemIcon(material.getKey().toString(), null); }
@@ -156,6 +185,12 @@ public final class Ui {
          * section. Core's settings screen uses it for every section, also those of other plugins. @since 0.66.0
          */
         public Section list() { fields.put("layout", "list"); return this; }
+        /**
+         * Panel block (capability {@code panel-frame}): on Vystorm Screens a raised card with a full frame in the
+         * variant's colour ({@code ERROR} red, {@code WARN} orange, {@code NOTICE} gold, otherwise the neutral line
+         * colour) instead of the accent bar on the left. Other routes show the plain section. @since 0.74.0
+         */
+        public Section framed() { fields.put("frame", "variant"); return this; }
     }
 
     public static final class Box extends Container<Box> {
@@ -166,6 +201,27 @@ public final class Ui {
         public Box wrap() { fields.put("wrap", true); return this; }
         /** Vertically scrollable with a maximum height ({@code col} only). */
         public Box scrollY(int maxHeight) { fields.put("scroll", "y"); fields.put("maxHeight", maxHeight); return this; }
+        /**
+         * Screen layout (capability {@code screen-layout}): one row of a list on Vystorm Screens: a raised row card with
+         * the children centred vertically; {@code selected} draws a gold outline around it. Inside a {@link #scrollY}
+         * box, a newly selected row is scrolled into view. Client mod, web page, dialog and chest show a plain row.
+         * @since 0.74.0
+         */
+        public Box listRow(boolean selected) { fields.put("look", selected ? "row-selected" : "row"); return this; }
+        /** Screen layout: a raised card (detail pane, notes) with inner padding; elsewhere a plain box. @since 0.74.0 */
+        public Box card() { fields.put("look", "card"); return this; }
+        /** Screen layout: a raised full-width bar (selector rows, status rows), children centred vertically. @since 0.74.0 */
+        public Box bar() { fields.put("look", "bar"); return this; }
+        /**
+         * Panel block (capability {@code panel-frame}): a {@link #card()} with a full frame in {@code color}: a theme
+         * name ({@code danger}, {@code warn}, {@code ok}, {@code accent}, {@code muted}), {@code line} for the neutral
+         * frame, or {@code #RRGGBB}. Other routes show a plain box. @since 0.74.0
+         */
+        public Box frame(String color) {
+            fields.put("look", "card");
+            fields.put("frame", Objects.requireNonNull(color, "color"));
+            return this;
+        }
     }
 
     public static final class Grid extends Container<Grid> {
@@ -206,6 +262,11 @@ public final class Ui {
     public static final class Heading extends Element<Heading> {
         Heading() { super("heading", null); }
         public Heading level(int level) { fields.put("level", level); return this; }
+        /**
+         * Panel block (capability {@code panel-group-heading}): a small gold group heading above a group of tiles
+         * ("Game mode", "Moderation"), smaller than level 3. Other routes show a level 3 heading. @since 0.74.0
+         */
+        public Heading group() { fields.put("level", 3); fields.put("look", "group"); return this; }
     }
 
     /** Body text (one or more lines). @since 0.25.1 */
@@ -214,12 +275,42 @@ public final class Ui {
         public Text style(TextStyle s) { fields.put("style", s.name().toLowerCase(Locale.ROOT)); return this; }
         public Text maxLines(int n) { fields.put("maxLines", n); return this; }
         public Text nowrap() { fields.put("wrap", false); return this; }
+        /** Screen layout: the smaller line height (ids under a name, captions). @since 0.74.0 */
+        public Text small() { fields.put("size", "small"); return this; }
+        /** Screen layout: monospace-like inset box for an API call or a command line. @since 0.74.0 */
+        public Text code() { fields.put("look", "code"); return this; }
+        /**
+         * Panel block (capability {@code panel-form-rows}): a short caption in front of the text on the same line
+         * ("Runs:" before a {@link #code()} box); on Vystorm Screens the caption is drawn muted left of the inset box.
+         * Other routes show the text alone. String, {@code Lang.ref} or Component. @since 0.74.0
+         */
+        public Text caption(Object caption) { return text("caption", caption); }
+        /**
+         * Vanilla text (capability {@code screen-vanilla-text}): {@code key} is a game translation key
+         * ({@code item.minecraft.diamond_sword}, {@code effect.minecraft.speed}, from
+         * {@code api.compat().registries()}); Vystorm Screens send it as a translatable component, so the client shows
+         * it in the player's own language. The element's own text is the English fallback: it is what dialog, chest,
+         * client mod and web page show, and what the screen uses for the width. One line. @since 0.74.0
+         */
+        public Text translate(String key) {
+            Objects.requireNonNull(key, "key");
+            if (!key.matches("[a-z0-9_.\\-]{1,128}")) throw new IllegalArgumentException("invalid translation key: " + key);
+            fields.put("translate", key);
+            return this;
+        }
     }
 
     /** Badge; colour {@code #RRGGBB} or theme name ({@code ok}, {@code warn}, {@code rarity.epic} …). @since 0.25.1 */
     public static final class Badge extends Element<Badge> {
         Badge() { super("badge", null); }
         public Badge color(String color) { fields.put("color", color); return this; }
+        /** Screen layout: a chip filled with its colour and dark text (for "pending" and other calls to act). @since 0.74.0 */
+        public Badge solid() { fields.put("look", "solid"); return this; }
+        /**
+         * Panel block (capability {@code panel-form-rows}): a status segment: dark fill, the text in the badge's colour
+         * and a thin edge in it ("ok, 18:02 by Admin1" in green, "26.x only"). Other routes show a plain badge. @since 0.74.0
+         */
+        public Badge tinted() { fields.put("look", "tinted"); return this; }
     }
 
     /** Colour swatch. @since 0.25.1 */
@@ -287,6 +378,11 @@ public final class Ui {
         Kv() { super("kv", null); }
         public Kv row(Object key, Object value) { rows.add(new Object[]{key, value}); return this; }
         public Kv keyWidth(int px) { fields.put("keyWidth", px); return this; }
+        /**
+         * Panel block (capability {@code panel-form-rows}): on Vystorm Screens every value is right-aligned at the card's
+         * edge (a player card: "Health ... 14 / 20"). Other routes keep the plain key/value rows. @since 0.74.0
+         */
+        public Kv valuesRight() { fields.put("look", "end"); return this; }
     }
 
     public static Kv kv() { return new Kv(); }
@@ -439,6 +535,24 @@ public final class Ui {
          * @since 0.26.4
          */
         public Button openSettings(String sectionKey) { return navigate("vystorm_core:settings", sectionKey == null ? "" : sectionKey); }
+        /**
+         * Screen layout: inside a {@link Box#listRow} the whole row is this button's click target (drawn behind the
+         * other children, which keep their own clicks; the label is not drawn there, the row's texts are). Elsewhere,
+         * and in dialog, chest, client mod and web page, a normal button with its label. @since 0.74.0
+         */
+        public Button rowTarget() { fields.put("look", "row-target"); return this; }
+        /**
+         * Panel block (capability {@code panel-outlined}): on Vystorm Screens a dark button with a frame and text in its
+         * style's colour (with {@link #danger()}: red frame, red text; otherwise the line colour), for actions that need a
+         * second look ("Kick...", "Clear items..."). Other routes show the normal button. @since 0.74.0
+         */
+        public Button outlined() { fields.put("look", "outlined"); return this; }
+        /**
+         * Panel block (capability {@code panel-outlined}): this button is the chosen one of a group (a duration "7 days"):
+         * drawn gold like a chosen chip, an {@link #outlined()} one with a gold frame and gold text. Other routes show
+         * the normal button. @since 0.74.0
+         */
+        public Button selected(boolean selected) { fields.put("chosen", selected); return this; }
     }
 
     record Nav(String panel, String arg) {}
@@ -448,6 +562,8 @@ public final class Ui {
         public Toggle description(Object d) { return text("description", d); }
         public Toggle value(boolean v) { fields.put("value", v); return this; }
         public Toggle onChange(Change<Boolean> h) { return handler(2, h); }
+        /** Screen layout: drawn as a switch (track and knob) at the right end of its space, the label left of it. @since 0.74.0 */
+        public Toggle asSwitch() { fields.put("look", "switch"); return this; }
     }
 
     public static final class Slider extends Element<Slider> {
@@ -469,6 +585,8 @@ public final class Ui {
         public NumberField value(double v) { fields.put("value", v); return this; }
         public NumberField decimals(int n) { fields.put("decimals", n); return this; }
         public NumberField onChange(Change<Double> h) { return handler(2, h); }
+        /** Screen layout: only "−  value  +" with its own small width (no label column), for list rows. @since 0.74.0 */
+        public NumberField compact() { fields.put("look", "compact"); return this; }
     }
 
     public static final class Input extends Element<Input> {
@@ -481,6 +599,11 @@ public final class Ui {
         public Input onChange(Change<String> h) { return handler(2, h); }
         /** Search field: sends SEARCH (debounced 300 ms). */
         public Input search(Change<String> h) { fields.put("search", true); return handler(9, h); }
+        /**
+         * Panel block (capability {@code panel-form-rows}): on Vystorm Screens the label sits left of the field on the
+         * same row ("Reason [Griefing at spawn]"), not above it. Other routes keep their own form. @since 0.74.0
+         */
+        public Input inline() { fields.put("look", "inline"); return this; }
     }
 
     public static final class Select extends Element<Select> {
@@ -491,6 +614,17 @@ public final class Ui {
         public Select value(String id) { fields.put("value", id); return this; }
         public Select segmented() { fields.put("style", "segmented"); return this; }
         public Select searchable() { fields.put("search", true); return this; }
+        /**
+         * Screen layout: every option as a chip of its own text width, wrapping to more lines, any number of options
+         * (segmented stops at 8 and turns into one cycling button). Client mod, web, dialog and chest: a normal select.
+         * @since 0.74.0
+         */
+        public Select chips() { fields.put("look", "chips"); return this; }
+        /**
+         * Panel block (capability {@code panel-form-rows}): option chips with the label left of them on the same row
+         * ("Duration [1 h] [1 day] [7 days] [forever]"). Other routes show a normal select. @since 0.74.0
+         */
+        public Select inlineChips() { fields.put("look", "chips-inline"); return this; }
         public Select onChange(Change<String> h) { return handler(2, h); }
     }
 

@@ -54,8 +54,11 @@ public final class CoreSwitches {
             new String[] {"screens.panels", "switches.screen-panels"},
             new String[] {"screens.inventories", "switches.screen-inventories"},
             new String[] {"screens.tutorials", "switches.screen-tutorials"},
+            // 0.74.0: map pictures on 26.3 clients (panel cut around maps)
+            new String[] {"screens.map-holes", "switches.screen-map-holes"},
             new String[] {"screens.dialogs", "switches.screen-dialogs"},
             new String[] {"screens.dialog-inputs", "switches.screen-dialog-inputs"},
+            new String[] {"screens.hide-hud", "switches.screen-hide-hud"},
             new String[] {"metrics", "switches.metrics"},
             new String[] {"update-check.enabled", "switches.update-check"},
             new String[] {"review-reminder.enabled", "switches.review-reminder"},

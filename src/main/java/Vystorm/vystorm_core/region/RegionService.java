@@ -215,7 +215,7 @@ public final class RegionService {
         Plugin core = main.getPlugin();
         if (core == null || !core.isEnabled() || !lifecycle.compareAndSet(false, true)) return;
         Bukkit.getPluginManager().registerEvents(new Listener() {
-            @EventHandler public void onDisable(PluginDisableEvent event) { if (event.getPlugin() != core) unregisterOwner(event.getPlugin()); }
+            @EventHandler public void onDisable(PluginDisableEvent event) { if (event.getPlugin() != core) { unregisterOwner(event.getPlugin()); AreaFlagRegistry.shared().unregisterOwner(event.getPlugin()); } }
         }, core);
         Bukkit.getPluginManager().registerEvents(new RegionTracker(this), core);
     }

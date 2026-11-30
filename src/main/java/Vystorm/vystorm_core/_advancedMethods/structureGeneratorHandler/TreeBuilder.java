@@ -94,11 +94,11 @@ final class TreeBuilder implements TreeGenerator {
     }
 
     TreeBuilder(StructureAccess access, Random random, TreeSpecies species) {
-        this(access, random, species, species.log.createBlockData(), species.leaves.createBlockData());
+        this(access, random, species, species.log.createBlockData(), species.pickLeaves(random).createBlockData());
     }
 
     TreeBuilder(StructureAccess access, Random random, TreeSpecies species, TreeGrowthProfile profile) {
-        this(access, random, species, species.log.createBlockData(), species.leaves.createBlockData(),
+        this(access, random, species, species.log.createBlockData(), species.pickLeaves(random).createBlockData(),
                 profile.crownForm() == TreeGrowthProfile.CrownForm.RANDOM ? null : TreeForm.valueOf(profile.crownForm().name()));
         this.profile = profile;
     }
@@ -252,6 +252,8 @@ final class TreeBuilder implements TreeGenerator {
             case DARK_OAK -> buildDarkOak(base, width, height, radius, false);
             case MANGROVE -> buildMangrove(base, width, height, radius);
             case PALE_OAK -> buildDarkOak(base, width, height, radius, true);
+            // Poplar: the narrow column crown of the tall birch, never the short blob form.
+            case POPLAR -> columnTree(base, width, height, radius);
         }
         finishLeaves();
         decorate(base);
@@ -516,7 +518,7 @@ final class TreeBuilder implements TreeGenerator {
 
     private int classicCanopyRadius() {
         return switch (species) {
-            case BIRCH -> 3;
+            case BIRCH, POPLAR -> 3;
             case OAK -> 4;
             case SPRUCE, JUNGLE, DARK_OAK, MANGROVE, PALE_OAK -> 5;
             case ACACIA, CHERRY -> 6;
@@ -807,10 +809,10 @@ final class TreeBuilder implements TreeGenerator {
         int openLimit = switch (species) {
             case OAK, ACACIA, CHERRY, DARK_OAK -> 34;
             case MANGROVE, PALE_OAK -> 28;
-            case BIRCH, SPRUCE, JUNGLE -> 22;
+            case BIRCH, SPRUCE, JUNGLE, POPLAR -> 22;
         };
         int forestLimit = openLimit + switch (species) {
-            case BIRCH, SPRUCE, JUNGLE -> 38;
+            case BIRCH, SPRUCE, JUNGLE, POPLAR -> 38;
             default -> 26;
         };
         int windsweptLimit = forestLimit + 22;
@@ -867,14 +869,14 @@ final class TreeBuilder implements TreeGenerator {
 
     private int normalCanopyRadius() {
         return switch (species) {
-            case BIRCH, SPRUCE, ACACIA, DARK_OAK, MANGROVE, PALE_OAK -> 3;
+            case BIRCH, SPRUCE, ACACIA, DARK_OAK, MANGROVE, PALE_OAK, POPLAR -> 3;
             case OAK, JUNGLE, CHERRY -> 4;
         };
     }
 
     private int giantRadiusAdjustment() {
         return switch (species) {
-            case BIRCH -> -3;
+            case BIRCH, POPLAR -> -3;
             case OAK, SPRUCE -> 0;
             case JUNGLE, MANGROVE, PALE_OAK -> 1;
             case ACACIA, DARK_OAK, CHERRY -> 2;
@@ -889,7 +891,7 @@ final class TreeBuilder implements TreeGenerator {
                 case 3 -> 8;
                 default -> 12;
             };
-            case BIRCH, SPRUCE -> switch (width) {
+            case BIRCH, SPRUCE, POPLAR -> switch (width) {
                 case 1 -> 2;
                 case 2 -> 4;
                 case 3 -> 6;

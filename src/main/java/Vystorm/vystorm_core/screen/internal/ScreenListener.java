@@ -60,9 +60,19 @@ public final class ScreenListener implements Listener {
         runtime().onWheel(e.getPlayer(), e.getPreviousSlot(), e.getNewSlot());
     }
 
+    /**
+     * Sneak closes the screen or reaches a screen that claims it; the event itself is never cancelled (0.73.1). Paper
+     * and Purpur 26.x store the client's input before they ask plugins and skip only {@code setShiftKeyDown} when the
+     * toggle is cancelled, and fire the event only when the stored shift differs. A cancelled release (shift let go
+     * while a screen was open, e.g. a menu opened by sneak + click) left the server sneaking for good: every later right
+     * click became a sneak click (the item used instead of the block, sneak-click menus of plugins), and other players
+     * saw the player crouch until he pressed shift again. A cancelled press left the opposite: the client sneaks, the
+     * server does not. The mount of a screen is held by {@link #dismount}, not by this event. Stays LOWEST: a sneak
+     * that opens a screen in a later handler (the options of a world pick) must not close it again here.
+     */
     @EventHandler(priority = EventPriority.LOWEST)
     public void sneak(PlayerToggleSneakEvent e) {
-        if (runtime().onSneak(e.getPlayer(), e.isSneaking())) e.setCancelled(true);
+        runtime().onSneak(e.getPlayer(), e.isSneaking());
     }
 
     @EventHandler(priority = EventPriority.LOWEST)

@@ -38,6 +38,7 @@ public final class WorldTreePreviewExporter {
         List<Model> models = new ArrayList<>();
         StringBuilder rows = new StringBuilder();
         for (TreeSpecies species : TreeSpecies.values()) {
+            if (!species.available()) continue; // poplar needs a 26.3 API on the classpath
             WorldTreePlan.generate(species.sapling, new StructurePos(0, 0, 0), 7, height, radius); // warm-up
             long t0 = System.nanoTime();
             var full = WorldTreePlan.generate(species.sapling, new StructurePos(0, 0, 0), 123, height, radius);
@@ -79,7 +80,7 @@ public final class WorldTreePreviewExporter {
     static String name(TreeSpecies s) {
         return switch (s) {
             case OAK -> "Eiche"; case BIRCH -> "Birke"; case SPRUCE -> "Fichte"; case JUNGLE -> "Tropenbaum"; case ACACIA -> "Akazie";
-            case DARK_OAK -> "Schwarzeiche"; case MANGROVE -> "Mangrove"; case CHERRY -> "Kirschbaum"; case PALE_OAK -> "Blasseiche";
+            case DARK_OAK -> "Schwarzeiche"; case MANGROVE -> "Mangrove"; case CHERRY -> "Kirschbaum"; case PALE_OAK -> "Blasseiche"; case POPLAR -> "Pappel";
         };
     }
 

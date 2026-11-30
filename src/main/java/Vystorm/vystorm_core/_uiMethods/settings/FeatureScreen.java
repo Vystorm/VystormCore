@@ -69,6 +69,8 @@ final class FeatureScreen {
 
     /** {@code only} null = every plugin the player may configure, else that plugin's page (with Back). */
     private static void open(ConfigEditorService service, Player player, ConfigEditorService.PluginState only, int offset) {
+        // 0.74.0: the panel with the screen layout blocks (list, detail card, bottom bar); this screen stays for servers with panels off
+        if (FeaturePanel.open(service, player, only)) return;
         Plugin core = service.corePlugin();
         Metrics m = Metrics.of(Screens.of(core).profile(player));
         Model[] model = { model(service, player, only) };

@@ -66,6 +66,8 @@ public final class PickerRuntime implements Listener {
     WorldPickRuntime world;
     /** {@code /vadmin pick demo}: the calling panel that shows what a return keeps (0.71.0). */
     PickReturnDemo demo;
+    /** Item and registry pickers (0.74.0): the same one-flow-per-player rule. */
+    EntryPickRuntime entries;
 
     /** Package-private for tests (a runtime that is not started); Core uses {@link #start}. */
     PickerRuntime(Plugin core) { this.core = core; }
@@ -94,6 +96,8 @@ public final class PickerRuntime implements Listener {
         r.world.start();
         r.demo = new PickReturnDemo(r);
         r.demo.register();
+        r.entries = new EntryPickRuntime(r);
+        r.entries.start();
         current = r;
     }
 
@@ -102,6 +106,7 @@ public final class PickerRuntime implements Listener {
         if (r == null) return;
         for (PlayerPickFlow f : List.copyOf(r.flows.values())) r.end(f, PickEnd.OWNER_DISABLED, true);
         if (r.world != null) r.world.shutdown();
+        if (r.entries != null) r.entries.shutdown();
         current = null;
         PanelOpener.closedListener = null;
         PanelOpener.listIcons = null;
@@ -118,6 +123,7 @@ public final class PickerRuntime implements Listener {
         if (r == null || owner == r.core) return;
         for (PlayerPickFlow f : List.copyOf(r.flows.values())) if (f.owner == owner) r.end(f, PickEnd.OWNER_DISABLED, true);
         if (r.world != null) r.world.release(owner);
+        if (r.entries != null) r.entries.release(owner);
     }
 
     /** World pick from a panel handler (see {@code Pickers.world}). */
@@ -155,6 +161,8 @@ public final class PickerRuntime implements Listener {
             Optional<PickFlow> nested = active(viewer);
             if (nested.isPresent()) return nested.get();
         }
+        EntryPickFlow entry = entries == null ? null : entries.flow(viewer);
+        if (entry != null) entries.end(entry, entry.handingOver ? PickEnd.DONE : PickEnd.REPLACED, !entry.handingOver);
         PlayerPickFlow old = flows.get(viewer.getUniqueId());
         if (old != null) {
             // a pick started from the old one's onPick: that one is done, and the new picker replaces its UI
@@ -273,11 +281,35 @@ public final class PickerRuntime implements Listener {
         }
     }
 
-    /** The player picker or the world pick this player is in. */
+    /** The player picker, the world pick or the item/registry picker this player is in. */
     public Optional<PickFlow> active(Player viewer) {
         PlayerPickFlow f = flow(viewer);
         if (f != null) return Optional.of(f);
-        return Optional.ofNullable(world == null ? null : world.flow(viewer));
+        if (world != null && world.flow(viewer) != null) return Optional.of(world.flow(viewer));
+        return entries == null ? Optional.empty() : entries.active(viewer);
+    }
+
+    /** 0.74.0: the item or registry picker of a panel handler (see {@code Pickers.items}/{@code registry}). */
+    public Result entries(PanelAction from, Vystorm.vystorm_core.picker.EntryPick pick) {
+        if (entries == null) return Result.error(lang().plain(from.player(), "pickers.switched-off"));
+        return entries.open(from, pick);
+    }
+
+    /** 0.74.0: the item or registry picker from anything else. */
+    public PickFlow entries(Plugin owner, Player viewer, Vystorm.vystorm_core.picker.EntryPick pick, PickReturn back) {
+        if (entries == null) throw new IllegalStateException("Pickers are not running");
+        return entries.open(owner, viewer, pick, back);
+    }
+
+    /** 0.74.0: ends the player's player pick or world pick before an item or registry pick opens (REPLACED, or DONE from a handler). */
+    void cancelOthers(Player viewer) {
+        WorldPickFlow picking = world == null ? null : world.flow(viewer);
+        if (picking != null) world.finish(picking, picking.handingOver ? WorldPickEnds.Cause.NEW_PICK_FROM_HANDLER : WorldPickEnds.Cause.NEW_PICK, null);
+        PlayerPickFlow old = flows.get(viewer.getUniqueId());
+        if (old != null) {
+            if (old.handingOver) end(old, PickEnd.DONE, false);
+            else end(old, PickEnd.REPLACED, true);
+        }
     }
 
     public boolean cancel(Player viewer) {
@@ -418,6 +450,7 @@ public final class PickerRuntime implements Listener {
 
     /** The picker's screen closed (PanelScreens hook). */
     void screenClosed(Player player, String panelId, String arg, ScreenInput.Reason reason) {
+        if (entries != null) entries.screenClosed(player, panelId, arg, reason);
         if (!panelId.equals(Panels.of(core).id(PANEL))) return;
         PlayerPickFlow flow = flow(player);
         if (flow == null || flow.ended || !flow.token.equals(arg) || flow.route != PlayerPickFlow.Route.SCREEN) return;

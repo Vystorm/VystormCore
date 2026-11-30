@@ -35,4 +35,34 @@ class ResourcePackSettingsFileTest {
         ResourcePacks.loadSettingsYaml(file, Logger.getLogger("test"));
         assertFalse(Files.exists(file), "not written again until a restart");
     }
+
+    private static void readable() throws Exception {
+        var f = ResourcePacks.class.getDeclaredField("settingsFileBroken");
+        f.setAccessible(true);
+        f.setBoolean(null, false);
+    }
+
+    @Test
+    void givenNewFile_thenMergePolicyAskWithComment_andOldMergeEnabledBecomesThePolicy() throws Exception {
+        readable();
+        Path fresh = folder.resolve("fresh").resolve("resource-pack.yml");
+        YamlConfiguration yaml = ResourcePacks.loadSettingsYaml(fresh, Logger.getLogger("test"));
+        assertEquals("ask", yaml.getString("merge.policy"));
+        String text = Files.readString(fresh);
+        assertTrue(text.contains("policy: ask"), text);
+        assertTrue(text.contains("ask = Core asks the admin once per pack"), "documented in the file: " + text);
+        assertFalse(text.contains("enabled: false\n  from"), "merge.enabled is gone");
+
+        Path old = folder.resolve("old").resolve("resource-pack.yml");
+        Files.createDirectories(old.getParent());
+        Files.writeString(old, "merge:\n  enabled: true\n");
+        yaml = ResourcePacks.loadSettingsYaml(old, Logger.getLogger("test"));
+        assertEquals("merge", yaml.getString("merge.policy"), "an unreleased 0.74.0 build's merge.enabled: true keeps merging");
+        assertFalse(yaml.contains("merge.enabled", true));
+
+        Path off = folder.resolve("off").resolve("resource-pack.yml");
+        Files.createDirectories(off.getParent());
+        Files.writeString(off, "merge:\n  enabled: false\n  policy: leave\n");
+        assertEquals("leave", ResourcePacks.loadSettingsYaml(off, Logger.getLogger("test")).getString("merge.policy"), "a set policy is kept");
+    }
 }

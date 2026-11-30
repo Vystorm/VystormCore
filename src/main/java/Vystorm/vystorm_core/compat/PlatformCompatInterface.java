@@ -158,6 +158,14 @@ public interface PlatformCompatInterface {
         PlatformCompat.setResourcePack(player, id, url, hash, prompt, required);
     }
 
+    /** See {@link PlatformCompat#addResourcePack}. @since 0.73.1 */
+    default void addResourcePack(Player player, UUID id, String url, byte[] hash, Component prompt, boolean required) {
+        PlatformCompat.addResourcePack(player, id, url, hash, prompt, required);
+    }
+
+    /** See {@link PlatformCompat#removeResourcePack}. @since 0.73.1 */
+    default void removeResourcePack(Player player, UUID id) { PlatformCompat.removeResourcePack(player, id); }
+
     /** See {@link PlatformCompat#getState}. */
     default BlockState getState(Block block, boolean snapshot) { return PlatformCompat.getState(block, snapshot); }
 

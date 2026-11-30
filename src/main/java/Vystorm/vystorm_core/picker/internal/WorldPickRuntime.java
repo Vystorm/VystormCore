@@ -178,6 +178,8 @@ public final class WorldPickRuntime implements Listener {
             Optional<PickFlow> nested = picker.active(viewer);
             if (nested.isPresent()) return nested.get();
         }
+        EntryPickFlow entry = picker.entries == null ? null : picker.entries.flow(viewer);   // 0.74.0: item/registry picks too
+        if (entry != null) picker.entries.end(entry, entry.handingOver ? PickEnd.DONE : PickEnd.REPLACED, !entry.handingOver);
         WorldPickConfig cfg = config();
         World world = viewer.getWorld();
         WorldPickFlow flow = new WorldPickFlow(owner, viewer, pick, to, cfg.reach(pick), world == null ? new UUID(0, 0) : world.getUID(),

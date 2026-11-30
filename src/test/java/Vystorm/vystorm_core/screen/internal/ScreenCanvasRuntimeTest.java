@@ -261,6 +261,104 @@ class ScreenCanvasRuntimeTest {
         assertFalse(open(other).showsMap("canvas"), "without the experiment the placeholder stays");
     }
 
+    // ---- 0.74.0: automatic map holes (screens.map-holes) ------------------------------------------------------------
+
+    /** A tutorial-like page: a frame fill exactly under the map and a pane fill that holds the map and the text beside it. */
+    private static final ScreenLayout FILLED = new ScreenLayout(1.0, 0.7, List.of(
+            ScreenWidget.fill("pane", 0.1, 0.05, 0.85, 0.6, 0x60252A33),
+            ScreenWidget.fill("frame", 0.2, 0.1, 0.6, 0.5, 0xD0252A33),
+            ScreenWidget.map("canvas", 0.2, 0.1, 0.6, 0.5, GRID, "no map"),
+            ScreenWidget.label("text", 0.82, 0.1, 0.1, 0.05, "Text"),
+            ScreenWidget.button("close", 0.02, 0.62, 0.2, 0.06, "Close")));
+
+    private ScreenRuntime.Session openPinned(Player p, ScreenLayout layout) {
+        assertTrue(runtime.open(core, p, ScreenSpec.builder("test:filled", layout).mode(ScreenSpec.Mode.PINNED).onInput((s, i) -> inputs.add(i)).build()).opened());
+        return (ScreenRuntime.Session) runtime.session(p).orElseThrow();
+    }
+
+    private static boolean overlaps(double[] a, double[] b) {
+        return Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 1e-9 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 1e-9;
+    }
+
+    @Test void givenAutoHolesAndClientThatCannotDrawMaps_whenOpened_thenMapShownAndPanelCut() {
+        runtime.mapsDrawableFor(p -> false);
+        runtime.autoMapHoles(() -> true);
+        ScreenRuntime.Session s = (ScreenRuntime.Session) open(player());
+        assertTrue(s.showsMap("canvas"), "26.3 client gets the map frames");
+        assertTrue(s.holes);
+        assertEquals(3, s.backgroundParts.size(), "panel cut into four pieces around the map");
+        assertTrue(fullTiles > 0);
+    }
+
+    @Test void givenAutoHolesOff_whenClientCannotDrawMaps_thenPlaceholderAsBefore() {
+        runtime.mapsDrawableFor(p -> false);
+        runtime.autoMapHoles(() -> false);
+        ScreenRuntime.Session s = (ScreenRuntime.Session) open(player());
+        assertFalse(s.showsMap("canvas"));
+        assertFalse(s.holes);
+        assertTrue(s.backgroundParts.isEmpty());
+        assertEquals(0, fullTiles);
+    }
+
+    @Test void givenAutoHolesAndClientThatDrawsMaps_whenOpened_thenNothingChanges() {
+        runtime.mapsDrawableFor(p -> true);
+        runtime.autoMapHoles(() -> true);
+        ScreenRuntime.Session s = openPinned(player(), FILLED);
+        assertTrue(s.showsMap("canvas"));
+        assertFalse(s.holes, "26.2 and older keep the whole panel");
+        assertTrue(s.backgroundParts.isEmpty());
+        assertTrue(s.boxParts.isEmpty());
+        verify(s.boxes.get("frame")).setTextOpacity((byte) 0xD0);
+    }
+
+    @Test void givenAutoHolesAndFloatingScreen_whenOpened_thenNoHoles() {
+        runtime.mapsDrawableFor(p -> false);
+        runtime.autoMapHoles(() -> true);
+        Player p = player();
+        assertTrue(runtime.open(core, p, ScreenSpec.builder("test:floating", FILLED).mode(ScreenSpec.Mode.FLOATING).build()).opened());
+        ScreenRuntime.Session s = (ScreenRuntime.Session) runtime.session(p).orElseThrow();
+        assertFalse(s.holes);
+        assertFalse(s.showsMap("canvas"));
+        assertTrue(s.boxParts.isEmpty());
+    }
+
+    @Test void givenHoles_whenFillsOverlapTheMap_thenFillsCutAroundIt() {
+        runtime.mapsDrawableFor(p -> false);
+        runtime.autoMapHoles(() -> true);
+        ScreenRuntime.Session s = openPinned(player(), FILLED);
+        assertTrue(s.holes);
+        double[] map = { 0.2 - 0.5, 0.35 - 0.6, 0.8 - 0.5, 0.35 - 0.1 };
+        // the frame lies exactly under the map: drawn empty
+        assertTrue(s.boxPieces(FILLED.widgets().get(1)).isEmpty());
+        verify(s.boxes.get("frame")).setTextOpacity((byte) 26);
+        verify(s.boxes.get("frame"), never()).setTextOpacity((byte) 0xD0);
+        // the pane keeps its area beside the map, in pieces that never cover the map
+        List<double[]> pane = s.boxPieces(FILLED.widgets().get(0));
+        assertTrue(pane.size() >= 2);
+        double area = 0;
+        for (double[] r : pane) { assertFalse(overlaps(r, map), java.util.Arrays.toString(r)); area += (r[2] - r[0]) * (r[3] - r[1]); }
+        assertEquals(0.85 * 0.6 - 0.6 * 0.5, area, 1e-9);
+        assertEquals(pane.size() - 1, s.boxParts.get("pane").size(), "one display per extra piece");
+        // the map widget's own box stays clear
+        verify(s.boxes.get("canvas"), never()).setTextOpacity((byte) 0xD0);
+    }
+
+    @Test void givenHoles_whenNewLayoutLosesOrGainsTheMap_thenPanelFollows() {
+        runtime.mapsDrawableFor(p -> false);
+        runtime.autoMapHoles(() -> true);
+        ScreenRuntime.Session s = openPinned(player(), new ScreenLayout(1.0, 0.7, List.of(ScreenWidget.button("close", 0.02, 0.62, 0.2, 0.06, "Close"))));
+        assertFalse(s.holes, "no map, no holes");
+        s.setLayout(FILLED);
+        assertTrue(s.holes, "a page with a picture cuts the panel");
+        assertTrue(s.showsMap("canvas"));
+        assertEquals(3, s.backgroundParts.size());
+        assertFalse(s.boxParts.isEmpty());
+        s.setLayout(new ScreenLayout(1.0, 0.7, List.of(ScreenWidget.fill("pane", 0.1, 0.05, 0.85, 0.6, 0x60252A33))));
+        assertFalse(s.holes, "a page without a picture gets the whole panel back");
+        assertTrue(s.backgroundParts.isEmpty());
+        assertTrue(s.boxParts.isEmpty());
+    }
+
     @Test void givenButtonDown_whenTrackPressSwitchedOff_thenUpAndNoMorePress() {
         Player p = player();
         ScreenSession s = open(p);

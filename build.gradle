@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'Vystorm'
-version = '0.73.0-Vystorm-Core-26.2'
+version = '0.74.0-Vystorm-Core-26.2'
 
 sourceSets {
     main {
@@ -84,8 +84,19 @@ test {
     systemProperty "vystorm.test.classpath", "@" + new File(cpDir, "test.txt").absolutePath
     doFirst { cpDir.mkdirs(); new File(cpDir, "test.txt").text = sourceSets.test.runtimeClasspath.asPath }
     systemProperty "vystorm.test.spigotClasspath", project.findProperty('spigotApiJar') ?: configurations.spigotCompatibility.asPath
+    // Optional Paper/Purpur API 26.3 jar: TreeSpeciesPoplarTest then also checks poplar on the real 26.3 material table.
+    systemProperty "vystorm.test.paper263Api", project.findProperty('paper263ApiJar') ?: ""
     // World survey benchmark: folders of exported study fixtures (optional, see SurveyBenchmarkTest)
     systemProperty "vystorm.surveyBench", project.findProperty("surveyBench") ?: ""
+}
+
+// Shipped classes keep source file names and line numbers (stack traces from servers stay readable) but no local
+// variable tables: -g:source,lines saves several hundred KB of the jar (SpigotMC refuses free resources over 5 MB).
+// Test classes keep full debug info. -PcoreDebugInfo=source,lines,vars restores the old full tables for a debugger.
+def shippedDebugInfo = (findProperty('coreDebugInfo') ?: 'source,lines').toString()
+tasks.withType(JavaCompile).matching { !it.name.toLowerCase().contains('test') }.configureEach {
+    options.debug = true
+    options.debugOptions.debugLevel = shippedDebugInfo
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -113,17 +124,91 @@ processResources {
 }
 
 // Nur das aktuelle Jar in build/libs behalten, damit Glob-Auswahl in Build-Skripten eindeutig ist.
+// docs/AI-GUIDE.md and llms.txt stay in the repository only (nothing reads them from the jar at runtime).
 tasks.named('jar') {
     from(rootProject.file('LICENSE'))
-    from([rootProject.file('docs/AI-GUIDE.md'), rootProject.file('llms.txt')]) {
-        into 'META-INF/vystorm-core'
-    }
     doFirst {
         fileTree(destinationDirectory).matching { include 'Vystorm_Core-*.jar' }.each { old ->
             if (old.name != archiveFileName.get()) old.delete()
         }
     }
+    // Gradle has no deflate level setting (it packs with the zip default, level 6). Re-pack the finished jar with
+    // level 9: same entries, order and times, sizes and CRC in the headers (no data descriptors), a plain jar.
+    doLast {
+        def jarFile = archiveFile.get().asFile
+        def packed = new File(jarFile.parentFile, jarFile.name + '.level9')
+        def zip = new java.util.zip.ZipFile(jarFile)
+        try {
+            def out = new java.util.zip.ZipOutputStream(new BufferedOutputStream(new FileOutputStream(packed)))
+            try {
+                out.setLevel(9)
+                def buffer = new byte[65536]
+                for (java.util.zip.ZipEntry source : Collections.list(zip.entries())) {
+                    byte[] data = zip.getInputStream(source).withCloseable { it.readAllBytes() }
+                    def crc = new java.util.zip.CRC32()
+                    crc.update(data)
+                    def deflater = new java.util.zip.Deflater(9, true)
+                    deflater.setInput(data)
+                    deflater.finish()
+                    long compressed = 0
+                    while (!deflater.finished()) compressed += deflater.deflate(buffer)
+                    deflater.end()
+                    def entry = new java.util.zip.ZipEntry(source.name)
+                    entry.setTimeLocal(source.timeLocal)
+                    entry.setSize(data.length)
+                    entry.setCompressedSize(compressed)
+                    entry.setCrc(crc.value)
+                    out.putNextEntry(entry)
+                    out.write(data)
+                    out.closeEntry()
+                }
+            } finally {
+                out.close()
+            }
+        } finally {
+            zip.close()
+        }
+        java.nio.file.Files.move(packed.toPath(), jarFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
 }
+
+// Jar size guard: SpigotMC refuses uploads of free resources over 5 MB (above that the resource needs an external
+// GitHub download). Only a warning, from 4,700,000 bytes by default.
+def jarSizeWarn = (findProperty('jarSizeWarn') ?: '4700000').toString().toLong()
+def checkJarSize = tasks.register('checkJarSize') {
+    description = 'Warns (never fails) when the Core jar gets close to the SpigotMC 5 MB upload limit for free resources.'
+    dependsOn tasks.named('jar')
+    def jarProvider = tasks.named('jar').flatMap { it.archiveFile }
+    inputs.file(jarProvider)
+    doLast {
+        def jarFile = jarProvider.get().asFile
+        long bytes = jarFile.length()
+        def entries = []
+        def zip = new java.util.zip.ZipFile(jarFile)
+        try {
+            for (java.util.zip.ZipEntry e : Collections.list(zip.entries())) if (!e.directory) entries << e
+        } finally {
+            zip.close()
+        }
+        def top = entries.sort { -it.compressedSize }.take(15)
+            .collect { String.format(Locale.ROOT, '  %,9d packed  %,9d unpacked  %s', it.compressedSize, it.size, it.name) }
+            .join('\n')
+        def summary = String.format(Locale.ROOT, '%s is %,d bytes (%.1f %% of the SpigotMC 5 MB limit for free resources).',
+            jarFile.name, bytes, 100.0d * bytes / 5_000_000d)
+        if (bytes > jarSizeWarn) {
+            // logger.quiet: also visible in builds run with -q. Never fails the build (owner decision 2026-11-29).
+            logger.quiet('WARNING: ' + summary + String.format(Locale.ROOT, ' Warning mark %,d bytes (-PjarSizeWarn=...).', jarSizeWarn)
+                + (bytes > 5_000_000L
+                    ? ' This jar is OVER the SpigotMC 5 MB upload limit: the Spigot resource must use an external GitHub download.'
+                    : ' Above 5,000,000 bytes the Spigot resource must use an external GitHub download.')
+                + ' Largest entries:\n' + top)
+        } else {
+            logger.lifecycle(summary)
+        }
+    }
+}
+tasks.named('build') { dependsOn checkJarSize }
+tasks.named('assemble') { dependsOn checkJarSize }
 
 // Actual generated voxel shapes for the local review preview (no game server needed).
 tasks.register('fungusPreview', JavaExec) {

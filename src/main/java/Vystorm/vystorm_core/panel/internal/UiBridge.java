@@ -19,6 +19,15 @@ public interface UiBridge {
     String accent(Panel p);
     List<Ui.Element<?>> children(Panel p);
     List<Ui.Button> footer(Panel p);
+    /** 0.74.0: the bottom bar's note, or null. */
+    default Object footerNote(Panel p) { return null; }
+    /** 0.74.0: the bottom bar's coloured status segment, or null. */
+    default Object footerStatus(Panel p) { return null; }
+    default String footerStatusColor(Panel p) { return null; }
+    /** 0.74.0: the panel's own Back target (a navigation value, see {@link #isNav}), or null. */
+    default Object back(Panel p) { return null; }
+    /** 0.74.0: the fields of an item icon used as an icon (a player head's skin owner). */
+    default Map<String, Object> iconFields(Ui.ItemIcon i) { return Map.of(); }
     String type(Ui.Element<?> e);
     String id(Ui.Element<?> e);
     Map<String, Object> fields(Ui.Element<?> e);

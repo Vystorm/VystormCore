@@ -63,7 +63,7 @@ class ResourcePacksLifecycleTest {
             ResourcePacks.configureForTest(SETTINGS);
             PackBuilder.Built built = build("A");
             assertTrue(ResourcePacks.publish(built, 1));
-            verify(player).setResourcePack(any(UUID.class), eq("http://pack.example.net:8165/vystorm-pack-" + built.sha1() + ".zip"), any(byte[].class), any(net.kyori.adventure.text.Component.class), eq(false));
+            verify(player).addResourcePack(any(UUID.class), eq("http://pack.example.net:8165/vystorm-pack-" + built.sha1() + ".zip"), any(byte[].class), anyString(), eq(false));
             assertEquals(PackState.DOWNLOADING, ResourcePacks.state(player));
             assertEquals(built.sha1(), ResourcePacks.hash().orElseThrow());
         }
@@ -97,7 +97,7 @@ class ResourcePacksLifecycleTest {
             PackBuilder.Built built = build("A");
             ResourcePacks.publish(built, 1);
             ResourcePacks.publish(built, 2);
-            verify(player, times(1)).setResourcePack(any(UUID.class), anyString(), any(byte[].class), any(net.kyori.adventure.text.Component.class), anyBoolean());
+            verify(player, times(1)).addResourcePack(any(UUID.class), anyString(), any(byte[].class), anyString(), anyBoolean());
         }
     }
 
@@ -113,7 +113,7 @@ class ResourcePacksLifecycleTest {
             ResourcePacks.publish(build("A"), 1);
             ResourcePacks.ensurePack(player);
             ResourcePacks.ensurePack(player);
-            verify(player, times(1)).setResourcePack(any(UUID.class), anyString(), any(byte[].class), any(net.kyori.adventure.text.Component.class), anyBoolean());
+            verify(player, times(1)).addResourcePack(any(UUID.class), anyString(), any(byte[].class), anyString(), anyBoolean());
         }
     }
 

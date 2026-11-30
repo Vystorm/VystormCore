@@ -1914,6 +1914,22 @@ Capability names are strings in `CoreApi.Capability` (use the constants, e.g. `C
 | `ADMIN_ACTIONS` | `admin-actions` | 0.73.0 | `api.admin().actions()`: `run`, `allowed`, `missing`, `copyAsCommand`, `dispatchVanilla`, `capturesAnswers`, `log`; `ActionPreview`, `ActionResult`, `ActionLogEntry`, `ActionLogInterface`, `LogQuery`, `DispatchResult`; `/vadmin actions`; `api.data().files().append` |
 | `GAME_RULES` | `game-rules` | 0.73.0 | `api.compat().gameRules()`: `shape`, `rules`, `rule`, `value`, `set`, `command`, `catalog`, `label`, `description`, `categoryLabel`; `GameRuleInfo`, `GameRuleKind`, `GameRuleCategory`, `GameRuleChange`, `GameRuleCatalog` |
 | `RULE_CLAIMS` | `rule-claims` | 0.73.0 | `api.compat().gameRules().claims()`: `claim`, `release`, `claims`, `all`; `RuleClaim` |
+| `PACK_MERGE` | `pack-merge` | 0.74.0 | `resource-pack.yml merge.*`: Core finds other server packs (server.properties, pushes, pack plugins' zips, `merge.sources`), `/vadmin pack sources`, `/vadmin pack merge` preview, file-by-file merge with report (see "Merging other server packs (0.74.0)") |
+| `PACK_ASK` | `pack-ask` | 0.74.0 | Core asks the admin once per foreign pack before merging it (console, clickable chat, "Resource packs" admin menu, `/vadmin pack merge|leave|later|check <id>`); answers per pack origin in `resource-pack/answers.yml`; `merge.policy ask|merge|leave` |
+| `SCREEN_LAYOUT` | `screen-layout` | 0.74.0 | Screen layout building blocks for panels: scrolling regions, list rows, cards, bars, chips, switches, compact numbers, option chips, footer note (see 18.13) |
+| `PANEL_HEAD` | `panel-head` | 0.74.0 | A player's real skin head as a panel item or icon (`Ui.head`, `Ui.ItemIcon.screenSize`) (see 18.14) |
+| `PANEL_OUTLINED` | `panel-outlined` | 0.74.0 | Outlined buttons and the chosen button of a group (`Ui.Button.outlined()`, `selected(..)`) (see 18.14) |
+| `PANEL_FRAME` | `panel-frame` | 0.74.0 | Cards and sections with a full coloured frame (`Ui.Box.frame(..)`, `Ui.Section.framed()`) (see 18.14) |
+| `PANEL_GROUP_HEADING` | `panel-group-heading` | 0.74.0 | Small gold group heading (`Ui.Heading.group()`) (see 18.14) |
+| `PANEL_BACK` | `panel-back` | 0.74.0 | A Back button to a parent page set by the plugin (`Panel.back(..)`) (see 18.14) |
+| `PANEL_FORM_ROWS` | `panel-form-rows` | 0.74.0 | Right-aligned values, labels beside fields, captions before code boxes, status chips, the bottom bar's status segment (see 18.14) |
+| `REGISTRY_PICKER` | `registry-picker` | 0.74.0 | Vanilla registry lists with English names and translation keys (`api.compat().registries()`) and the registry picker (`pickers().registry(..)`) (see 18.15) |
+| `ITEM_PICKER` | `item-picker` | 0.74.0 | Core's item picker (`pickers().items(..)`, `EntryPick.items(..)`) (see 18.15) |
+| `SCREEN_VANILLA_TEXT` | `screen-vanilla-text` | 0.74.0 | Vanilla text the client translates on screens (`Ui.Text.translate(key)`) (see 18.15) |
+| `TREE_POPLAR` | `tree-poplar` | 0.74.0 | `TreeSpecies.POPLAR` (Minecraft 26.3), `available()`, `leafVariants()`, `pickLeaves(..)`, `fromLeaves(..)`, poplar world tree (see "Poplar (0.74.0)") |
+| `SCREEN_MAP_HOLES` | `screen-map-holes` | 0.74.0 | Map widgets (`ScreenWidget.map`) also show on Minecraft 26.3 clients: the panel and any `fill` over a map are cut around it (config `screens.map-holes`, default on) |
+| `AREA_FLAGS` | `area-flags` | 0.74.0 | `api.area().flags()`: plugins register place-bound features as area flags, a protection plugin lists them and answers per area |
+| `PACK_STACK` | `pack-stack` | 0.73.1 | Core adds its pack beside other server packs (`resource-pack.yml exclusive`), re-adds it after a foreign "remove all" (twice per session), `/vadmin pack [conflicts\|rebuild]`, `resource-pack/include/`; `packs().packId()`, `exclusive()`, `minecraftFiles()`; `PlatformCompat.addResourcePack`, `removeResourcePack` (see "Other server packs (0.73.1)") |
 | `PANEL_FALLBACK_CONTEXT` | `panel-fallback-context` | 0.71.0 | `PanelSpec.Builder.contextFallback(BiConsumer<Player, FallbackContext>)`: a chest fallback gets `arg()`, `session()`, a returning pick's `result()`, `returning()`, `resultShown()`, `reopen()`; `PickReturn.panel(FallbackContext)`; `PanelSpec.contextFallback()` |
 | `COMMAND_VISIBILITY` | `command-visibility` | 0.65.0 | `CommandSpec.Builder.visibleWhen(..)`, `CommandSpec.visibleTo(sender)`, `api.command().refresh()`; the same label registered again after startup keeps its Paper node (see 24.2) |
 | `ITEM_REF_PRIORITY` | `item-ref-priority` | 0.12.0 | Several `ItemRefs` providers per namespace with priority |
@@ -3755,8 +3771,50 @@ Plugins never assign CustomModelData numbers by hand. Capability: `RESOURCE_PACK
 | `static AssetRegistry assets()` | The shared registry |
 | `static Optional<String> hash()`, `static Optional<String> url()`, `static List<String> conflicts()` | Diagnostics: the published SHA-1, the download URL, and file paths overridden by several modules |
 | `static void rebuildSoon()` | Coalesced rebuild. Only needed if you changed `assets()` directly. |
+| `static UUID packId()` (0.73.1) | Core's pack id; statuses of other ids are not Core's |
+| `static boolean exclusive()` (0.73.1) | `resource-pack.yml exclusive`: true = Core's send removes all other server packs first |
+| `static List<String> minecraftFiles()` (0.73.1) | Files of Core's pack under `assets/minecraft/` (also in overlay folders) as `path (module)`: vanilla files another server pack must not replace |
 
 Core-internal members (not public API): `initialize()`, `shutdown()`, `ResourcePacks.Settings`, `PackBuilder`.
+
+#### Other server packs (0.73.1)
+
+Clients since 1.20.3 hold several server packs at once. Since 0.73.1 Core **adds** its pack under its own id
+(`packId()`) with `Player#addResourcePack` (one push packet) and no longer removes other packs; before, its send
+removed every server pack first (`setResourcePack` sends "remove all"). A rebuilt pack is pushed again under the same
+id, and the client replaces only that pack (checked in the 26.2 and 26.3 client code). `exclusive: true` in
+`resource-pack.yml` brings back the old behaviour.
+
+- Statuses (`PlayerResourcePackStatusEvent`) of other pack ids never change Core's `PackState`.
+- The client sends no status when the server removes a pack. Core therefore watches the outgoing "remove pack" packet
+  per player (a read-only Netty handler, Paper 1.20.6+, Paper/Purpur and Spigot 26.x). When someone removes all
+  server packs, or Core's by id, Core's `PackState` goes to `NOT_SENT` (`PackStateChangeEvent`) and Core adds its
+  pack again after one second, at most twice per player session; then it logs one warning with the fix and stops.
+- **Your plugin sends its own pack?** Use `Player#addResourcePack(UUID, ...)` (or an adventure
+  `ResourcePackRequest` with `replace(false)`), never `setResourcePack`, which removes Core's pack and breaks
+  screens until Core adds it again. Better still, register your files as a module (one pack, one download).
+- Order: a pack added later sits above earlier ones. For the same file path the top pack wins; different paths
+  coexist. Do not ship the files of `minecraftFiles()` (Core's `text.vsh` core shader and its 26.3 overlay copy, the
+  white boss bar sprites): screens and the HUD window need Core's versions.
+
+#### Merging other server packs (0.74.0)
+
+Core folds the other server packs it finds into its own pack once the admin answered "merge" for them (default
+`resource-pack.yml merge.policy: ask`: one question per pack in the console, in chat for admins and in the "Resource
+packs" admin menu; `merge` / `leave` answer for every pack; answers in `resource-pack/answers.yml`, kept while the pack
+comes from the same host and path; capability `pack-ask`). It finds them in `server.properties`, in pushes by other
+plugins (seen on the wire), in the zips of known pack plugins and in `merge.sources` (merged without a question). Rules:
+
+- Fonts, atlases, sounds and lang files are joined the way the client joins them across packs.
+- Other same-path files: the upper layer wins, and Core's own files are on top. Core's `minecraft` files are protected.
+- Report in `resource-pack/merge-report.txt`. Admin view: `/vadmin pack sources`, `/vadmin pack merge`.
+
+No new methods; the implementation is in `pack.internal` (not API). For a plugin that sends its own pack this changes
+nothing: its push still goes out, and its status events still arrive. Keep ADDING your pack (see above). Per-player
+packs are never merged. Capability `pack-merge` (0.74.0). Design: `docs/superpowers/specs/2026-11-28-pack-merge-design.md`.
+
+`PlatformCompat.addResourcePack(player, id, url, hash, prompt, required)` and `removeResourcePack(player, id)`
+(also on `api.compat().platform()`) are the matching portable calls. Capability `pack-stack` (0.73.1).
 
 #### AssetRegistry and AssetRequirement
 
@@ -5156,8 +5214,126 @@ their normal look. The client mod and the web page show a normal section (the fi
 
 Core uses it for every section of its settings screen, so the sections other plugins register through
 `api.settings().register(..)` (with `api.settings().prefs()` values or their own getters and setters) are lists without
-any change in those plugins. Core's feature screen (`/vadmin features`) and config editor (`/vadmin config`) use the same
-rows; the main menu and the admin dashboard, which lead to other places, keep their tiles.
+any change in those plugins. Core's config editor (`/vadmin config`) uses the same rows (the feature screen `/vadmin features`
+uses the screen layout blocks of 18.13 since 0.74.0); the main menu and the admin dashboard, which lead to other places, keep their tiles.
+
+### 18.13 Screen layout (0.74.0, `SCREEN_LAYOUT`)
+
+Building blocks for designed pages on Vystorm Screens: a header (title, breadcrumb subtitle, Close), selector rows, a
+list that scrolls inside its own area next to a detail card, and a fixed bottom bar. Every block is a normal panel
+element with a screen-only look field; dialog, chest, client mod and web page show the plain element, so a page built
+from them stays usable on every route. Call the new builder methods only after `CoreApi.has("screen-layout")`.
+
+| Builder | On Vystorm Screens |
+| --- | --- |
+| `Ui.col().scrollY(maxHeightPx)` | own scrolling region: at most that high, rows that do not fit completely are left out, the wheel moves it while the pointer is on it (or when it is the only region of a page that does not scroll), thin gold scroll bar; a row that just became selected is scrolled into view |
+| `Ui.row().listRow(selected)` | one list row: children centred vertically, padding; `selected` = faint fill and gold outline |
+| `Ui.button(..).rowTarget()` | inside a `listRow`: the whole row is the button's click area (behind the other children, which keep their clicks); elsewhere a normal button |
+| `Ui.col().card()` | raised pane with padding (detail card, notes) |
+| `Ui.row().bar()` | raised full-width strip, children centred (selector rows) |
+| `Ui.text(..).small()` / `.code()` | the small line height (ids under names) / an inset box for an API call or command |
+| `Ui.badge(..).solid()` | a chip filled with its colour, dark text |
+| `Ui.toggle(..).asSwitch()` | a switch (track + knob) at the right end of its space; the label (may be blank) on the left |
+| `Ui.number(..).compact()` | only "− value +" (0.21 units wide), for list rows |
+| `Ui.select(..).chips()` | each option as a chip of its own width, wrapping; any number of options (segmented stops at 8) |
+| `Panel.footerNote(text)` | one muted line on a raised bar left of the footer buttons (dialog, chest, mod and web ignore it) |
+
+Two columns are an ordinary `Ui.row()` of two boxes with `grow(weights)`; the bottom bar is `Panel.footer(..)`
+plus `footerNote`. Example (list + detail):
+
+```java
+Ui.Box list = Ui.col().id("rules").gap(2).scrollY(150);
+for (Rule r : shown) list.child(Ui.row().id("row-" + r.id()).listRow(r.id().equals(selected)).children(
+        Ui.button("sel-" + r.id()).label(r.label()).ghost().onClick(..),
+        Ui.badge(r.changed() ? "changed" : "").solid(),
+        Ui.toggle("v-" + r.id(), " ").asSwitch().value(r.on()).onChange(..)));
+Ui.Box detail = Ui.col().card().children(Ui.heading(sel.label()), Ui.text(sel.id()).small(), Ui.text(sel.command()).code());
+panel.child(Ui.row().gap(8).children(list.grow(3), detail.grow(2)))
+     .footer(Ui.button("apply").label("Apply").primary().onClick(..)).footerNote("Last: spawn_patrols true -> false");
+```
+
+Empty texts and labels are refused by the panel schema ("text missing"), and a page the schema refuses never reaches
+a screen: Core logs `[Panels] Rendering <id> failed` and opens the plugin's chest fallback. Use one space for a blank
+label and test every page with `PanelTesting.render`.
+
+### 18.14 Panel blocks (0.74.0)
+
+More blocks for designed pages (player cards, action tiles, inline forms). Like 18.13 they are screen-only look fields
+on normal elements: dialog, chest, client mod and web page show the plain element. Each has its own capability; call
+the builder only after `CoreApi.has(..)` says yes.
+
+| Builder | Capability | On Vystorm Screens | Elsewhere |
+| --- | --- | --- | --- |
+| `Ui.head(uuid, name)`, `Ui.head(offlinePlayer)` | `panel-head` | the player's real skin: the online player's profile first, else Core's known players (joined once); no network lookup; default face otherwise. Works as an element and as `Panel.icon(..)` | the plain head item |
+| `Ui.ItemIcon.screenSize(px)` | `panel-head` | icon size 16..64 GUI px (a card's face) | `size(..)` (16/24/32) |
+| `Ui.button(..).outlined()` | `panel-outlined` | dark fill, frame and text in the style's colour (`danger()`: red) | normal button |
+| `Ui.button(..).selected(true)` | `panel-outlined` | the chosen button of a group: gold (outlined: gold frame and text) | normal button |
+| `Ui.col().frame(color)` | `panel-frame` | a card with a full frame: `danger`, `warn`, `ok`, `accent`, `muted`, `line` (neutral) or `#RRGGBB` | plain box |
+| `Ui.section(..).variant(..).framed()` | `panel-frame` | a card with a full frame in the variant's colour (ERROR red, WARN orange, NOTICE gold, else neutral) | plain section |
+| `Ui.heading(..).group()` | `panel-group-heading` | small bold gold heading above a group of tiles (smaller than level 3) | level 3 heading |
+| `Panel.back(panel, arg)` | `panel-back` | Back in the header in place of Close; a screen opened as a child of another still goes back to that one first | automatic dialog: an extra Back button; own chest fallbacks untouched |
+| `Ui.kv().valuesRight()` | `panel-form-rows` | values right-aligned at the card edge | plain rows |
+| `Ui.input(..).inline()`, `Ui.select(..).inlineChips()` | `panel-form-rows` | label left of the field / of the option chips on one row | normal input / select |
+| `Ui.text(..).code().caption("Runs:")` | `panel-form-rows` | muted caption left of the inset code box | the text alone |
+| `Ui.badge(..).color(c).tinted()` | `panel-form-rows` | status chip: dark fill, text and thin edge in its colour | plain badge |
+| `Panel.footerStatus(text, color)` | `panel-form-rows` | a coloured segment right after `footerNote` ("ok, 18:02 by Admin1") | ignored, like the note |
+
+```java
+Panel p = Panel.page("Vystorm Control | Player: " + name).icon(Ui.head(id, name)).back("home", "")
+        .child(Ui.row().gap(8).children(
+                Ui.col().card().grow(2).children(Ui.head(id, name).screenSize(64), Ui.kv().valuesRight().row("Health", "14 / 20")),
+                Ui.col().grow(5).children(Ui.heading("Moderation").group(),
+                        Ui.grid(4).children(Ui.button("kick").label("Kick...").danger().outlined().onClick(..)),
+                        Ui.col().frame("danger").children(Ui.input("reason", "Reason").inline().onChange(..),
+                                Ui.text(preview).code().caption("Runs:")))))
+        .footerNote("Last: /gamemode survival " + name).footerStatus("ok, 18:02 by Admin1", "ok");
+```
+
+Bold texts on screens are now placed for their real width (one text pixel more per bold glyph); before, a bold page
+title ran left over the page icon.
+
+### 18.15 Registry lists, item picker and registry picker (0.74.0)
+
+**Registry lists** (`api.compat().registries()`, capability `registry-picker`): `list(kind)`, `get(kind, id)`,
+`search(kind, query, limit)`, `name(entry)`, `refresh()` for `RegistryKind.ITEM`, `EFFECT`, `ENCHANTMENT`,
+`ENTITY_TYPE` (spawnable, no players), `BIOME` and `ATTRIBUTE`. Each `RegistryEntry` has the namespaced `id`, an
+English `name`, the `translationKey` the client shows in the player's language (null when the server has no text for
+it, e.g. datapack entries), a menu `icon` item and `maxLevel` (enchantments). The lists are read from the server's own
+registries by reflection (the field names and element types differ between Paper 1.20.6, Spigot 26.x and Paper/Purpur
+26.x), datapack entries included; the English names are what the server's own language table in its jar has for the
+keys, otherwise a name made from the id. Core ships none of the game's texts, so **search matches the English name and
+the id only**; show `name(entry)` (a translatable component with the English fallback) wherever the player reads it.
+
+**Vanilla text on screens** (capability `screen-vanilla-text`): `Ui.text(englishName).translate(key)` sends a
+translatable component on Vystorm Screens; dialog, chest, client mod and web show the English text.
+
+**Pickers** (`api.gui().pickers()`): `items(action, EntryPick.items(title)...build())` (capability `item-picker`) and
+`registry(action, EntryPick.of(RegistryKind.EFFECT, title)...build())` (capability `registry-picker`), plus the
+`(plugin, player, pick, PickReturn)` forms for chest menus and commands. They behave like the player picker: one flow
+per player across all pickers, a choice or Back returns to the calling panel with its session values (`pick-return`),
+a timeout, damage, another menu or a quit leave the player where they are (`onEnd`). Screens: a bar with the search and
+"n of m", tabs as chips (items: All, Blocks, Tools & combat, Food, Other, Recent, Favourites, My inventory), a 9-wide
+icon grid (items) or rows with the name in the player's language and the id under it, paging, a detail card with the
+value and a favourite star, footer Back / Choose. Without screens: Core's own 54-slot chest (45 entries, control row
+with tab, search prompt, −/+, choose, duration or favourite, back, pages). Recent and Favourites are kept per player in
+the player's own data.
+
+| `EntryPick.Builder` | |
+| --- | --- |
+| `filter(entry -> ...)` | hide entries |
+| `maxAmount(1..6400)` | items: amount limit (default 64) |
+| `fromInventory(boolean)` | items: offer "My inventory" (exact copies with name and enchantments; default true) |
+| `forItem(stack)` | enchantments: only those that apply to the item, levels up to each one's normal maximum |
+| `maxLevel(0..255)` | effects/enchantments: level limit (0 = normal: 255 for effects, the enchantment's own) |
+| `timeout(..)`, `onPick(..)`, `onEnd(..)`, `subtitle(..)` | as for the player picker |
+
+`PickedEntry`: `entry()`, `item()` / `stack()` and `amount()` (items), `level()` (from 1; the game's amplifier
+is `level - 1`), `seconds()` (effects; `EntryPick.INFINITE` = -1), `session()`.
+
+```java
+if (CoreApi.has("item-picker")) return core.gui().pickers().items(action, EntryPick.items("Give item")
+        .onPick((viewer, picked) -> { target.getInventory().addItem(picked.stack()); return Result.ok("Given"); }).build());
+```
 
 ## 19. Not public API
 
@@ -5191,7 +5367,7 @@ the annotation `@org.jetbrains.annotations.ApiStatus.Internal`. They are exclude
 check, so do not import them. Marked are: every class in `network.core`, `network.paper` and `trace`;
 `metrics.CoreMetrics`; `mythic.MythicItemDrops`; `lifecycle.UpdateChecker` and `lifecycle.ReviewReminder`;
 `chat.TradeChatCommand`; `commands.CommandsAdmin`, `commands.CommandOverview` and (0.65.0) `commands.CommandBatch`;
-`_uiMethods.settings.SettingsDraftDialog`, `FirstRunSetup` and `ConfigHistory`. The public network API is
+`_uiMethods.settings.SettingsDraftDialog`, `FirstRunSetup` and `ConfigHistory`; (0.73.1) `pack.PackAdmin`. The public network API is
 `Vystorm.vystorm_core.network` (`Network`, `NetworkListener`, `NetworkServer`, `Subscription`). Packages named
 `internal` stay internal as before.
 
@@ -5704,6 +5880,41 @@ Reproduce the actual-voxel review: run `gradle fungusPreview` with the CustomTre
 Capability `CoreApi.Capability.GIANT_WORLD_TREES` (`giant-world-trees`). `worldTree(...)` keeps its signature; for the nine sapling species it now returns Yggdrasil-scale trees (flared braided hollow trunk, buttress/arching roots, space-colonisation crown with leaf curtains) with radius 12..48. Mushrooms and Nether fungi keep the 0.38.0 geometry and radius 12..40. Plans may contain the species log/wood, leaves, `VINE`, `MOSS_CARPET`/`PALE_MOSS_CARPET`, `MANGROVE_ROOTS` and `PALE_HANGING_MOSS`; callers set block data themselves (vine faces, hanging-moss tip, persistent leaves). Since 0.39.1 (capability `underground-tree-roots`) sapling-tree roots dig below the planting level: `WorldTreePlan.depth(Material plant, int height, int radius) -> int` (6..14 for saplings, 0 for mushrooms/fungi) bounds them, so every block satisfies `origin.y - depth <= y < origin.y + height`; only wood (species log/wood, `MANGROVE_ROOTS`) is planned below origin.y. Callers should check the world minimum height for this part. Maximum 400,000 blocks (`WorldTreePlan.MAX_BLOCKS`). `WorldTreePlan.footprint(Material plant, int height, int radius) -> int` returns the horizontal half-extent: every block satisfies `|x - (origin.x + 5)| <= footprint` (same for z), e.g. 56 at height 160 / radius 44, so callers can check chunk availability before planning. Output is ordered bottom-up for staged placement.
 
 Reproduce the previews: `gradle worldTreePreview -PpreviewDir=<dir>` renders real voxels to PNG (no game server or browser needed).
+
+## Area flags (0.74.0)
+
+Capability `CoreApi.Capability.AREA_FLAGS` (`area-flags`). A feature that acts at a place (a rail effect, a machine, a tree felling, a portal) can be offered as an area flag, so an admin switches it per area in the protection plugin's menu like any other flag.
+
+For the plugin that owns the feature:
+
+```java
+// once, after the version gate
+AreaFlag boost = core.area().flags().register(this, "boost-rails", AreaFlag.Kind.WORLD, lang.ref("flag.boost-rails"), lang.ref("flag.boost-rails-desc"));
+AreaFlag homes = core.area().flags().register(this, "set-home", AreaFlag.Kind.PLAYER, lang.ref("flag.set-home"), lang.ref("flag.set-home-desc"));
+
+// where the feature acts
+if (!boost.allowed(cart.getLocation())) return;           // world effect: one answer per place
+if (!homes.allowedOrTell(player, player.getLocation())) return;   // player action: Core tells the player on a deny
+```
+
+- `Kind.PLAYER`: something a player does; a protection plugin may answer per player (members, groups, single players, bypass). `Kind.WORLD`: something that happens without a player; one answer per place, `allowed(player, at)` ignores the player.
+- Ids: lower case letters, digits and `-`, at most 40 characters. The key is `<plugin name in lower case>.<id>` (`vystormrails.boost-rails`).
+- Keep the plugin's own config switch as the first check. A flag only switches a feature off in an area.
+- Without a protection plugin every flag is allowed; the ask costs one region lookup. Call it on the server thread.
+- The flags of a plugin are removed when it is disabled; registering the same id again replaces the flag (reload).
+
+For a protection plugin: `flags().all()` / `of(plugin)` list the flags (label and description are plain text or lang references of the owning plugin, `revision()` counts changes). Either publish regions whose `Region.flags()` carry the flag keys, or register `flags().resolver(plugin, (flag, player, at) -> ...)` and answer `true`, `false` or `null` (no opinion). Resolvers are asked first: any deny wins, otherwise any allow stands; with no opinion the regions at the place count, highest priority first, without the regions of plugins that registered a resolver.
+
+## Poplar (0.74.0)
+
+Capability `CoreApi.Capability.TREE_POPLAR` (`tree-poplar`). `TreeSpecies.POPLAR` is the poplar of Minecraft 26.3 (`poplar_sapling`, `poplar_log`/`poplar_wood`, leaves in three colours). Like `PALE_OAK`, its blocks are looked up by name when the class loads, so Core runs unchanged on Paper 1.20.6 to 26.2: there `TreeSpecies.POPLAR.available()` is `false`, its fields hold the oak fallback, and `fromSapling`, `fromLog` and `fromLeaves` never return it. Check `available()` before growing a species (also `PALE_OAK` before 1.21.4); `values()` lists every constant on every server.
+
+- `TreeSpecies.available() -> boolean`: the server has this species' blocks.
+- `TreeSpecies.leaves` stays one material, the default colour (poplar: `ORANGE_POPLAR_LEAVES`). `leafVariants() -> List<Material>` lists every colour, the default first (poplar: orange, red, yellow; one entry for every other species).
+- `pickLeaves(Random)` / `pickLeaves(long seed) -> Material`: the leaves for one tree, weighted like the game's dappled forest (orange 240, red 200, yellow 90). Single-colour species return `leaves` and do not draw from the `Random`.
+- `TreeSpecies.fromLeaves(Material) -> TreeSpecies`; `isLeaves(..)` is true for all three poplar colours.
+- `api.structureGenerator().tree(access, random, TreeSpecies.POPLAR)` grows narrow column trees (1x1 to 5x5) with one leaf colour per tree from `random`.
+- `worldTree(POPLAR_SAPLING, ...)` returns a 10x10 world tree: a straight column carried to about 88 % of the height, short limbs that leave the trunk steeply and turn upwards, and a narrow flame-shaped crown (about 0.4 of the asked radius) from about 14 % of the height to the top. One leaf colour per tree, picked from the seed. Plans contain `POPLAR_LOG`, `POPLAR_WOOD` and one poplar leaves material.
 ## Managed anvil bridge (0.40.1)
 Capability: CoreApi.Capability.ITEM_ANVIL (item-anvil). ItemServices.prepareAnvil(original, ingredient, proposed, rename, player) passes defensive copies to the provider and returns a copied optional result. Run on the server thread. Preview must not consume items or commit ledger state. ItemServices.commitAnvil(delivered, player) runs only after native delivery; providers must make repeated commits idempotent. Both methods fail closed without an enabled provider. ItemProvider adds default methods, preserving existing implementations. Consumers must guard the capability before linking these methods on older Core.
 
@@ -6423,5 +6634,7 @@ switch (input) {
 
 `/screen demo paint` (admin) is a 2×2-tile canvas with three colours and Clear that uses all of this; the info
 line shows how many patches and pixels went to the client after each stroke. Map widgets still show only on
-clients below 26.3 (see 0.65.1); `/screen demo paint holes` is a test of a possible 26.3 fix (the panel is cut
-around the map) and changes nothing for other screens.
+clients below 26.3 (see 0.65.1) and, since 0.74.0 (capability `screen-map-holes`, config `screens.map-holes`, default
+on), on 26.3 clients too: there Core cuts the panel background and every `fill` widget around each map widget, because
+26.3 draws maps before see-through text. Do not put labels or buttons over a map; they would cover it on 26.3.
+`/screen demo paint holes` forces the same cut for one screen even when the switch is off.

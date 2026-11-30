@@ -72,7 +72,14 @@ final class PanelDialogs {
         List<DialogDowngrade.Body> body = new ArrayList<>();
         status.forEach(line -> body.add(new DialogDowngrade.TextBody(UiText.plain(line))));
         body.addAll(plan.body());
-        DialogDowngrade.Plan shown = new DialogDowngrade.Plan(true, null, body, plan.inputs(), plan.buttons(), plan.page(), plan.pages());
+        List<DialogDowngrade.Button> buttons = plan.buttons();
+        PanelScreenLayout.Act.Navigate back = PanelScreenLayout.hints(s.doc).back();   // 0.74.0 (panel-back): the page's own Back
+        if (back != null) {
+            buttons = new ArrayList<>(buttons);
+            String label = Vystorm.vystorm_core.lang.Localization.get().core().plain(s.player, "menu.back");
+            buttons.add(new DialogDowngrade.Button("", DialogDowngrade.ButtonKind.NAVIGATE, UiText.plain(label), back.panel(), back.arg()));
+        }
+        DialogDowngrade.Plan shown = new DialogDowngrade.Plan(true, null, body, plan.inputs(), buttons, plan.page(), plan.pages());
         current.put(s.player.getUniqueId(), s);
         api.get().open(owner, s.player, DialogDowngrade.request(shown, s.player, s.model.root().title(), new DialogDowngrade.Callbacks() {
             @Override public void apply(Player p, DialogResponseView r, DialogDowngrade.Plan pl) { applyInputs(s, r, pl); }

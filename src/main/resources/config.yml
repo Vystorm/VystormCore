@@ -371,11 +371,20 @@ screens:
   inventories-exclude: [DeepInventory, SkyInventory, Limitless]
   # Tutorials as screens with build GIFs (gif: in tutorial.yml); false = the dialogs.
   tutorials: true
+  # 0.74.0: map pictures (tutorial build GIFs, map demo) on Minecraft 26.3 clients. 26.3 draws maps before the panel,
+  # so Core cuts the panel and any fill around each map for those players; false = they see the map widget text instead.
+  map-holes: true
   # Plugin dialogs without input fields (menus, guides, confirmations) as screens; false = native dialogs.
   dialogs: true
   # Plugin dialogs with input fields as screens too (0.61.0): switches and choices change with a click, a click on a
   # text or number box opens a one-field typing dialog. false = those dialogs stay native.
   dialog-inputs: true
+  # 0.74.0: while a screen is drawn in the player's view (the normal mode with Core's pack), only that player's game is
+  # told it is in spectator mode, so it draws no hotbar, hearts, food, XP bar, hand or held item over the screen. The
+  # server keeps the real game mode (no flying, no walking through blocks, inventory and damage unchanged); closing the
+  # screen, a rejoin, a respawn and a world change give the game its real mode back. Left clicks then arrive as a
+  # spectator's "attack key" packet, which Core reads from the connection. false = the HUD stays visible over screens.
+  hide-hud: true
   # 0.71.1: Vystorm Core 0.71.0 and older could leave a player invisible for good (a screen opened in spectator mode or
   # under an invisibility potion). Such players are named in the console at join, admins among them get a chat line,
   # and /vadmin visible <player> makes them visible. true = every player who joins invisible without an invisibility

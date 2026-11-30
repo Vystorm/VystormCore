@@ -45,4 +45,11 @@ public interface AreaInterface {
 
     /** The guards plugins register for bulk edits (claims, plots, arenas). Capability {@code edit-ask}. @since 0.69.0 */
     default Vystorm.vystorm_core.blocks.EditGuards editGuards() { return Vystorm.vystorm_core.blocks.EditGuards.instance(); }
+
+    /**
+     * The features plugins offer as area flags: a plugin registers each place-bound feature and asks it where the
+     * feature acts; a protection plugin lists them, stores a state per area and answers. Without a protection plugin
+     * every flag is allowed. Capability {@code area-flags}. @since 0.74.0
+     */
+    default Vystorm.vystorm_core.region.AreaFlags flags() { return Vystorm.vystorm_core.region.AreaFlags.instance(); }
 }

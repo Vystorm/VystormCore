@@ -182,6 +182,73 @@ public final class CoreApi {
         public static final String GAME_RULES = "game-rules";
         /** {@code api.compat().gameRules().claims()}: plugins declare the game rules they set ("also set by X"). @since 0.73.0 */
         public static final String RULE_CLAIMS = "rule-claims";
+        /**
+         * Core adds its resource pack beside other server packs instead of removing them ({@code resource-pack.yml}
+         * {@code exclusive: false}), notices when another plugin removes it and adds it again (at most twice per player
+         * session), {@code /vadmin pack [conflicts|rebuild]}, the {@code resource-pack/include/} folder and
+         * {@code api.ressource().packs().packId()/exclusive()/minecraftFiles()}. @since 0.73.1
+         */
+        public static final String PACK_STACK = "pack-stack";
+        /**
+         * Core finds other server packs by itself (server.properties, packs other plugins push, merge.sources, known pack
+         * plugins' zips), lists them in {@code /vadmin pack sources} and, with {@code resource-pack.yml merge.enabled}, merges
+         * them into its own pack file by file (fonts, atlases, sounds and lang joined; other clashes by a winner rule with a
+         * report; Core's screen files protected); {@code /vadmin pack merge} previews it. @since 0.74.0
+         */
+        public static final String PACK_MERGE = "pack-merge";
+        /**
+         * Core asks the admin once per foreign pack before merging it (console block, clickable chat for admins, the
+         * "Resource packs" admin menu, {@code /vadmin pack merge|leave|later|check <id>}); answers kept per pack origin in
+         * {@code resource-pack/answers.yml}; {@code resource-pack.yml merge.policy ask|merge|leave}. @since 0.74.0
+         */
+        public static final String PACK_ASK = "pack-ask";
+        /**
+         * Screen layout building blocks for panels on Vystorm Screens: {@code Ui.Box.scrollY} as an own scrolling region,
+         * {@code Ui.Box.listRow(selected)}, {@code card()}, {@code bar()}, {@code Ui.Text.small()}, {@code code()},
+         * {@code Ui.Badge.solid()}, {@code Ui.Toggle.asSwitch()}, {@code Ui.NumberField.compact()},
+         * {@code Ui.Select.chips()} and {@code Panel.footerNote(..)}. Dialog, chest, client mod and web page show the
+         * plain elements. Plugins check {@code CoreApi.has("screen-layout")} before calling the new builder methods.
+         * @since 0.74.0
+         */
+        public static final String SCREEN_LAYOUT = "screen-layout";
+        /** Panel block: a player's real skin head as a panel item or icon ({@code Ui.head}, {@code Ui.ItemIcon.screenSize}). @since 0.74.0 */
+        public static final String PANEL_HEAD = "panel-head";
+        /** Panel block: outlined buttons and the chosen button of a group ({@code Ui.Button.outlined()}, {@code selected(..)}). @since 0.74.0 */
+        public static final String PANEL_OUTLINED = "panel-outlined";
+        /** Panel block: cards and sections with a full coloured frame ({@code Ui.Box.frame(..)}, {@code Ui.Section.framed()}). @since 0.74.0 */
+        public static final String PANEL_FRAME = "panel-frame";
+        /** Panel block: a small gold group heading ({@code Ui.Heading.group()}). @since 0.74.0 */
+        public static final String PANEL_GROUP_HEADING = "panel-group-heading";
+        /** Panel block: a Back button to a parent page set by the plugin ({@code Panel.back(..)}). @since 0.74.0 */
+        public static final String PANEL_BACK = "panel-back";
+        /**
+         * Panel block: form rows: values right-aligned ({@code Ui.Kv.valuesRight()}), labels beside fields
+         * ({@code Ui.Input.inline()}, {@code Ui.Select.inlineChips()}), captions before code boxes ({@code Ui.Text.caption}),
+         * status chips ({@code Ui.Badge.tinted()}) and the bottom bar's status segment ({@code Panel.footerStatus}). @since 0.74.0
+         */
+        public static final String PANEL_FORM_ROWS = "panel-form-rows";
+        /**
+         * Vanilla registry lists with English names and translation keys ({@code api.compat().registries()}) and Core's
+         * registry picker ({@code api.gui().pickers().registry(..)}, {@code EntryPick.of(kind, title)}): effects with level
+         * and duration, enchantments with the levels that apply to an item, entity types, biomes, attributes. @since 0.74.0
+         */
+        public static final String REGISTRY_PICKER = "registry-picker";
+        /** Core's item picker ({@code api.gui().pickers().items(..)}, {@code EntryPick.items(title)}). @since 0.74.0 */
+        public static final String ITEM_PICKER = "item-picker";
+        /** Vanilla text the client translates on Vystorm Screens ({@code Ui.Text.translate(key)}). @since 0.74.0 */
+        public static final String SCREEN_VANILLA_TEXT = "screen-vanilla-text";
+        /** {@code TreeSpecies.POPLAR} (Minecraft 26.3) with {@code available()}, {@code leafVariants()}, {@code pickLeaves(..)},
+         * {@code fromLeaves(..)} and a poplar world tree in {@code WorldTreePlan}; check {@code POPLAR.available()} for the server. @since 0.74.0 */
+        public static final String TREE_POPLAR = "tree-poplar";
+        /** Map widgets ({@code ScreenWidget.map}) also show on Minecraft 26.3 clients: Core cuts the panel and any fill
+         * around them (config {@code screens.map-holes}, default on). @since 0.74.0 */
+        public static final String SCREEN_MAP_HOLES = "screen-map-holes";
+        /**
+         * {@code api.area().flags()}: plugins register place-bound features as area flags and ask them where the
+         * feature acts; a protection plugin lists them, stores a state per area and answers through a resolver or
+         * through region flags. Without a protection plugin every flag is allowed. @since 0.74.0
+         */
+        public static final String AREA_FLAGS = "area-flags";
         /** Shared Bukkit/Spigot adapters, native persistence and portable client events. @since 0.51.0 */
         public static final String BUKKIT_COMPAT = "bukkit-compat";
         /** Cross-server network via a Velocity/BungeeCord hub: {@link #network()}, {@code /vnet}, server selector. @since 0.53.0 */
@@ -572,6 +639,22 @@ public final class CoreApi {
         since.put(Capability.ADMIN_ACTIONS, "0.73.0");
         since.put(Capability.GAME_RULES, "0.73.0");
         since.put(Capability.RULE_CLAIMS, "0.73.0");
+        since.put(Capability.PACK_STACK, "0.73.1");
+        since.put(Capability.PACK_MERGE, "0.74.0");
+        since.put(Capability.PACK_ASK, "0.74.0");
+        since.put(Capability.SCREEN_LAYOUT, "0.74.0");
+        since.put(Capability.PANEL_HEAD, "0.74.0");
+        since.put(Capability.PANEL_OUTLINED, "0.74.0");
+        since.put(Capability.PANEL_FRAME, "0.74.0");
+        since.put(Capability.PANEL_GROUP_HEADING, "0.74.0");
+        since.put(Capability.PANEL_BACK, "0.74.0");
+        since.put(Capability.PANEL_FORM_ROWS, "0.74.0");
+        since.put(Capability.REGISTRY_PICKER, "0.74.0");
+        since.put(Capability.ITEM_PICKER, "0.74.0");
+        since.put(Capability.SCREEN_VANILLA_TEXT, "0.74.0");
+        since.put(Capability.TREE_POPLAR, "0.74.0");
+        since.put(Capability.SCREEN_MAP_HOLES, "0.74.0");
+        since.put(Capability.AREA_FLAGS, "0.74.0");
         SINCE = Collections.unmodifiableMap(since);
     }
 

@@ -71,7 +71,29 @@ public final class ResourcePacks {
             "Vystorm benötigt sein Resource-Pack für eigene Items und Oberflächen.",
             "Vystorm needs its resource pack for custom items and interfaces.");
     private static final UUID PACK_ID = UUID.nameUUIDFromBytes("vystorm-core-pack".getBytes());
+    /** How often Core puts its pack back per player session after someone else removed it (0.73.1). */
+    static final int MAX_READDS = 2;
+    /** Ticks between a noticed removal and Core's re-add, so the other plugin's push lands first and Core's sits on top. */
+    static final long READD_DELAY_TICKS = 20L;
+    /** Removals by others noticed per player in this session. */
+    private static final Map<UUID, Integer> REMOVALS = new ConcurrentHashMap<>();
+    /**
+     * {@code resource-pack.yml exclusive}: true = the behaviour before 0.73.1 (Core's send removes every other server
+     * pack first); false (default) = Core adds its pack beside the others.
+     */
+    private static volatile boolean exclusive;
+    /** 0.74.0: foreign packs Core found (server.properties, pushes, owner list, pack plugins) and the merge settings. */
+    static final Vystorm.vystorm_core.pack.internal.PackSources SOURCES = new Vystorm.vystorm_core.pack.internal.PackSources();
+    private static volatile Vystorm.vystorm_core.pack.internal.PackSources.MergeSettings merge = Vystorm.vystorm_core.pack.internal.PackSources.MergeSettings.OFF;
+    private static volatile Vystorm.vystorm_core.pack.internal.PackMerger.Merged lastMerge;
+    /** 0.74.0: the admin's answers per foreign pack (merge or leave), kept in resource-pack/answers.yml. */
+    static final Vystorm.vystorm_core.pack.internal.PackQuestions QUESTIONS = new Vystorm.vystorm_core.pack.internal.PackQuestions();
+    /** Re-pushes of Core's merged pack per player session after a merged source was pushed above it. */
+    private static final Map<UUID, Integer> REORDERS = new ConcurrentHashMap<>();
     private static volatile Settings settings;
+    /** The include folder as read by the last build, and the modules that build used (include as a module). */
+    private static volatile PackInclude.Result included = new PackInclude.Result(Map.of(), List.of());
+    private static volatile List<AssetRegistry.Module> builtModules = List.of();
     private static volatile Published published;
     private static volatile List<String> conflicts = List.of();
     private static volatile HttpServer http;
@@ -115,6 +137,34 @@ public final class ResourcePacks {
 
     public static List<String> conflicts() { return conflicts; }
 
+    /**
+     * The files of Core's pack in the {@code minecraft} namespace (base and overlay folders), as
+     * {@code path (module)}, sorted: vanilla files Core's pack replaces. Another server pack that sits above Core's and
+     * has the same path replaces Core's file on the client (the pack added later wins per path); for Core's own
+     * {@code vystorm_screens} module that breaks screens. Empty before the first build. @since 0.73.1
+     */
+    public static List<String> minecraftFiles() { return minecraftFiles(builtModules); }
+
+    /** Pure part of {@link #minecraftFiles()}: the module that wins each {@code minecraft} path (builder order). */
+    static List<String> minecraftFiles(List<AssetRegistry.Module> modules) {
+        Map<String, String> owner = new java.util.TreeMap<>();
+        modules.stream().sorted(java.util.Comparator.comparingInt(AssetRegistry.Module::priority).thenComparing(AssetRegistry.Module::id))
+                .forEach(m -> m.files().keySet().forEach(path -> { if (vanillaPath(path)) owner.put(path, m.id()); }));
+        List<String> out = new java.util.ArrayList<>();
+        owner.forEach((path, module) -> out.add(path + " (" + module + ")"));
+        return List.copyOf(out);
+    }
+
+    /** True for {@code assets/minecraft/...}, also inside an overlay folder. */
+    static boolean vanillaPath(String path) {
+        PackBuilder.Overlay overlay = PackBuilder.overlayOf(path);
+        String rest = overlay == null ? path : path.substring(overlay.directory().length() + 1);
+        return rest.startsWith("assets/minecraft/");
+    }
+
+    /** Files taken from {@code resource-pack/include/} by the last build, and the entries skipped there. */
+    static PackInclude.Result included() { return included; }
+
     public static Optional<String> url() {
         Published current = published;
         return url(settings, current == null ? null : current.sha1(), serverIp());
@@ -157,8 +207,262 @@ public final class ResourcePacks {
         setState(player, PackState.DOWNLOADING);
         Component prompt = DEFAULT_PROMPTS.contains(s.prompt().trim())
                 ? Vystorm.vystorm_core.lang.Localization.get().core().component(player, "pack.prompt") : Component.text(s.prompt());
-        Vystorm.vystorm_core.compat.PlatformCompat.setResourcePack(player, PACK_ID, url.get(), HexFormat.of().parseHex(current.sha1()), prompt, s.required());
+        byte[] hash = HexFormat.of().parseHex(current.sha1());
+        if (exclusive) {
+            // Before 0.73.1 and with exclusive: true: removes every server pack of the player, then pushes Core's.
+            Vystorm.vystorm_core.compat.PlatformCompat.setResourcePack(player, PACK_ID, url.get(), hash, prompt, s.required());
+        } else {
+            // Push only: other packs stay; a pack with Core's id that the client already has is replaced by the client.
+            watch(player);
+            Vystorm.vystorm_core.compat.PlatformCompat.addResourcePack(player, PACK_ID, url.get(), hash, prompt, s.required());
+        }
         return true;
+    }
+
+    /** Core's pack id (the same on every server and in every version). @since 0.73.1 */
+    public static UUID packId() { return PACK_ID; }
+
+    /** Whether {@code resource-pack.yml exclusive} is on (Core's send removes all other server packs). @since 0.73.1 */
+    public static boolean exclusive() { return exclusive; }
+
+    private static void watch(Player player) {
+        Plugin core = main.getPlugin();
+        if (core == null) return;
+        PackWatch.attach(player, PACK_ID, (id, removal) -> {
+            if (core.isEnabled()) Bukkit.getScheduler().runTask(core, () -> {
+                Player online = Bukkit.getPlayer(id);
+                if (online != null) removedByOther(online, removal == PackWatch.Removal.ALL);
+            });
+        }, (id, push) -> {
+            if (core.isEnabled()) Bukkit.getScheduler().runTask(core, () -> {
+                Player online = Bukkit.getPlayer(id);
+                if (online != null) foreignPushed(online, push);
+            });
+        });
+    }
+
+    /** What Core does with a foreign source now: merge, leave, or wait for the admin's answer (0.74.0). */
+    static Vystorm.vystorm_core.pack.internal.PackQuestions.Decision decision(Vystorm.vystorm_core.pack.internal.PackSources.Source s) {
+        return QUESTIONS.decision(s, merge);
+    }
+
+    /** True when the source goes into Core's pack: the admin (or the policy, or merge.sources) said merge. */
+    static boolean merging(Vystorm.vystorm_core.pack.internal.PackSources.Source s) {
+        return decision(s) == Vystorm.vystorm_core.pack.internal.PackQuestions.Decision.MERGE;
+    }
+
+    /**
+     * Another plugin pushed a pack to a player (0.74.0). Server thread. The source is recorded for
+     * {@code /vadmin pack sources}. Not answered yet: the admin is asked (console block, chat for online admins), and
+     * nothing is fetched or merged. Answered "leave" (or excluded): nothing happens. Answered "merge": a new or changed
+     * source is fetched off-thread and the pack rebuilt; if the source is already in Core's pack and was pushed ABOVE
+     * Core's, Core pushes its pack again so it is on top (at most {@link #MAX_READDS} times per player session).
+     *
+     * @return "ask", "fetch", "reorder" or "recorded"
+     */
+    static String foreignPushed(Player player, PackWatch.Push push) {
+        boolean changed = SOURCES.pushed(player.getUniqueId(), push.id(), push.url(), push.hash(), push.required());
+        var source = SOURCES.get("push:" + push.id());
+        if (source == null) return "recorded";
+        var d = decision(source);
+        if (d == Vystorm.vystorm_core.pack.internal.PackQuestions.Decision.PENDING) { PackAsk.detected(source); return "ask"; }
+        if (d == Vystorm.vystorm_core.pack.internal.PackQuestions.Decision.LEAVE) return "recorded";
+        if (changed) { fetchSoon(List.of(source)); return "fetch"; }
+        if (source.status == Vystorm.vystorm_core.pack.internal.PackSources.Status.MERGED) {
+            PackState state = state(player);
+            if (state != PackState.LOADED && state != PackState.DOWNLOADING) return "recorded";
+            int n = REORDERS.merge(player.getUniqueId(), 1, Integer::sum);
+            if (n > MAX_READDS) return "recorded";
+            Plugin core = main.getPlugin();
+            if (core != null && core.isEnabled()) Bukkit.getScheduler().runTaskLater(core, () -> { if (player.isOnline()) send(player); }, READD_DELAY_TICKS);
+            return "reorder";
+        }
+        return "recorded";
+    }
+
+    /**
+     * Discovers the server.properties pack, the owner list and known pack plugins' zips (server thread, 0.74.0), and
+     * hands every source that still waits for the admin's answer to {@link PackAsk#detected}. Nothing is downloaded
+     * here: URLs are only recorded.
+     */
+    static void discover(Plugin core) {
+        try {
+            String url = Bukkit.getResourcePack();
+            if (url != null && !url.isBlank()) SOURCES.serverProperties(url, Bukkit.getResourcePackHash(), Bukkit.isResourcePackRequired());
+        } catch (RuntimeException | LinkageError unavailable) { /* not on this server */ }
+        java.nio.file.Path serverDir = core.getDataFolder().getAbsoluteFile().getParentFile().getParentFile().toPath();
+        for (String spec : merge.sources()) SOURCES.owner(spec, serverDir);
+        java.nio.file.Path plugins = core.getDataFolder().getAbsoluteFile().getParentFile().toPath();
+        for (String name : Vystorm.vystorm_core.pack.internal.PackSources.PLUGIN_OUTPUTS.keySet())
+            if (Bukkit.getPluginManager().getPlugin(name) != null) SOURCES.pluginOutput(name, plugins);
+        for (var s : SOURCES.list())
+            if (decision(s) == Vystorm.vystorm_core.pack.internal.PackQuestions.Decision.PENDING) PackAsk.detected(s);
+    }
+
+    /** The fetcher with the current settings (cache under resource-pack/cache). */
+    static Vystorm.vystorm_core.pack.internal.PackFetcher fetcher(Plugin core) {
+        java.util.Set<String> hosts = new java.util.HashSet<>();
+        for (String h : merge.allowHosts()) hosts.add(h.toLowerCase(Locale.ROOT));
+        Settings s = settings;
+        if (s != null && !s.publicHost().isBlank()) hosts.add(s.publicHost().toLowerCase(Locale.ROOT));
+        String ip = serverIp();
+        if (ip != null && !ip.isBlank()) hosts.add(ip.toLowerCase(Locale.ROOT));
+        return new Vystorm.vystorm_core.pack.internal.PackFetcher(new File(core.getDataFolder(), "resource-pack/cache").toPath(), merge.maxBytes(), hosts,
+                Vystorm.vystorm_core.pack.internal.PackFetcher.dns(), Vystorm.vystorm_core.pack.internal.PackFetcher.javaHttp());
+    }
+
+    /** Fetches the given sources on a virtual thread, then rebuilds on the server thread. */
+    static void fetchSoon(List<Vystorm.vystorm_core.pack.internal.PackSources.Source> list) { fetchSoon(list, null); }
+
+    /**
+     * As {@link #fetchSoon(List)}; {@code asker} (the admin who answered "merge", may be null) is told when a pack
+     * cannot be merged. A failed or broken pack is never merged partly: it stays a separate pack and Core's pack
+     * builds without it.
+     */
+    static void fetchSoon(List<Vystorm.vystorm_core.pack.internal.PackSources.Source> list, org.bukkit.command.CommandSender asker) {
+        Plugin core = main.getPlugin();
+        if (core == null || list.isEmpty()) return;
+        var f = fetcher(core);
+        var m = merge;
+        Thread.ofVirtual().name("vystorm-pack-fetch").start(() -> {
+            List<Vystorm.vystorm_core.pack.internal.PackSources.Source> failed = new java.util.ArrayList<>();
+            for (var s : list) {
+                try {
+                    Vystorm.vystorm_core.pack.internal.PackSources.fetch(s, f, m);
+                    if (s.zip != null && core.isEnabled()) {
+                        try { s.conflicts = trialConflicts(s); } catch (RuntimeException listOnly) { /* only the listing is missing */ }
+                    }
+                } catch (RuntimeException | OutOfMemoryError failure) {
+                    s.status = Vystorm.vystorm_core.pack.internal.PackSources.Status.NOT_MERGEABLE;
+                    s.note = "could not be read: " + failure + "; it stays a separate pack";
+                    s.zip = null;
+                }
+                if (s.status == Vystorm.vystorm_core.pack.internal.PackSources.Status.NOT_MERGEABLE) {
+                    core.getLogger().warning("[ResourcePacks] " + s.key + " is not merged: " + s.note + ". The Vystorm pack is sent without it.");
+                    failed.add(s);
+                }
+            }
+            if (core.isEnabled()) Bukkit.getScheduler().runTask(core, () -> {
+                if (asker != null) for (var s : failed) Vystorm.vystorm_core.lang.Localization.get().core().send(asker, "pack.ask.merge-failed", "name", PackAsk.name(s), "reason", s.note);
+                PackAsk.refreshPanels();
+                rebuildSoon();
+            });
+        });
+    }
+
+    /**
+     * What merging {@code s} would change, from a trial merge in memory: the packs already answered with "merge" plus
+     * this one, with Core's current files on top (0.74.0). Nothing is published. Worker thread.
+     */
+    static Vystorm.vystorm_core.pack.internal.PackQuestions.Conflicts trialConflicts(Vystorm.vystorm_core.pack.internal.PackSources.Source s) {
+        Settings st = settings;
+        List<AssetRegistry.Module> modules = builtModules.isEmpty() ? ASSETS.modules() : builtModules;
+        Map<String, byte[]> coreFiles = PackBuilder.files(modules, st == null ? DEFAULT_PACK_FORMAT : st.packFormat(), "Vystorm", new java.util.ArrayList<>());
+        var layers = SOURCES.layers(merge, x -> x == s || merging(x));
+        var trial = Vystorm.vystorm_core.pack.internal.PackMerger.merge(layers, coreFiles, Vystorm.vystorm_core.pack.internal.PackMerger.protectedPaths(coreFiles));
+        return Vystorm.vystorm_core.pack.internal.PackQuestions.conflicts(s.key, trial, PackAsk.FIRST_PATHS);
+    }
+
+    /**
+     * Core's file map merged with the ready foreign sources (0.74.0). Returns null when nothing is merged or the
+     * self-check failed (then Core's own pack is used and the reason logged).
+     */
+    static Vystorm.vystorm_core.pack.internal.PackMerger.Merged mergeInto(Map<String, byte[]> coreFiles, Logger log) {
+        List<Vystorm.vystorm_core.pack.internal.PackMerger.Layer> layers;
+        Vystorm.vystorm_core.pack.internal.PackMerger.Merged merged;
+        try {
+            layers = SOURCES.layers(merge, ResourcePacks::merging);
+            if (layers.isEmpty()) { SOURCES.markMerged(java.util.Set.of()); return null; }
+            merged = Vystorm.vystorm_core.pack.internal.PackMerger.merge(layers, coreFiles, Vystorm.vystorm_core.pack.internal.PackMerger.protectedPaths(coreFiles));
+        } catch (RuntimeException | OutOfMemoryError failure) {
+            // 0.74.0: a merge that breaks never takes Core's own pack with it
+            log.log(Level.WARNING, "[ResourcePacks] The other packs could not be merged, Core sends its own pack instead", failure);
+            SOURCES.markMerged(java.util.Set.of());
+            return null;
+        }
+        if (!merged.selfCheck().isEmpty()) {
+            log.warning("[ResourcePacks] Merged pack failed its self-check, Core sends its own pack instead: " + merged.selfCheck());
+            SOURCES.markMerged(java.util.Set.of());
+            return null;
+        }
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        for (var l : layers) keys.add(l.key());
+        SOURCES.markMerged(keys);
+        return merged;
+    }
+
+    /** The last merge (null before one ran) and the merge settings, for /vadmin pack. */
+    static Vystorm.vystorm_core.pack.internal.PackMerger.Merged lastMerge() { return lastMerge; }
+    static Vystorm.vystorm_core.pack.internal.PackSources.MergeSettings mergeSettings() { return merge; }
+
+    /**
+     * {@code /vadmin pack merge}: fetches every source the settings allow (also while merging is off), merges them
+     * with Core's current files in memory and hands the report lines to {@code done} on the server thread. Nothing is
+     * published. The full report is written to {@code resource-pack/merge-preview.txt}.
+     */
+    static void preview(java.util.function.Consumer<List<String>> done) {
+        Plugin core = main.getPlugin();
+        Settings s = settings;
+        if (core == null || s == null) { done.accept(List.of("Core's pack is not set up")); return; }
+        discover(core);
+        var f = fetcher(core);
+        var m = merge;
+        var list = SOURCES.list();
+        List<AssetRegistry.Module> modules = builtModules.isEmpty() ? ASSETS.modules() : builtModules;
+        Thread.ofVirtual().name("vystorm-pack-preview").start(() -> {
+            List<String> lines = new java.util.ArrayList<>();
+            for (var src : list) {
+                if (src.zip == null) Vystorm.vystorm_core.pack.internal.PackSources.fetch(src, f, m);
+                lines.add(src.key + ": " + src.status.name().toLowerCase(Locale.ROOT) + " " + src.note);
+            }
+            var layers = SOURCES.layers(m);
+            Map<String, byte[]> coreFiles = PackBuilder.files(modules, s.packFormat(), "Vystorm", new java.util.ArrayList<>());
+            var merged = Vystorm.vystorm_core.pack.internal.PackMerger.merge(layers, coreFiles, Vystorm.vystorm_core.pack.internal.PackMerger.protectedPaths(coreFiles));
+            List<String> report = Vystorm.vystorm_core.pack.internal.PackMerger.describe(merged, Map.of());
+            try { Files.write(new File(core.getDataFolder(), "resource-pack/merge-preview.txt").toPath(), report); } catch (IOException ignored) { }
+            lines.add("merge of " + layers.size() + " packs: " + report.getFirst() + (merged.selfCheck().isEmpty() ? "" : "; self-check: " + merged.selfCheck()));
+            for (var l : merged.report()) if (l.outcome() != Vystorm.vystorm_core.pack.internal.PackMerger.Outcome.MERGED) lines.add("  " + l);
+            if (core.isEnabled()) Bukkit.getScheduler().runTask(core, () -> done.accept(lines));
+        });
+    }
+
+    /**
+     * Someone else removed Core's pack from the player ({@code all}: every server pack). Server thread. Core marks the
+     * pack as not sent and puts it back after {@link #READD_DELAY_TICKS}, at most {@link #MAX_READDS} times per player
+     * session; after that it logs one line with the situation and the fix and stops. Nothing happens for a player who
+     * declined the pack, whose download failed, or who never got it.
+     *
+     * @return what Core does: "readd", "gave-up" (logged once), or "ignored"
+     */
+    static String removedByOther(Player player, boolean all) {
+        if (exclusive) return "ignored";
+        UUID id = player.getUniqueId();
+        PackState state = state(player);
+        if (state != PackState.LOADED && state != PackState.DOWNLOADING && state != PackState.OUTDATED) return "ignored";
+        SENT_HASH.remove(id);
+        setState(player, PackState.NOT_SENT);
+        int count = REMOVALS.merge(id, 1, Integer::sum);
+        String what = all ? "removed all server resource packs" : "removed the Vystorm pack";
+        if (count > MAX_READDS) {
+            if (count == MAX_READDS + 1) logger().warning(gaveUpLine(player.getName(), what));
+            return "gave-up";
+        }
+        logger().info("[ResourcePacks] " + player.getName() + ": another plugin or the server " + what
+                + " (Core's included); Core adds its pack again on top (" + count + " of " + MAX_READDS + " this session).");
+        Plugin core = main.getPlugin();
+        if (core != null && core.isEnabled()) Bukkit.getScheduler().runTaskLater(core, () -> {
+            if (player.isOnline() && state(player) == PackState.NOT_SENT) send(player);
+        }, READD_DELAY_TICKS);
+        return "readd";
+    }
+
+    /** The one warning after {@link #MAX_READDS} re-adds: what happens and how the owner fixes it. */
+    static String gaveUpLine(String player, String what) {
+        return "[ResourcePacks] " + player + ": another plugin or the server " + what + " again, so Core stops adding its pack for this player"
+                + " until they rejoin (screens fall back to chest menus). Fix: the other plugin should ADD its pack"
+                + " (Player#addResourcePack, or an adventure request without replace) instead of setResourcePack, or put its files"
+                + " into Core's pack (plugins/vystorm_core/resource-pack/include/). Set exclusive: true in resource-pack.yml only if"
+                + " Core's pack should be the one and only pack.";
     }
 
     /** Neuaufbau gebündelt im nächsten Tick; ZIP-Bau läuft auf einem virtuellen Thread. */
@@ -171,10 +475,29 @@ public final class ResourcePacks {
             if (s == null) return;
             if (!ASSETS.modules().isEmpty() && HTTP_TRIED.compareAndSet(false, true)) startHttp(core);
             long revision = ASSETS.revision();
-            List<AssetRegistry.Module> modules = ASSETS.modules();
+            List<AssetRegistry.Module> registered = ASSETS.modules();
             Thread.ofVirtual().name("vystorm-pack-build").start(() -> {
                 try {
-                    PackBuilder.Built built = PackBuilder.build(modules, s.packFormat(), "Vystorm");
+                    // 0.73.1: the owner's include folder, lowest priority (modules win, conflicts listed)
+                    PackInclude.Result include = PackInclude.read(new File(core.getDataFolder(), "resource-pack/include").toPath());
+                    included = include;
+                    for (String skipped : include.skipped()) core.getLogger().warning("[ResourcePacks] include/ " + skipped);
+                    List<AssetRegistry.Module> modules = new java.util.ArrayList<>(registered);
+                    AssetRegistry.Module extra = PackInclude.module(core, include);
+                    if (extra != null) modules.add(extra);
+                    builtModules = List.copyOf(modules);
+                    List<String> moduleConflicts = new java.util.ArrayList<>();
+                    Map<String, byte[]> files = PackBuilder.files(modules, s.packFormat(), "Vystorm", moduleConflicts);
+                    // 0.74.0: foreign packs the admin answered with "merge" (or the policy, or merge.sources), below Core's files
+                    var merged = mergeInto(files, core.getLogger());
+                    lastMerge = merged;
+                    if (merged != null) {
+                        files = merged.files();
+                        List<String> report = Vystorm.vystorm_core.pack.internal.PackMerger.describe(merged, Map.of());
+                        Files.write(new File(core.getDataFolder(), "resource-pack/merge-report.txt").toPath(), report);
+                        core.getLogger().info("[ResourcePacks] Merged other packs into Core's pack: " + report.getFirst() + "; details in resource-pack/merge-report.txt");
+                    }
+                    PackBuilder.Built built = PackBuilder.zip(files, moduleConflicts);
                     File out = new File(core.getDataFolder(), "resource-pack/vystorm-pack.zip");
                     out.getParentFile().mkdirs();
                     Files.write(out.toPath(), built.zip());
@@ -246,6 +569,15 @@ public final class ResourcePacks {
         Settings raw = new Settings(yaml.getBoolean("enabled"), yaml.getBoolean("send-on-join"), yaml.getBoolean("required"), yaml.getString("prompt", ""),
                 yaml.getInt("pack-format"), yaml.getString("public-url", ""), yaml.getBoolean("http.enabled"), yaml.getString("http.bind", "0.0.0.0"),
                 yaml.getInt("http.port"), yaml.getString("http.public-host", ""));
+        exclusive = yaml.getBoolean("exclusive", false);
+        long maxMb = Math.max(1, Math.min(1024, yaml.getLong("merge.max-size-mb", 100)));
+        String policyValue = yaml.getString("merge.policy", "ask");
+        if (!Vystorm.vystorm_core.pack.internal.PackQuestions.Policy.known(policyValue))
+            core.getLogger().warning("[ResourcePacks] resource-pack.yml: merge.policy '" + policyValue + "' is not ask, merge or leave; using ask");
+        merge = new Vystorm.vystorm_core.pack.internal.PackSources.MergeSettings(Vystorm.vystorm_core.pack.internal.PackQuestions.Policy.of(policyValue),
+                yaml.getBoolean("merge.from-server-properties", true), yaml.getBoolean("merge.from-pushed", true), yaml.getBoolean("merge.from-plugin-outputs", true),
+                List.copyOf(yaml.getStringList("merge.sources")), java.util.Set.copyOf(yaml.getStringList("merge.exclude")), List.copyOf(yaml.getStringList("merge.order")),
+                maxMb << 20, java.util.Set.copyOf(yaml.getStringList("merge.allow-hosts")));
         List<String> problems = new java.util.ArrayList<>();
         Settings valid = validate(raw, problems);
         for (String problem : problems) core.getLogger().warning("[ResourcePacks] resource-pack.yml: " + problem);
@@ -272,6 +604,32 @@ public final class ResourcePacks {
         yaml.addDefault("http.bind", "0.0.0.0");
         yaml.addDefault("http.port", DEFAULT_PORT);
         yaml.addDefault("http.public-host", "");
+        // 0.73.1: false = Core adds its pack beside other server packs; true = Core's send removes all others first.
+        yaml.addDefault("exclusive", false);
+        // 0.74.0: fold other server packs into Core's pack. merge.policy ask (default) = the admin is asked once per pack;
+        // merge / leave = the same answer for every pack, no questions. A merge.enabled: true written by an unreleased
+        // 0.74.0 build counts as merge when no policy is set yet.
+        if (!yaml.contains("merge.policy", true) && yaml.contains("merge.enabled", true))
+            yaml.set("merge.policy", yaml.getBoolean("merge.enabled") ? "merge" : "ask");
+        if (yaml.contains("merge.enabled", true)) yaml.set("merge.enabled", null);
+        yaml.addDefault("merge.policy", "ask");
+        if (!yaml.contains("merge.policy", true)) yaml.set("merge.policy", "ask");
+        try {
+            if (yaml.getComments("merge.policy").isEmpty())
+                yaml.setComments("merge.policy", List.of(
+                        "Other server packs (server.properties, packs other plugins send, pack plugins' zips):",
+                        "ask = Core asks the admin once per pack (console, chat, /vadmin pack) and merges only after 'merge';",
+                        "merge = merge every pack without asking; leave = never merge, keep them as separate packs.",
+                        "Answers are kept in resource-pack/answers.yml."));
+        } catch (RuntimeException | LinkageError noComments) { /* servers without YAML comments keep the file without them */ }
+        yaml.addDefault("merge.from-server-properties", true);
+        yaml.addDefault("merge.from-pushed", true);
+        yaml.addDefault("merge.from-plugin-outputs", true);
+        yaml.addDefault("merge.sources", List.of());
+        yaml.addDefault("merge.exclude", List.of());
+        yaml.addDefault("merge.order", List.of());
+        yaml.addDefault("merge.max-size-mb", 100);
+        yaml.addDefault("merge.allow-hosts", List.of());
         yaml.options().copyDefaults(true);
         if (settingsFileBroken) return yaml;
         try {
@@ -348,24 +706,33 @@ public final class ResourcePacks {
         Plugin core = main.getPlugin();
         if (core == null || !core.isEnabled() || !LIFECYCLE.compareAndSet(false, true)) return;
         settings = loadSettings(core);
+        PackAsk.start(core);
+        discover(core);
+        // 0.74.0: only sources answered with "merge" are fetched; nothing is downloaded for a question
+        fetchSoon(SOURCES.list().stream().filter(ResourcePacks::merging).toList());
         Listener created = new Listener() {
+            @EventHandler(priority = org.bukkit.event.EventPriority.LOWEST) public void onJoinEarly(PlayerJoinEvent event) {
+                // 0.74.0: watch before other plugins' join handlers push their packs
+                if (!exclusive) watch(event.getPlayer());
+            }
             @EventHandler public void onJoin(PlayerJoinEvent event) {
                 STATES.put(event.getPlayer().getUniqueId(), PackState.NOT_SENT);
                 Settings s = settings;
                 if (s != null && s.sendOnJoin() && !ASSETS.modules().isEmpty()) send(event.getPlayer());
+                PackAsk.joined(event.getPlayer());
             }
             @EventHandler public void onQuit(PlayerQuitEvent event) {
                 UUID id = event.getPlayer().getUniqueId();
                 STATES.remove(id);
                 SENT_HASH.remove(id);
+                REMOVALS.remove(id);
+                REORDERS.remove(id);
+                SOURCES.quit(id);
                 CompletableFuture<PackState> future = WAITING.remove(id);
                 if (future != null) future.complete(PackState.FAILED);
             }
             @EventHandler public void onStatus(PlayerResourcePackStatusEvent event) {
-                if (event.getID() != null && !event.getID().equals(PACK_ID)) return;
-                PackState state = map(event.getStatus());
-                setState(event.getPlayer(), state);
-                if (state == PackState.FAILED || state == PackState.DECLINED) notifyProblem(event.getPlayer(), event.getStatus());
+                status(event.getPlayer(), event.getID(), event.getStatus());
             }
             @EventHandler public void onDisable(PluginDisableEvent event) {
                 if (event.getPlugin() == core) { shutdown();return; }
@@ -379,6 +746,21 @@ public final class ResourcePacks {
         Bukkit.getPluginManager().registerEvents(created, core);
         // Module, die vor der Initialisierung registriert wurden, sofort bauen.
         if (!ASSETS.modules().isEmpty()) rebuildSoon();
+    }
+
+    /**
+     * A pack status from the client. Only statuses for Core's own id change Core's {@link PackState}; statuses of other
+     * plugins' packs (or of {@code server.properties resource-pack}) are ignored. A status without id (servers before
+     * 1.20.3) counts as Core's. Server thread.
+     *
+     * @return true when the status was Core's
+     */
+    static boolean status(Player player, UUID packId, PlayerResourcePackStatusEvent.Status status) {
+        if (packId != null && !packId.equals(PACK_ID)) return false;
+        PackState state = map(status);
+        setState(player, state);
+        if (state == PackState.FAILED || state == PackState.DECLINED) notifyProblem(player, status);
+        return true;
     }
 
     /**
@@ -422,6 +804,15 @@ public final class ResourcePacks {
         WAITING.clear();
         STATES.clear();
         SENT_HASH.clear();
+        REMOVALS.clear();
+        REORDERS.clear();
+        PackAsk.stop();
+        SOURCES.clear();
+        merge = Vystorm.vystorm_core.pack.internal.PackSources.MergeSettings.OFF;
+        lastMerge = null;
+        exclusive = false;
+        builtModules = List.of();
+        included = new PackInclude.Result(Map.of(), List.of());
         published = null;
         conflicts = List.of();
         settings = null;
@@ -432,4 +823,10 @@ public final class ResourcePacks {
 
     /** Nur für Tests: setzt Einstellungen ohne Dateizugriff. */
     static void configureForTest(Settings s) { settings = s; }
+
+    /** Nur für Tests: {@code exclusive} ohne Dateizugriff. */
+    static void exclusiveForTest(boolean on) { exclusive = on; }
+
+    /** Nur für Tests: merge-Einstellungen ohne Dateizugriff (0.74.0). */
+    static void mergeForTest(Vystorm.vystorm_core.pack.internal.PackSources.MergeSettings m) { merge = m; }
 }

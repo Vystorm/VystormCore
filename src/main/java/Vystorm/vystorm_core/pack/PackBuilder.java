@@ -66,9 +66,15 @@ public final class PackBuilder {
     }
 
     public static Built build(List<AssetRegistry.Module> modules, int packFormat, String description) throws IOException {
+        List<String> conflicts = new java.util.ArrayList<>();
+        Map<String, byte[]> merged = files(modules, packFormat, description, conflicts);
+        return zip(merged, conflicts);
+    }
+
+    /** The pack's files (with pack.mcmeta) before zipping; conflicts between modules are added to {@code conflicts}. 0.74.0 */
+    static Map<String, byte[]> files(List<AssetRegistry.Module> modules, int packFormat, String description, List<String> conflicts) {
         Map<String, byte[]> merged = new TreeMap<>();
         Map<String, String> source = new TreeMap<>();
-        List<String> conflicts = new java.util.ArrayList<>();
         List<AssetRegistry.Module> ordered = modules.stream().sorted(Comparator.comparingInt(AssetRegistry.Module::priority).thenComparing(AssetRegistry.Module::id)).toList();
         for (AssetRegistry.Module module : ordered) {
             for (Map.Entry<String, byte[]> file : module.files().entrySet()) {
@@ -80,6 +86,12 @@ public final class PackBuilder {
         java.util.Set<String> used = new java.util.TreeSet<>();
         for (String path : merged.keySet()) { Overlay overlay = overlayOf(path); if (overlay != null) used.add(overlay.directory()); }
         merged.put("pack.mcmeta", mcmeta(packFormat, description, used).getBytes(StandardCharsets.UTF_8));
+        return merged;
+    }
+
+    /** Deterministic zip (sorted entries, fixed time stamps) of a file map, with its SHA-1. 0.74.0 */
+    static Built zip(Map<String, byte[]> files, List<String> conflicts) throws IOException {
+        Map<String, byte[]> merged = new TreeMap<>(files);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
             for (Map.Entry<String, byte[]> file : merged.entrySet()) {

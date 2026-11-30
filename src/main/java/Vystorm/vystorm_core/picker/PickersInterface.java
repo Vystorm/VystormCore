@@ -31,6 +31,18 @@ public interface PickersInterface {
     /** See {@link Pickers#world(Plugin, Player, WorldPick, PickReturn)}. @since 0.71.0 */
     default PickFlow world(Plugin owner, Player viewer, WorldPick pick, PickReturn back) { return Pickers.world(owner, viewer, pick, back); }
 
+    /** See {@link Pickers#items(PanelAction, EntryPick)}. @since 0.74.0 */
+    default Result items(PanelAction from, EntryPick pick) { return Pickers.items(from, pick); }
+
+    /** See {@link Pickers#items(Plugin, Player, EntryPick, PickReturn)}. @since 0.74.0 */
+    default PickFlow items(Plugin owner, Player viewer, EntryPick pick, PickReturn back) { return Pickers.items(owner, viewer, pick, back); }
+
+    /** See {@link Pickers#registry(PanelAction, EntryPick)}. @since 0.74.0 */
+    default Result registry(PanelAction from, EntryPick pick) { return Pickers.registry(from, pick); }
+
+    /** See {@link Pickers#registry(Plugin, Player, EntryPick, PickReturn)}. @since 0.74.0 */
+    default PickFlow registry(Plugin owner, Player viewer, EntryPick pick, PickReturn back) { return Pickers.registry(owner, viewer, pick, back); }
+
     /** See {@link Pickers#active}. */
     default Optional<PickFlow> active(Player viewer) { return Pickers.active(viewer); }
 

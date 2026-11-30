@@ -506,6 +506,38 @@ public final class PlatformCompat {
         }
     }
 
+    /**
+     * Adds a server resource pack under {@code id} without removing the packs the player already has (1.20.3+ clients
+     * stack several server packs; a push with an id the client already has replaces only that pack). Sends one push
+     * packet and no "remove all" packet, unlike {@link #setResourcePack}, which removes every server pack first. The
+     * prompt is sent in legacy form ({@code addResourcePack} takes a String on Paper 1.20.6, Paper/Purpur and Spigot
+     * 26.x). Where {@code addResourcePack} is missing (servers before 1.20.3) this falls back to {@link #setResourcePack}.
+     *
+     * @since 0.73.1
+     */
+    public static void addResourcePack(
+            Player player, UUID id, String url, byte[] hash, Component prompt, boolean required) {
+        try {
+            player.addResourcePack(id, url, hash, legacy(prompt), required);
+        } catch (NoSuchMethodError | AbstractMethodError missing) {
+            setResourcePack(player, id, url, hash, prompt, required);
+        }
+    }
+
+    /**
+     * Removes only the server resource pack {@code id} from the player (one pop packet with that id). No-op where the
+     * method is missing (servers before 1.20.3).
+     *
+     * @since 0.73.1
+     */
+    public static void removeResourcePack(Player player, UUID id) {
+        try {
+            player.removeResourcePack(id);
+        } catch (NoSuchMethodError | AbstractMethodError missing) {
+            // nothing to remove by id before 1.20.3
+        }
+    }
+
     public static BlockState getState(Block block, boolean snapshot) {
         try {
             return block.getState(snapshot);

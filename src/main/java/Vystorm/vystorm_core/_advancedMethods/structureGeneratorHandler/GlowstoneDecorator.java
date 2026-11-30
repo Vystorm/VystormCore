@@ -18,7 +18,7 @@ final class GlowstoneDecorator {
         List<StructurePos> darkLeaves = new ArrayList<>();
         List<StructurePos> otherLeaves = new ArrayList<>();
         for (StructurePos position : changedPositions) {
-            if (access.getType(position.x(), position.y(), position.z()) != species.leaves) {
+            if (!species.leafVariants().contains(access.getType(position.x(), position.y(), position.z()))) {
                 continue;
             }
             if (access.getLightLevel(position.x(), position.y(), position.z()) <= darkLightLevel) {

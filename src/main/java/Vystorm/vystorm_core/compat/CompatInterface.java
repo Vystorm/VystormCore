@@ -49,4 +49,10 @@ public interface CompatInterface {
 
     /** Game rules across Paper 1.20.6, Spigot and Paper/Purpur 26.x, labels and rule claims. @since 0.73.0 */
     default Vystorm.vystorm_core.compat.gamerule.GameRulesInterface gameRules() { return Vystorm.vystorm_core.compat.gamerule.GameRulesInterface.DEFAULT; }
+
+    /**
+     * Vanilla registry lists with English names and translation keys (items, effects, enchantments, entity types,
+     * biomes, attributes) across Paper 1.20.6, Spigot and Paper/Purpur 26.x. Capability {@code registry-picker}. @since 0.74.0
+     */
+    default Vystorm.vystorm_core.compat.registry.RegistryListsInterface registries() { return Vystorm.vystorm_core.compat.registry.RegistryListsInterface.DEFAULT; }
 }

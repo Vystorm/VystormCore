@@ -63,6 +63,12 @@ public final class PanelWriter {
         }
         root.add("children", w.children(UI.children(panel), "~", null));
         root.add("footer", w.children(UI.footer(panel), null, null));
+        if (UI.footerNote(panel) != null) root.add("footerNote", w.text(UI.footerNote(panel)));
+        if (UI.footerStatus(panel) != null) {   // 0.74.0: screen-only fields, the shared schema ignores them
+            root.add("footerStatus", w.text(UI.footerStatus(panel)));
+            if (UI.footerStatusColor(panel) != null) root.addProperty("footerStatusColor", UI.footerStatusColor(panel));
+        }
+        if (UI.back(panel) != null) root.add("back", w.value(UI.back(panel)));
         JsonObject doc = new JsonObject();
         doc.addProperty("schema", 1);
         doc.addProperty("panel", panelId);
@@ -224,6 +230,9 @@ public final class PanelWriter {
                 if (UI.model(i) != null) o.addProperty("model", UI.model(i));
                 if (UI.count(i) > 1) o.addProperty("count", UI.count(i));
                 if (UI.glint(i)) o.addProperty("glint", true);
+                Map<String, Object> look = UI.iconFields(i);   // 0.74.0: a head's skin owner (ignored by the shared schema)
+                if (look.get("head") instanceof String head) o.addProperty("head", head);
+                if (look.get("headName") instanceof String name) o.addProperty("headName", name);
             }
             case Ui.SpriteIcon s -> o.addProperty("sprite", s.sprite());
             case Ui.ImageIcon img -> o.addProperty("image", img.webPath());

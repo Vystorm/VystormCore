@@ -3,7 +3,7 @@ package Vystorm.vystorm_core._advancedMethods.structureGeneratorHandler;
 import java.util.*;
 import org.bukkit.Material;
 
-/** Yggdrasil-scale geometry for the nine sapling species: braided, fluted and hollow trunks, arching
+/** Yggdrasil-scale geometry for the sapling species (ten with poplar since 0.74.0): braided, fluted and hollow trunks, arching
  * buttress roots, space-colonisation crowns with pipe-model limb thickness, clumped leaf pads with crown
  * shyness, curtains, vines, moss and aerial roots. Pure and deterministic; writes into a bounded local voxel
  * grid centred on the 10x10 planting square, so nothing is clipped and no world access happens.
@@ -61,7 +61,8 @@ final class GiantTree {
         palette[LOG] = species.log;
         palette[BARK] = Material.valueOf(species.log.name().replace("_LOG", "_WOOD"));
         palette[ROOT] = species == TreeSpecies.MANGROVE ? Material.MANGROVE_ROOTS : species.log;
-        palette[LEAF] = species.leaves;
+        // Poplar: one leaf colour per tree, drawn from the seed with the dappled forest weights.
+        palette[LEAF] = species.pickLeaves(seed);
         palette[VINE] = Material.VINE;
         palette[HANG] = species == TreeSpecies.PALE_OAK ? Vystorm.vystorm_core.compat.ServerCompat.material("PALE_HANGING_MOSS", Material.VINE) : species.leaves;
         palette[CARPET] = species == TreeSpecies.PALE_OAK ? Vystorm.vystorm_core.compat.ServerCompat.material("PALE_MOSS_CARPET", Material.MOSS_CARPET) : Material.MOSS_CARPET;
@@ -216,10 +217,59 @@ final class GiantTree {
                 barkPass(); moss(.64, .6 * H);
                 drapes(HANG, .28, 2, 9, 0, false);
             }
+            case POPLAR -> {
+                // Lombardy-style poplar: a tall straight column carried almost to the top, many short limbs that
+                // leave the trunk low and turn upwards at once, and a narrow flame-shaped crown hugging the stem.
+                stem(0, 0, 0, (int) (H * .88), lean(1), lean(1), 7.2 * tr, 1.6 * tr, 4.2 * tr, 10 * hs + 4, .85, 6, .10, .10, .7 * hs, 1.2, true, true, 10);
+                roots(10, rr * .62, 6 * hs + 3, 12 * hs + 3, 3.2 * tr, SURFACE);
+                double leaf = 3.4 * Math.sqrt(rs);
+                double yb = H * .14, yt = H - 2 - leaf * .5, rad = Math.max(8, radius * .40);
+                Envelope env = (x, y, z) -> {
+                    double u = (y - yb) / (yt - yb);
+                    if (u < 0 || u > 1) return false;
+                    // Widest at about a third of the crown, then a long taper to the tip.
+                    double profile = Math.pow(Math.sin(Math.PI * Math.pow(u, .62)), .85);
+                    double r = Math.sqrt(x * x + z * z) / (rad * Math.max(.08, profile));
+                    double n = .3 * (noise(x * .09, y * .05, z * .09, 82) - .5);
+                    return r <= 1 + n && r >= .22 + n;
+                };
+                upswept(16, 3.0 * tr, rad, yb, yt);
+                colonize(env, yb, yt, rad, 1500, .55, .14);
+                finishSkeleton(3.0 * tr, leaf, .9, .07, true);
+                // Leafy spire around the leader, so the top ends in foliage instead of bare limb tips.
+                double spire = (yt - yb) * .24;
+                tube(leaderX, yt - spire, leaderZ, leaf * .9 + 1.5, leaderX, yt, leaderZ, 1.1, LEAF, 0);
+                barkPass();
+                drapes(LEAF, .05, 1, 3, .25, false);
+            }
         }
         underground();
         return this;
     }
+
+    /** Poplar limbs: they leave the trunk at a steep angle, run out a little and turn straight up, so the tips
+     * end close to the stem at many heights (fastigiate). Seeds for the space colonisation, like {@link #crown}. */
+    private void upswept(int limbs, double limbR, double rad, double yb, double yt) {
+        double phase = random.nextDouble() * TAU;
+        for (int j = 0; j < limbs; j++) {
+            double a = phase + j * TAU * .381966 + (random.nextDouble() - .5) * .4; // golden-angle spiral
+            double u = j / (double) Math.max(1, limbs - 1);
+            int ys = (int) Math.round(yb + (yt - yb) * (.02 + .70 * u) + (random.nextDouble() - .5) * 3);
+            ys = Math.max(spineBottom + 2, Math.min(spineTop - 2, ys));
+            double out = rad * (.45 + .25 * random.nextDouble()) * (1 - .45 * u);
+            double rise = Math.min(yt - ys, (yt - yb) * (.22 + .18 * random.nextDouble()) * (1.1 - .5 * u) + 6);
+            if (j == 0) { out *= .35; rise = yt - ys - 2; } // leader
+            else rise = Math.min(rise, yb + (yt - yb) * .80 - ys); // side limbs stay inside the crown, below the spire
+            double cx = Math.cos(a), cz = Math.sin(a);
+            double[] p0 = {spineX[ys] + cx * spineR[ys] * .45, ys, spineZ[ys] + cz * spineR[ys] * .45};
+            double[] p1 = {cx * out * .70, ys + rise * .18, cz * out * .70};
+            double[] p2 = {cx * out, ys + rise * .45, cz * out};
+            double[] p3 = {cx * out * .92, ys + rise, cz * out * .92};
+            seedLimb(p0, p1, p2, p3, j);
+            if (j == 0) { leaderX = p3[0]; leaderZ = p3[2]; }
+        }
+    }
+    private double leaderX, leaderZ;
 
     private double lean(double amount) { return (random.nextDouble() * 2 - 1) * amount * hs; }
 

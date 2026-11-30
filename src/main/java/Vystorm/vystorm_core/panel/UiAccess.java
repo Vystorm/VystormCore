@@ -18,6 +18,11 @@ final class UiAccess implements UiBridge {
     @Override public String accent(Panel p) { return p.accent; }
     @Override public List<Ui.Element<?>> children(Panel p) { return Collections.unmodifiableList(p.children); }
     @Override public List<Ui.Button> footer(Panel p) { return Collections.unmodifiableList(p.footer); }
+    @Override public Object footerNote(Panel p) { return p.footerNote; }
+    @Override public Object footerStatus(Panel p) { return p.footerStatus; }
+    @Override public String footerStatusColor(Panel p) { return p.footerStatusColor; }
+    @Override public Object back(Panel p) { return p.back; }
+    @Override public Map<String, Object> iconFields(Ui.ItemIcon i) { return Collections.unmodifiableMap(i.fields); }
     @Override public String type(Ui.Element<?> e) { return e.type; }
     @Override public String id(Ui.Element<?> e) { return e.id; }
     @Override public Map<String, Object> fields(Ui.Element<?> e) { return Collections.unmodifiableMap(e.fields); }

@@ -176,6 +176,10 @@ public final class CoreAdminDashboard implements TabExecutor {
             Vystorm.vystorm_core.picker.internal.WorldPickAdmin.handle(sender, args);
             return true;
         }
+        if (args[0].equalsIgnoreCase("pack")) {
+            Vystorm.vystorm_core.pack.PackAdmin.handle(sender, args);
+            return true;
+        }
         if (args[0].equalsIgnoreCase("menus")) {
             Vystorm.vystorm_core.menus.internal.FileMenusAdmin.handle(sender, args);
             return true;
@@ -385,6 +389,7 @@ public final class CoreAdminDashboard implements TabExecutor {
         if (sub.equals("survey") && a.length >= 2) return Vystorm.vystorm_core.survey.internal.SurveyAdmin.complete(a);
         if (sub.equals("players") && a.length >= 2) return Vystorm.vystorm_core.knownplayers.internal.KnownPlayersAdmin.complete(a);
         if (sub.equals("packets") && a.length >= 2) return Vystorm.vystorm_core.packet.internal.blocks.ClientBlocksAdmin.complete(a);
+        if (sub.equals("pack") && a.length >= 2) return Vystorm.vystorm_core.pack.PackAdmin.complete(a);
         if (sub.equals("pick") && a.length >= 2) return Vystorm.vystorm_core.picker.internal.WorldPickAdmin.complete(a);
         if (sub.equals("visible") && a.length >= 2) return Vystorm.vystorm_core.screen.internal.ScreenVisibleAdmin.complete(a);
         if ((sub.equals("language") || sub.equals("lang")) && a.length >= 2)
@@ -452,7 +457,7 @@ public final class CoreAdminDashboard implements TabExecutor {
     static final List<String> SUBCOMMANDS = List.of(
             "list", "status", "language", "lang", "diagnostics", "updates", "migration", "config", "features",
             "screens", "setup", "permissions", "news", "loot", "commands", "trace", "placeholders", "menus", "survey", "players", "pick", "visible",
-            "packets", "actions");
+            "packets", "actions", "pack");
 
     private void open(Player p, int page) {
         if (!valid(p)) return;

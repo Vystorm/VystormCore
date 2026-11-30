@@ -19,8 +19,12 @@ public enum PickKind {
     /** World pick: an entity under the crosshair (painting, item frame, armor stand, mob ...) ({@link Picked.EntityHit}). */
     ENTITY,
     /** World pick: a box from two corners, with a confirm view ({@link Picked.Area}, {@link AreaRules}). @since 0.71.0 */
-    AREA;
+    AREA,
+    /** The item picker ({@link EntryPick#items}). @since 0.74.0 */
+    ITEM,
+    /** The registry picker: effects, enchantments and the other vanilla registries ({@link EntryPick#of}). @since 0.74.0 */
+    ENTRY;
 
     /** Whether this kind is a world pick. */
-    public boolean world() { return this != PLAYERS; }
+    public boolean world() { return this != PLAYERS && this != ITEM && this != ENTRY; }
 }
