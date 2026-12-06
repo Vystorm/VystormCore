@@ -47,9 +47,36 @@ public final class ScreenSettings {
         ScreenSpec spec = ScreenSpec.builder("vystorm_core:screen-settings", layout(player, profile[0]))
                 .backdrop(ScreenSpec.Backdrop.BLACK)
                 .onInput((session, input) -> handle(session, input, profile, done))
-                .fallback(p -> lang.send(p, "screen.settings.unavailable"))
+                .fallback(p -> fallback(p, done))
                 .build();
         screens.open(player, spec);
+    }
+
+    void fallback(Player player, Consumer<Player> done) {
+        ScreenProfile current = Screens.of(core).profile(player);
+        var inputs = List.of(
+                DialogInput.text("aspect", lang.component(player, "screen.settings.aspect")).initial(aspectText(current.aspect())).maxLength(24).build(),
+                DialogInput.numberRange("fov", lang.component(player, "screen.settings.fov-label"), ScreenProfile.MIN_FOV, ScreenProfile.MAX_FOV)
+                        .initial((float) current.fov()).step(1f).build(),
+                DialogInput.numberRange("scale", lang.component(player, "screen.settings.scale-label"), 60, 160)
+                        .initial((float) Math.round(current.scale() * 100)).step(1f).build());
+        var buttons = List.of(new DialogButton(lang.component(player, "screen.settings.done"), (p, r) -> {
+            Double aspect = ScreenProfile.parseResolution(r.getText("aspect"));
+            if (aspect == null || !Double.isFinite(aspect)) {
+                lang.send(p, "screen.settings.custom-bad");
+                fallback(p, done);
+                return;
+            }
+            ScreenProfiles.rememberResolution(p, r.getText("aspect"));
+            Screens.of(core).saveProfile(p, new ScreenProfile(aspect, Math.round(r.getFloat("fov")), r.getFloat("scale") / 100.0));
+            if (done != null) done.accept(p);
+        }), new DialogButton(lang.component(player, "qol.reset-display"), (p, r) -> {
+            Vystorm.vystorm_core._uiMethods.settings.PlayerPrefs.clear(core, p, "screen.pixel-height");
+            Screens.of(core).saveProfile(p, ScreenProfile.DEFAULT);
+            fallback(p, done);
+        }));
+        Vystorm.vystorm_core.main.getApi().dialogs().open(core, player, new DialogRequest(lang.component(player, "screen.settings.title"),
+                List.of(), inputs, buttons, Player::isOnline, () -> {}));
     }
 
     ScreenLayout layout(Player player, ScreenProfile profile) {
@@ -137,6 +164,7 @@ public final class ScreenSettings {
                 List.of(new DialogButton(lang.component(player, "screen.settings.custom-ok"), (p, response) -> {
                     Double aspect = ScreenProfile.parseResolution(response.getText("resolution"));
                     if (aspect == null) { lang.send(p, "screen.settings.custom-bad"); return; }
+                    ScreenProfiles.rememberResolution(p, response.getText("resolution"));
                     if (session.isOpen()) update(session, profile, profile[0].withAspect(aspect));
                     else Screens.of(core).saveProfile(p, profile[0].withAspect(aspect));
                 })),

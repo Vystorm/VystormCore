@@ -28,6 +28,10 @@ public interface UiBridge {
     default Object back(Panel p) { return null; }
     /** 0.74.0: the fields of an item icon used as an icon (a player head's skin owner). */
     default Map<String, Object> iconFields(Ui.ItemIcon i) { return Map.of(); }
+    /** 0.76.0: what a situation map shows. */
+    default Vystorm.vystorm_core.panel.MapView mapView(Ui.MapElement m) { return null; }
+    /** 0.76.0: a situation map's size in tiles {columns, rows}. */
+    default int[] mapTiles(Ui.MapElement m) { return new int[] { 1, 1 }; }
     String type(Ui.Element<?> e);
     String id(Ui.Element<?> e);
     Map<String, Object> fields(Ui.Element<?> e);

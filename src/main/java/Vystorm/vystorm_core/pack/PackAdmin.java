@@ -67,6 +67,7 @@ public final class PackAdmin {
             return;
         }
         if (sub.equals("merge")) {
+            lang.send(sender, "qol.merge-downloads");
             lang.send(sender, "pack.admin.merge-running");
             ResourcePacks.preview(lines -> {
                 // RCON answers end with the command: a late answer also goes to the server console
@@ -84,6 +85,7 @@ public final class PackAdmin {
         StringBuilder states = new StringBuilder();
         counts.forEach((state, n) -> states.append(states.isEmpty() ? "" : ", ").append(state.name().toLowerCase(Locale.ROOT)).append(' ').append(n));
         lang.send(sender, "pack.admin.players", "states", states.isEmpty() ? "-" : states.toString());
+        lang.send(sender, "qol.decline-count", "count", ResourcePacks.declines);
         PackAsk.list(sender);
         lang.send(sender, "pack.admin.usage");
     }

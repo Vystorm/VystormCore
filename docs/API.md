@@ -1,3 +1,31 @@
+## Quest manager (0.80.0)
+
+`CoreApi.Capability.QUESTS` advertises `api.quests()`. Call this manager on the server thread. Core keeps journals in `quests/<player UUID>.yml` in its data directory. The VystormQuests journal and content plugin is optional for API providers.
+
+```java
+var quests = api.quests();
+quests.registerType(this, "ruins:seal");
+quests.register(this, new Quest("ruins:gate", "Open the old gate",
+        List.of(new Quest.Objective("ruins:seal", "north", 2)), Quest.Kind.ONCE,
+        "", 0, new Quest.Reward(30, 0, Map.of(), List.of())));
+quests.accept(player, "ruins:gate");
+// When a player solves one seal:
+quests.advance(player, "ruins:seal", "north", 1);
+```
+
+**Staged definitions.** Check `CoreApi.Capability.QUEST_STAGES`. The extended `Quest` constructor takes the version and ordered stages after the final reward. Pass the first stage's objectives as the legacy objective list. Stage IDs are unique. Edges point forward, choice destinations use stage IDs, outcome keys are zero-based objective indices, and an empty next ID finishes the quest. Conditions gate objective credit. Clock windows use the rotation zone. Absolute deadlines continue offline. Inspect `QuestState.stageId(), choices(), deadline(), version()` and submit choices with `choose(player,questId,sourceStage,destination)`. Missing stages or definitions appear under `parked(uuid)` until restored. Flat definitions use stage ID `main`.
+
+**Durability and threads.** The default manager serializes progress and accepts worker-thread `advance` calls synchronously on the server thread. Avoid waiting on those workers from the server thread. Each transition commits a complete redo image before returning. Core checkpoints it to the player YAML and gives the redo file precedence during recovery. Matching objectives retain credit on a version change.
+
+**Rewards.** Register `rewardReceiver(owner, (player, token, reward) -> ...)` for exactly-once effects in an integrated reward store. Commit the token and reward together there. A crash before Core records the receipt causes another delivery with the same token. Core waits for the receiver to register after restart. Core's XP handler saves a player-data receipt with the XP. Item rewards use the Core reward pouch with deterministic claim IDs. Vault and console commands have no transactional receipt API. Core records the entitlement, retains ambiguous external calls for reconciliation, and resumes undispatched work.
+
+Import the value types from `Vystorm.vystorm_core.quest`. Quest IDs and provider objective types use `namespace:name`. Core unregisters definitions and types when their owning plugin disables. Registering an updated definition under the same ID preserves matching objectives by type, target and occurrence. Removing a provider preserves its stored journals for its next registration.
+
+- `definitions()` returns the registered catalogue. `state(uuid, id)` returns availability, ordered objective counts and the last completion time in epoch seconds. `accept(player, id)`, `abandon(player, id)`, `track(player, id)` and `reroll(player)` return whether the operation succeeded. Pass an empty ID to stop tracking.
+- `turnIn(player, id, objectiveIndex)` consumes matching storage-slot items up to the remaining target. The calling board checks access and proximity. `advance` credits accepted objectives, including provider-defined signals. Core observes ordinary Bukkit gameplay at the OBSERVE stage.
+- `configure(QuestRules)` sets server-wide limits, rotations and nearby party sharing. `QuestChangeEvent` carries the player, definition and resulting progress or completion. Core emits completion even for a repeatable quest with zero cooldown. Use `overrideQuestHandler(QuestInterface)` to install a replacement.
+- Core registers the `quests` placeholder namespace with `active` and `tracked` values.
+
 ## The managers (0.64.0)
 
 Capability `CoreApi.Capability.MANAGERS` (`managers`, since `0.64.0`).
@@ -80,6 +108,7 @@ player.sendMessage(core.message().chat().button("Open", "Opens the menu", p -> o
 | `api.gui().panels()` | Native panels of the client mod with their fallbacks | `panel.Panels` |
 | `api.gui().screens()` | Clickable screens in the player's view | `screen.Screens` |
 | `api.gui().huds()` | HUD corner windows | `screen.Huds` |
+| `api.gui().dock()` | HUD dock: tiles at the screen edges that players pin in the hub, target view (0.82.0) | `screen.Dock` |
 | `api.gui().playerMenu()` | Entries in the menu about another player | `playermenu.PlayerMenu` |
 | `api.gui().profiles()` | Sections on the player profile card | `profile.Profiles` |
 | `api.gui().menuExplorer()` | Recent menus | `_uiMethods.menu.MenuExplorer` |
@@ -96,7 +125,10 @@ player.sendMessage(core.message().chat().button("Open", "Opens the menu", p -> o
 | `api.packages().clientChunks()` | Chunks that only one client sees | `packet.ClientChunks` |
 | `api.packages().clientBlocks()` | Blocks that only some clients see: named sets per player or area, with priorities (0.72.0, section "Client blocks (0.72.0)") | `packet.ClientBlocks` |
 | `api.packages().packetView()` | The packet view: one shared pair of handlers per connection rewrites chunk, light, section and block packets through layers (0.73.0, section "Packet view (0.73.0)") | `packet.PacketView` |
-| `api.packages().clientDisplays()` | Map walls that only one client sees | `display.ClientDisplays` |
+| `api.gui().hub()` | Shared inventory tabs and the equipment sidebar (0.79.0) | `hub.Hub` |
+| `api.packages().blockLooks()` | Reserved client block states, look sources and resource-pack overrides (0.79.0) | `packet.looks.BlockLooks` |
+| `api.packages().clientAttributes()` | Per-viewer client attribute values (0.79.0) | `packet.ClientAttributes` |
+| `api.packages().clientDisplays()` | Per-viewer item displays and map walls | `display.ClientDisplays` |
 | `api.admin().updates()` | Update check sources of plugins | `lifecycle.UpdateSources` |
 | `api.admin().diagnostics()` | Feature diagnostics shown to admins | `lifecycle.FeatureDiagnostics` |
 | `api.debug().low/mid/high(message)`, `api.debug().messages()` | Debug messages without passing the time; `messages()` also has the variants with a failure | `_parsersDebuggerEtc.debugger.DebugMessages` |
@@ -126,12 +158,14 @@ player.sendMessage(core.message().chat().button("Open", "Opens the menu", p -> o
 | `api.items().refs()` | Item references by namespace | `item.ItemRefs` |
 | `api.items().restrictions()` | Core lock for items | `item.ItemRestrictions` |
 | `api.items().mmoItems()` | MMOItems, if installed | `mythic.MmoItemsBridge` |
+| `api.items().looks()` | Own item and armor looks in Core's pack (0.75.0) | `item.look.Looks` |
 | `api.mobs()` | The mob provider | `mob.MobServices` |
 | `api.mobs().extensions()` | Mechanics, targeters, conditions, triggers, brains, traits, effects | `mob.extension.MobExtensions` |
 | `api.mobs().refs()` | Mob references: Vystorm mobs before MythicMobs | `mob.MobRefs` |
 | `api.mobs().context()` | Context layers for spawning | `mob.MobContextServices` |
 | `api.mobs().relations()` | Who is friend or foe | `mob.RelationServices` |
 | `api.mobs().mythic()` | MythicMobs, if installed | `mythic.MythicMobsBridge` |
+| `api.mobs().models()` | Blockbench models with animations on any mob (0.75.0) | `model.Models` |
 | `api.runtime().actions()` | The action hub | `runtime.RuntimeActionHub.get()` |
 | `api.runtime().context()` | The context hub | `runtime.RuntimeContextHub.get()` |
 | `api.runtime().combat()` | Player-versus-player policies | `combat.CombatRegistry` |
@@ -1565,12 +1599,99 @@ packet code (0.1.2), moved into Core.
   writes, Core rewrites with a checker mask, the server's codec reads it back). The first `supported()` call on the
   server thread runs it; elsewhere (Paper 1.20.6, 26.1, other forks) `supported()` is false, `unsupportedReason()`
   says why, `register` throws and nothing is attached.
-- **No layer, no handler.** Handlers go into every connection when the first layer registers (and into every
-  connection that joins while one exists) and leave every connection when the last layer leaves. Without a layer the
-  view costs nothing.
-- **This version runs MASK layers** (they hide real cells, as anti-xray does). CONTENT layers (decoration: insert
-  other states, light and heightmap rules, refresh budgets, a shared cache) come with later capabilities
-  (`packet-view-content`, `packet-view-cache`); registering one now throws `UnsupportedOperationException`.
+- Core attaches handlers to every viewer while a layer is registered. A client attribute override also keeps its own viewer attached until cleared.
+- **CONTENT layers** (0.79.0) run before MASK layers. Their chunk edits preserve light and block entities.
+  Implement `int replace(ViewerRef viewer, UUID world, int x, int y, int z, int wireId)` for single and section
+  updates. Coordinates are absolute. Return the incoming id to pass it through. An exception discards that CONTENT
+  layer's edits for the packet. MASK layers may override the same hook for visible updates. Hidden cells stay hidden.
+
+**Reserved block looks (0.79.0).** On the server thread, use `api.packages().blockLooks()` with the types in
+`packet.looks`. For example, `looks.claim(plugin, "silver_ore", LookFamily.NOTE_BLOCK, "ores:block/silver")`
+returns an `Optional<BlockLook>`. Supply the model and textures through your pack module. Core writes the blockstate
+overrides. An unsupported packet view or exhausted family returns empty. The reservation in `block-looks.yml`
+survives restarts, release and provider disable. Resolve a fresh handle each run.
+
+- `claim(Plugin, String, LookFamily, String)`, `release(Plugin, String)`, `look(String namespacedKey)`,
+  `free(LookFamily)`, `source(Plugin, LookSource)`. Claim and release accept local keys or the owner's namespaced key.
+- `BlockLook(String key, LookFamily family, int wireId, String blockState)` identifies an active claim.
+  Families are NOTE_BLOCK, MUSHROOM, LEAVES, TRIPWIRE, WAXED_COPPER and STONE (0.82.0). Check `solid()`, `transparent()`,
+  `carrierHint()` and the assigned shape when choosing a carrier.
+- Publish immutable `short[4096]` snapshots from `LookSource.section(UUID world, int chunkX, int sectionY, int chunkZ)`.
+  Return null for an empty section. Each unsigned index at `y << 8 | z << 4 | x` resolves through
+  `BlockLook byIndex(int index)`, with zero reserved for ordinary cells. Override `boolean carrier(int lookIndex, int realWireId)` to show a marked look only over its carrier. The default accepts every state. Prebuild an immutable set of carrier wire IDs per look on the server thread. All three callbacks run on Netty and must avoid Bukkit calls. Chunk, section and single-block updates supply the original state. A stale record sends that real state. Publish
+  a placement or removal before sending its block update. Core restores ordinary appearances for claimed states
+  even in chunks without custom cells. `/vadmin looks` reports capacity, claims and packet work.
+
+**Shaped looks, fallbacks and sound (0.82.0, capability `shaped-block-looks`).**
+- `Optional<ShapedLook> claimShaped(Plugin, String key, LookShape shape, Material real, String texture)` (or with
+  `side, top, bottom` textures) reserves one whole carrier block type of the shape (`SLAB`, `STAIRS`, `WALL`) and maps
+  every state of `real` (your real server block, e.g. `STONE_STAIRS`) to the carrier state with the same properties,
+  so every facing, half, stair shape, slab type and wall side shows your texture. Core writes the blockstate and the
+  models (`minecraft:block/stairs`, `slab`, `template_wall_*` parents) into its pack. Return `shaped.look()` from
+  `LookSource.byIndex`; only cells whose real state is a state of `real` are shown with it. `ShapedLook.shown(BlockData)`
+  is the state a client with the pack believes the block is (mining speed). `free(LookShape)` counts free carriers.
+- Carriers: slabs `petrified_oak_slab` then the four waxed cut copper slabs (real ones shown as the identical oak or
+  unwaxed slab), stairs the four waxed cut copper stairs (real ones shown as unwaxed stairs), walls
+  `end_stone_brick_wall`, `red_nether_brick_wall`, `prismarine_wall`. No wall has a look-alike twin: real walls of a
+  claimed wall carrier show the custom look to players with the pack. Single-state claims no longer take states of
+  these types.
+- `fallback(Plugin, String key, Material|BlockData shown)`: players without Core's pack (or with an outdated one) see
+  this instead of the carrier; shaped looks keep the real block's properties on it (granite stairs facing the same way).
+  Without a fallback they see the real block. `shows(Player)` tells whether a player's client shows the looks. When
+  Core does not send a pack (`resource-pack.yml enabled: false`) everyone counts as having it.
+- `LookSource.section(LookViewer, ...)` and `byIndex(LookViewer, int)` are the viewer-aware forms Core calls; the
+  defaults delegate to the old ones. `LookViewer(ViewerRef viewer, boolean pack)`.
+- Sound: the client picks dig, step and hit sounds from the state it was sent, so packets cannot change them. Choose
+  the family by `LookFamily.sound()`: `STONE` (the nine infested stone states, real ones shown as plain stone; client
+  hardness 0.75) sounds like stone, note blocks and mushrooms like wood. Copper carriers sound like copper, the
+  petrified slab like wood, walls like stone.
+
+**Fixed states and pick-block (0.79.0).** `BlockLook fixed(Plugin owner, String key, BlockData shown)` returns
+a handle for `LookSource.byIndex`, or null when the owner is disabled or the packet view is unavailable.
+For example, `looks.fixed(plugin, "display_hitbox", Material.BARRIER.createBlockData())` shows the exact barrier
+state at source cells. Fixed handles have a null family, consume zero family slots and live only in memory.
+`release(owner, key)` and owner disable retire the handle.
+
+`void onPick(Plugin owner, BiFunction<Player, Block, ItemStack> picker)` registers a server-thread callback.
+Return null to defer to the next provider. A creative player receives a copy in the held slot. Survival swaps a
+matching storage stack into that slot and leaves the inventory intact when none exists. Core checks the world,
+chunk, build height, game mode and six-block reach. Registration order determines precedence, including multiple
+callbacks from one plugin. Disabling the owner removes its callbacks.
+
+**Per-viewer attributes (0.79.0).** Use `api.packages().clientAttributes()` on the server thread.
+`boolean supported()` checks the packet adapter on Spigot, Paper and Purpur 26.2/26.3. On 1.20.6 it returns false and the operations do nothing.
+
+```java
+var attributes = api.packages().clientAttributes();
+if (attributes.supported()) attributes.set(player, Attribute.BLOCK_BREAK_SPEED, predictedSpeed);
+// When the player stops targeting the custom block
+attributes.clear(player, Attribute.BLOCK_BREAK_SPEED);
+```
+
+`void set(Player, Attribute, double)` sends a finite base value and an empty modifier list to that player. Core reapplies it to subsequent updates for the player's own entity. Server-side mining and attribute modifiers continue to use their real values. The last caller owns the override. Shared libraries can specify the owner with `void set(Plugin, Player, Attribute, double)`. `void clear(Player, Attribute)` restores the current server base and modifiers. `void clearAll(Plugin owner)` restores every override still owned by that plugin. Overrides end on quit, world change, death and owner disable.
+
+**Per-viewer item displays (0.79.0).** Use `api.packages().clientDisplays()` on the server thread.
+`itemDisplaysSupported()` probes item packets on Spigot, Paper and Purpur 26.2/26.3. On 1.20.6 it returns false,
+spawn returns -1, and updates and removals do nothing. The existing `supported()` covers either display feature.
+
+```java
+var displays = api.packages().clientDisplays();
+var spec = new DisplaySpec(1f, 90f, -1, "fixed"); // Vystorm.vystorm_core.display.DisplaySpec
+int id = displays.spawn(plugin, viewer, location, stack, spec);
+if (id != -1) {
+    displays.move(viewer, id, destination);
+    displays.item(viewer, id, replacement);
+    displays.remove(viewer, id);
+}
+```
+
+`int spawn(Player, Location, ItemStack, DisplaySpec)` infers the calling plugin. Shared libraries can pass the owner
+as the first argument. IDs come from the server's entity counter. `DisplaySpec(float scale, float yaw,
+int brightnessOrMinus1, String billboard)` uses uniform scale, degrees and a shared block/sky light level of
+0?15 (-1 uses ambient light). Billboard values are `fixed`, `vertical`, `horizontal` and `center`. Moving uses
+the destination's position, yaw and pitch. `remove(Player, int... ids)` batches removals.
+`removeAll(Plugin owner, Player viewer)` clears that owner's displays for the viewer. Core clears displays on
+viewer quit, world change, owner disable and Core shutdown.
 
 **Registering.** `register(owner, LayerSpec, ChunkLayer) -> ViewLayer` (server thread). `LayerSpec.builder("plugin:name")`
 with `mask()`/`content()`, `perViewer()`/`shared()`, `priority(int)` (lower runs first), `world(uuid)`/`worlds(..)`
@@ -1910,6 +2031,15 @@ Capability names are strings in `CoreApi.Capability` (use the constants, e.g. `C
 | `WORLD_PICK` | `world-pick` | 0.71.0 | `api.gui().pickers()`: `world(action, pick)`, `world(owner, viewer, pick, back)`; `WorldPick`, `PickKind` (`POSITION`, `BLOCK`, `FACE`, `CONTAINER`, `ENTITY`), `Picked`, `PickCandidate`, `PickFaces`, `PickProtection`; `api.particle().paths().box/circle` |
 | `WORLD_PICK_AREA` | `world-pick-area` | 0.71.0 | `PickKind.AREA` for the world pick: two corners, box preview with the size, confirm view; `WorldPick.Builder.area(AreaRules)`, `AreaRules`, `AreaHeight`, `Picked.Area`; `BUILD` for the whole box; config `pickers.world.max-area` |
 | `PACKET_VIEW` | `packet-view` | 0.73.0 | `api.packages().packetView()`: `supported`, `unsupportedReason`, `register(owner, LayerSpec, ChunkLayer)`, `wireId`, `wireStates`, `viewer`, `heldChunks`, `holders`, `resend`, `sendReal`, `layers`, `stats`, `release`; `packet.view.*` (`LayerSpec`, `ChunkLayer`, `ChunkEdit`, `SectionEdit`, `ViewerRef`, `ObjectPacket`, `ViewLayer`, `ViewStats`, `WireStates`, `Readiness`, `ViewChunks`, `PacketViewTesting`); MASK layers; `/vadmin packets view` (see "Packet view (0.73.0)") |
+| `MENU_HUB` | `menu-hub` | 0.79.0 | Inventory hub, personal hotbar compass and equipment sidebar |
+| `QUESTS` | `quests` | 0.80.0 | Quest registration, progress, rewards and rotations |
+| `PACK_GAME_PORT` | `pack-game-port` | 0.80.0 | Game-port pack hosting with automatic own-port fallback (see the resource pack section) |
+| `MENU_HUB_INPUT` | `menu-hub-input` | 0.79.0 | Selected-tab inventory input, per-viewer redraws and tab labels |
+| `CLIENT_ITEM_DISPLAYS` | `client-item-displays` | 0.79.0 | Per-viewer packet item displays |
+| `CLIENT_ATTRIBUTES` | `client-attributes` | 0.79.0 | Per-viewer client attribute bases and automatic restoration |
+| `FIXED_BLOCK_LOOKS` | `fixed-block-looks` | 0.79.0 | Fixed vanilla states and pick-block providers |
+| `PACKET_VIEW_CONTENT` | `packet-view-content` | 0.79.0 | State-aware CONTENT layers and stable reservations through `api.packages().blockLooks()` |
+| `SHAPED_BLOCK_LOOKS` | `shaped-block-looks` | 0.82.0 | Slab, stairs and wall looks (`claimShaped`), per-look fallbacks for players without the pack, viewer-aware look sources, `LookFamily.STONE` |
 | `CLIENT_BLOCKS` | `client-blocks` | 0.72.0 | `api.packages().clientBlocks()`: `open(owner, viewer, name, priority)`, `openShared(owner, anchor, range, name, priority)`, `shown`, `sets`, `release`, `stats`; `ClientBlockSet`, `ClientBlockInteract`, `ClientBlocksStats`; `/vadmin packets`; `Visuals.open` block views run on it (see "Client blocks (0.72.0)") |
 | `ADMIN_ACTIONS` | `admin-actions` | 0.73.0 | `api.admin().actions()`: `run`, `allowed`, `missing`, `copyAsCommand`, `dispatchVanilla`, `capturesAnswers`, `log`; `ActionPreview`, `ActionResult`, `ActionLogEntry`, `ActionLogInterface`, `LogQuery`, `DispatchResult`; `/vadmin actions`; `api.data().files().append` |
 | `GAME_RULES` | `game-rules` | 0.73.0 | `api.compat().gameRules()`: `shape`, `rules`, `rule`, `value`, `set`, `command`, `catalog`, `label`, `description`, `categoryLabel`; `GameRuleInfo`, `GameRuleKind`, `GameRuleCategory`, `GameRuleChange`, `GameRuleCatalog` |
@@ -1929,6 +2059,9 @@ Capability names are strings in `CoreApi.Capability` (use the constants, e.g. `C
 | `TREE_POPLAR` | `tree-poplar` | 0.74.0 | `TreeSpecies.POPLAR` (Minecraft 26.3), `available()`, `leafVariants()`, `pickLeaves(..)`, `fromLeaves(..)`, poplar world tree (see "Poplar (0.74.0)") |
 | `SCREEN_MAP_HOLES` | `screen-map-holes` | 0.74.0 | Map widgets (`ScreenWidget.map`) also show on Minecraft 26.3 clients: the panel and any `fill` over a map are cut around it (config `screens.map-holes`, default on) |
 | `AREA_FLAGS` | `area-flags` | 0.74.0 | `api.area().flags()`: plugins register place-bound features as area flags, a protection plugin lists them and answers per area |
+| `MOB_MODELS` | `mob-models` | 0.75.0 | `api.mobs().models()`: Blockbench models with animations on any mob, interaction boxes, automatic states, vanilla mob for players without the pack (see "Mob models (0.75.0)") |
+| `ITEM_LOOKS` | `item-looks` | 0.75.0 | `api.items().looks()`: own item and armor looks (item texture, worn layers) in Core's pack, applied to item stacks for players and mobs (see "Item and armor looks (0.75.0)") |
+| `PANEL_MAP` | `panel-map` | 0.76.0 | Situation map in panels: `Ui.map(id, MapView)`, `MapView`, `MapMarker`; terrain, markers with distances and a facing arrow on Vystorm Screens, text lines elsewhere (see 18.16) |
 | `PACK_STACK` | `pack-stack` | 0.73.1 | Core adds its pack beside other server packs (`resource-pack.yml exclusive`), re-adds it after a foreign "remove all" (twice per session), `/vadmin pack [conflicts\|rebuild]`, `resource-pack/include/`; `packs().packId()`, `exclusive()`, `minecraftFiles()`; `PlatformCompat.addResourcePack`, `removeResourcePack` (see "Other server packs (0.73.1)") |
 | `PANEL_FALLBACK_CONTEXT` | `panel-fallback-context` | 0.71.0 | `PanelSpec.Builder.contextFallback(BiConsumer<Player, FallbackContext>)`: a chest fallback gets `arg()`, `session()`, a returning pick's `result()`, `returning()`, `resultShown()`, `reopen()`; `PickReturn.panel(FallbackContext)`; `PanelSpec.contextFallback()` |
 | `COMMAND_VISIBILITY` | `command-visibility` | 0.65.0 | `CommandSpec.Builder.visibleWhen(..)`, `CommandSpec.visibleTo(sender)`, `api.command().refresh()`; the same label registered again after startup keeps its Paper node (see 24.2) |
@@ -1998,6 +2131,7 @@ Capability names are strings in `CoreApi.Capability` (use the constants, e.g. `C
 | `ONBOARDING` | `onboarding` | 0.26.5 | `_uiMethods.tutorial.CoreOnboarding.markFeature` |
 | `ROUTINE_MESSAGES` | `routine-messages` | 0.26.5 | `_uiMethods.notifications.RoutineMessages.send` |
 | `SCREENS` | `screens` | 0.57.0 | `screen.Screens`, `screen.ScreenSpec`, `screen.ScreenLayout`, `screen.ScreenWidget`, `screen.ScreenSession` |
+| `HUD_DOCK` | `hud-dock` | 0.82.0 | `screen.Dock`, `DockTile`, `DockView`, `DockLine`, `DockColor`, `DockTarget`, `DockSide` (HUD dock, see "HUD dock (0.82.0)") |
 | `HUD_WINDOW` | `hud-window` | 0.59.0 | `screen.Huds`, `screen.HudCard` (corner window at the top right from boss bar titles, placed by the Core pack shader; works with shader packs) |
 | `SCREEN_MAP_PARTIAL` | `screen-map-partial` | 0.72.0 | `ScreenSession.setMap` sends only the changed rectangle per tile, `Screens.MAP_BYTES_PER_TICK` per viewer and tick |
 | `SCREEN_POINTER` | `screen-pointer` | 0.72.0 | `ScreenSession.trackPointer`, `ScreenInput.Pointer` (at most one per tick) |
@@ -3755,7 +3889,8 @@ if (boss == null) boss = loc.getWorld().spawnEntity(loc, EntityType.VINDICATOR);
 Core builds **one** server resource pack from the asset modules that plugins register, then publishes and sends it:
 
 - It builds and hashes the pack (SHA-1) on a virtual thread.
-- It publishes the pack through a built-in HTTP server or an external URL, both configured in Core's `resource-pack.yml`.
+- In `resource-pack.yml`, `http.mode: game-port` (default) serves HTTP GET and HEAD for the current hash-named ZIP on the Minecraft TCP port. Each player gets their handshake hostname, with `http.public-host` (or `pack-public-address`) and then `server-ip` as fallbacks. The server-wide `url()` uses the fallback address. The game-port listener accepts up to 8 KiB of headers in five seconds and packs up to 250 MiB, with a 60-second write deadline.
+- When Velocity/BungeeCord owns the public port or the Paper channel hook is unavailable, Core uses `http.bind`, `http.port` (default 8165) and the configured public hostname. Forward that TCP port to the backend. Set `http.mode: own-port` to select this explicitly, or `off` to disable local hosting. Existing `http.enabled: false` also disables local hosting. A valid `public-url` takes precedence in all three modes.
 - It sends the pack on join and tracks a `PackState` per player.
 
 Plugins never assign CustomModelData numbers by hand. Capability: `RESOURCE_PACK` (0.10.0).
@@ -5335,6 +5470,45 @@ if (CoreApi.has("item-picker")) return core.gui().pickers().items(action, EntryP
         .onPick((viewer, picked) -> { target.getInventory().addItem(picked.stack()); return Result.ok("Given"); }).build());
 ```
 
+### 18.16 Situation map (0.76.0, `PANEL_MAP`)
+
+A map of the world around a point, as a panel element. On Vystorm Screens (pinned, with Core's pack) it is drawn
+from above with north up; every other route shows it as text, so the page stays complete.
+
+```java
+Location at = player.getLocation();
+MapView view = MapView.around(at)                 // centre = at, facing arrow = at's yaw
+        .scale(2)                                  // blocks per map pixel, 0.25..4 (default 1)
+        .marker(MapMarker.of(boss.getX(), boss.getZ(), MapMarker.Shape.DOT, MapMarker.RED, "Blutherold"))
+        .marker(MapMarker.of(beacon.getX(), beacon.getZ(), MapMarker.Shape.SQUARE, MapMarker.BLUE, lang.ref("beacon")))
+        .build();
+Panel page = Panel.page("Overview").children(Ui.map("situation", view).tiles(2, 2));
+```
+
+| Part | Meaning |
+|---|---|
+| `MapView.around(world, x, z)`, `around(worldName, x, z)`, `around(location)` | centre; `around(location)` also sets `facing(yaw)` |
+| `.scale(double)` | blocks per map pixel, `MapView.MIN_SCALE` 0.25 to `MAX_SCALE` 4 |
+| `.terrain(boolean)` | top blocks from above, shaded like a vanilla map (default on); off: dark map with the chunk grid |
+| `.facing(float yaw)` | white arrow at the centre, turned like a Minecraft yaw |
+| `.distances(boolean)` | distance digits beside every marker ("145m", "1.5k"; default on) |
+| `.marker(MapMarker)` | up to `MapView.MAX_MARKERS` (32); `MapMarker.of(x, z, shape, rgb, label)`, shapes `DOT`, `SQUARE`, `DIAMOND`, `CROSS`, colours `RED`, `GOLD`, `BLUE`, `GREEN`, `WHITE` or any `0xRRGGBB` (drawn as the nearest map colour) |
+| `Ui.map(id, view).tiles(c, r)` | size in map tiles, 1..3 each (default 1 x 1); one tile is 64 GUI pixels on the screen, shrunk to the column |
+
+- **Markers**: 7 x 7 pixels with a dark outline; a marker outside the map sits at the edge as a small arrow pointing
+  towards it, with its distance. Labels are not drawn into the map: hovering the map shows the text lines.
+- **Text lines** (dialog, chest, spectators, client mod, web page, floating screens, Paper 1.20.6, servers without
+  map support): one line per marker, nearest first: label in the marker's colour, distance in blocks, compass
+  direction ("Blutherold – 145 m north-east", "here" under 3 blocks); at most 16, then "… and N more". In the
+  viewer's language. Spectators get no screen: give the page a route without one, `PanelSpec.Builder.dialogFallback(true)`
+  (Core's dialog with these lines) or your own `fallback`/`contextFallback`, otherwise they see "not available".
+- **Terrain**: only loaded chunks, never a chunk load; unloaded chunks stay dark. Core samples at most 12 chunk
+  columns every 2 ticks while a map is open, nearest to the centre first, and keeps 4096 columns for 30 seconds.
+- **Moving markers**: call `Panels.refresh(player, name)` or `refreshAll(name)` (for example every second). A
+  screen page with a map is rendered again at most 4 times a second; when nothing but the map changed, only the
+  changed map pixels are sent (no new layout, no flicker). Pages without a map keep the old screen behaviour.
+- `/screen demo panelmap` (admins) opens a demo with three test markers that refreshes every second for 60 s.
+
 ## 19. Not public API
 
 These are `public` in the jar for technical reasons but are **not** part of the plugin API. They may change without
@@ -5450,7 +5624,7 @@ unusable (Core logs it and falls back to English/jar texts).
 
 | Command | Aliases | Purpose | Permission |
 | --- | --- | --- | --- |
-| `/menu [list\|search\|settings\|player <player>\|access <player>\|<plugin:key>]` | `/vmenu`, `/vm`, `/m` | Main menu, menu entries (`access` = admin diagnosis, `player` = player menu, 0.43.0) | `vystorm_core.menu` (default: everyone) + entry `access` predicates; `player` also needs `vystorm_core.playermenu` |
+| `/menu [hub [tab]\|list\|search\|settings\|player <player>\|access <player>\|<plugin:key>]` | `/vmenu`, `/vm`, `/m` | Main menu, menu entries (`access` = admin diagnosis, `player` = player menu, 0.43.0) | `vystorm_core.menu` (default: everyone) + entry `access` predicates; `player` also needs `vystorm_core.playermenu` |
 | `/einstellungen [server\|draft\|profile <export\|import> <name>\|<plugin:section>]` | `/vsettings`, `/vystormsettings` | Settings dialogs | `vystorm_core.settings` (default: everyone) + section permissions |
 | `/web [module\|logout\|status]` | – | Open a web page (directly with the client mod, else a one-time login link), logout, status (admin) | `vystorm.web.use` (default: everyone) |
 | `/language [code\|auto\|list]`, `/language <player> [code\|auto]` | `/lang`, `/sprache`, `/语言` | Language menu (flags, coverage, "Automatic"), set directly, list; admins show/set another player's language, also from the console (0.45.0) | `vystorm_core.language` (default: everyone); other players `vystorm_core.language.others` (op, part of `vystorm_core.admin`) |
@@ -5903,7 +6077,105 @@ if (!homes.allowedOrTell(player, player.getLocation())) return;   // player acti
 - Without a protection plugin every flag is allowed; the ask costs one region lookup. Call it on the server thread.
 - The flags of a plugin are removed when it is disabled; registering the same id again replaces the flag (reload).
 
+`flag.explicit(location) -> Optional<Boolean>` (0.75.0) gives only an answer that is really set at the place, in the
+same order as `allowed`: `Optional.of(false)` when a resolver denies (or the deciding region sets false),
+`Optional.of(true)` when allowed, empty when nothing sets the flag. Use it for features that run only where an admin
+switched them on (`explicit(at).orElse(false)`), and `allowed` for features that run unless switched off.
+
 For a protection plugin: `flags().all()` / `of(plugin)` list the flags (label and description are plain text or lang references of the owning plugin, `revision()` counts changes). Either publish regions whose `Region.flags()` carry the flag keys, or register `flags().resolver(plugin, (flag, player, at) -> ...)` and answer `true`, `false` or `null` (no opinion). Resolvers are asked first: any deny wins, otherwise any allow stands; with no opinion the regions at the place count, highest priority first, without the regions of plugins that registered a resolver.
+
+## Item and armor looks (0.75.0)
+
+Capability `CoreApi.Capability.ITEM_LOOKS` (`item-looks`). A plugin gives items its own texture and armor its own worn
+look without a resource pack of its own: Core writes the files into its pack under the plugin's namespace.
+
+```java
+// once, after the version gate; the namespace is your plugin's name in lower case
+core.items().looks().register(this, new LookSpec("bloodmoon:blood_helmet", itemPng, layer1Png, layer2Png,
+        EquipmentSlot.HEAD, Color.fromRGB(0x8a0303), "minecraft:rib", "minecraft:redstone"));
+core.items().looks().register(this, LookSpec.item("bloodmoon:blood_shard", shardPng));
+
+ItemStack helmet = core.items().looks().apply(new ItemStack(Material.IRON_HELMET), "bloodmoon:blood_helmet");
+Optional<String> look = core.items().looks().lookOf(stack);   // "bloodmoon:blood_helmet"
+```
+
+- `LookSpec(key, itemTexturePng, armorLayer1Png, armorLayer2Png, slot, fallbackDye, fallbackTrimPattern, fallbackTrimMaterial)`:
+  16x16 item texture; for armor the 64x32 worn layers (layer 1 for helmet, chestplate and boots, layer 2 for leggings)
+  and the slot. `LookSpec.item(..)` and `LookSpec.armor(..)` are short forms.
+- `register(Plugin, LookSpec)`, `apply(ItemStack, key) -> ItemStack`, `lookOf(ItemStack) -> Optional<String>`,
+  `get(key) -> Optional<LookSpec>`, `keys()`, `mode() -> Looks.Mode`, `unregisterAll(Plugin)` (automatic on disable).
+- A key outside your own namespace and an unknown key in `apply` throw `IllegalArgumentException`.
+- What `apply` sets (`Looks.Mode`): `ITEM_MODEL` (1.21.4+) the `item_model` component and the `equippable` asset;
+  `LEGACY` (before 1.21.4) only the fallback look: armor becomes leather dyed with `fallbackDye` and trimmed with the
+  fallback trim, other items keep their vanilla look. Core's pack targets 1.21.4+ clients only, so Core sets no
+  custom_model_data and writes no vanilla overrides (nothing under `assets/minecraft/`) on any server. Stats,
+  enchantments and names of the stack stay as they are.
+- Every applied item carries the look key in `Looks.KEY` (`vystorm_core:look`), so renamed or anvilled items keep it.
+- Works for players and mobs: a zombie wearing the helmet shows the same look. Players without Core's pack see the
+  base item.
+- Pack files per look: `assets/<ns>/textures/item/<id>.png`, `models/item/<id>.json`, `items/<id>.json`, and for armor
+  `textures/entity/equipment/humanoid/<id>.png`, `humanoid_leggings/<id>.png` and `equipment/<id>.json`, in the module
+  `content-<ns>` (shared with mob models of the same plugin).
+
+## Mob models (0.75.0)
+
+Capability `CoreApi.Capability.MOB_MODELS` (`mob-models`). Any living entity can wear a Blockbench model
+(`.bbmodel`, format 4.x, "generic"/free or "java block") with its animations. The entity stays the real mob (pathing,
+AI, damage, drops) and turns invisible; one item display per bone rides on it and is animated by Core.
+
+```java
+// once, after the version gate; the namespace is your plugin's name in lower case
+try (Reader in = new InputStreamReader(getResource("models/herald.bbmodel"), StandardCharsets.UTF_8)) {
+    core.mobs().models().load(this, "bloodmoon:herald", in);
+}
+core.mobs().models().loadFolder(this, new File(getDataFolder(), "models"));   // ids "<plugin>:<file name>"
+
+ModelHandle model = core.mobs().models().apply(ravager, "bloodmoon:herald", ModelOptions.DEFAULTS).orElse(null);
+model.onFrame("attack_cleave", 20, this::hitCone);       // hit frame: 20 ticks after the start, each loop again
+model.play("attack_cleave", PlayOptions.once());
+model.bone("cleaver").visible(false);
+core.mobs().models().of(entity);                          // the mob or one of its bones -> its handle
+model.remove();                                           // the mob stays and is visible again
+```
+
+- `ModelsInterface`: `load(Plugin, id, Reader)`, `loadFolder(Plugin, File) -> int`, `apply(LivingEntity, id, ModelOptions) -> Optional<ModelHandle>`
+  (empty for an unknown id or before Core started its runtime), `of(Entity)`, `ids()`, `model(id) -> Optional<BakedModel>`,
+  `runtime()`, `unregisterAll(Plugin)` (automatic on disable). A foreign namespace or a broken file throws
+  `IllegalArgumentException`.
+- `ModelHandle`: `play(name, PlayOptions) -> boolean` (false for an unknown animation), `play(name)`, `stop(name)`,
+  `playing(name)`, `bone(name).visible(boolean)`, `onFrame(name, tick, Runnable)`, `remove()`, `hitbox()`, `modelId()`.
+- `ModelOptions(hideHitbox, autoStates, scale[, scaleHitbox])`, `ModelOptions.DEFAULTS` = hidden mob, automatic states,
+  scale 1, the mob keeps its own size. `scaleHitbox` sizes the mob (scale attribute, 1.20.5+) to the model's `hitbox` bone.
+- `PlayOptions(mode, speed, blendTicks)`: `mode` null = the animation's own loop mode; `once()`, `loop()`, `hold()`, `speed(f)`.
+- Automatic states by name (missing ones are skipped): `idle` and `walk` (by the mob's speed), `attack` (the mob hits
+  in melee), `hurt` (plus a short red flash), `death` (played before the bones go, at most 3 s).
+- Bone names with a meaning: `hitbox` (its cube sizes the hitbox, never shown), `hit_*` (an invisible interaction box
+  that passes hits on to the mob, for parts outside the mob's own hitbox), names containing `core` or `glow` (full
+  brightness).
+- Conventions as in Blockbench: models face north (-Z), the model's right is +X; keyframe rotations are applied with
+  X and Y mirrored, positions with X mirrored, Euler order X, then Y, then Z.
+- Import: a cube rotated on more than one axis or not in 22.5 degree steps becomes its own bone; bones larger than the
+  item model range are scaled down in the pack and scaled back up by the display. Textures go to
+  `assets/<ns>/textures/item/model/<id>/`, bone models to `models/item/model/<id>/<bone>.json` and
+  `items/model/<id>/<bone>.json`, shown through `item_model` (1.21.4+).
+- Before Minecraft 1.21.4 (`ModelRuntime.showsModels()` false) `apply` still works, but every player is treated like a
+  player without Core's pack: no bones and no `hit_*` boxes are spawned, the mob stays visible (also with
+  `hideHitbox`), `models.backend` bridges are not used. Animations, automatic states and `onFrame` callbacks still run
+  on the same ticks, so fight logic built on hit frames works unchanged.
+- Runtime: updates every 2 ticks within 24 blocks of the nearest player, every 6 ticks farther, none beyond the view
+  distance; only changed bones are sent, with interpolation 3 ticks. The body yaw is folded into every bone.
+- Bones are non-persistent and tagged `vystorm_core:model_bone`; the mob carries `vystorm_core:model` (the id) and
+  `vystorm_core:model_options`. On entity load Core removes stray bones and puts the model back on tagged mobs.
+- Players without Core's pack see the vanilla mob: the bones are hidden for them and the mob is shown to them through
+  its entity flags (Paper 1.20.5+ with Mojang mappings; elsewhere the mob stays invisible for them).
+- `ModelRenderer` separates the backend from the API (`spawn`, `update`, `remove`, `viewerChanged`, defaults for bone
+  visibility, flash and animation start/stop). Server thread only, except loading.
+- Backends (`models.backend` in Core's `config.yml`, `ModelBackend`, `models().backend()`): `own` (default), `modelengine`,
+  `bettermodel`, `auto` (`ModelBackend.choose(configured, meInstalled, bmInstalled)`). A bridge copies the original
+  `.bbmodel` into `plugins/ModelEngine/blueprints/vystorm/` or `plugins/BetterModel/models/vystorm/` as
+  `<namespace>__<id>.bbmodel`, reloads that plugin and forwards `play`/`stop` by the same animation names; frame
+  callbacks and automatic states still run in Core. Any reflection mismatch logs one warning and Core's own renderer
+  takes over. Reflection only, no dependency.
 
 ## Poplar (0.74.0)
 
@@ -5930,6 +6202,64 @@ try {
 
 Server owners can add other plugins through `update-check.extra` in Core's config and silence single plugins or versions with `update-check.ignore` (0.42.0).
 
+## Inventory menu hub (0.79.0)
+
+The compass and `/menu hub [tab]` open a shared inventory screen. The default hotbar slot is
+8 (the rightmost). Set `hub.item.enabled` or `hub.item.slot` in config.yml. Players can
+disable the compass or choose a slot numbered 1–9 in `/vsettings`. Spectators use the command.
+Core supplies `vystorm_core:inventory` (the viewer's live inventory and hotbar),
+`vystorm_core:menu` (the viewer's directory entries) and `vystorm_core:settings` (personal settings).
+These tabs follow visible plugin tabs. Without plugin tabs the hub opens on Inventory.
+When the sidebar provider supplies no slots for a viewer, the hub shows their four armour slots and offhand.
+
+Use types in `Vystorm.vystorm_core.hub` on the server thread. Registration returns a full
+`plugin:id` key. A repeat registration replaces the owner's entry. Lower order comes first,
+then the full key. Suggested orders are 0–99 for character tabs, 100–199 for storage and 200+
+for others. Core evaluates visibility per viewer and renders the selected tab on demand.
+
+```java
+HubInterface hub = api.gui().hub();
+String key = hub.tab(plugin, new HubTab("character", Component.text("Character"), 10,
+        player -> player.hasPermission("example.character"),
+        (canvas, player) -> canvas.statLine(0, 0, Component.text("Level"), Component.text(player.getLevel()))));
+hub.open(player, key);
+```
+
+| HubInterface method | Behaviour |
+| --- | --- |
+| `String tab(Plugin, HubTab)` | Register a local tab ID, label, order, visibility predicate and content. |
+| `boolean removeTab(Plugin, String)` | Remove the owner's local or fully qualified key. |
+| `List<String> tabs()` | Registered provider keys in display order. |
+| `void sidebar(Plugin, HubSidebar)` | Replace the server's equipment sidebar. |
+| `void open(Player, String)` | Open the requested visible tab, or the first visible tab when null or unavailable. |
+| `void refresh(Player)` | Redraw the viewer's open hub in place, preserving the cursor and the selected tab while it remains visible. |
+| `void refresh(Player, String)` | Redraw only if the viewer has that full tab key selected. |
+| `void removeAll(Plugin)` | Release the owner's tabs and sidebar. Core calls this on disable. |
+
+`HubCanvas.width()` and `height()` give body dimensions in cells (11 × 7 on the screen, 7 × 5 in the chest). Coordinates start at
+zero. Use `label(x,y,Component)`, `button(x,y,Component,Runnable)`,
+`statLine(x,y,Component,Component)`, or `grid(x,y,columns,List<ItemStack>,BiConsumer<Integer,ClickType>)`.
+Each grid callback receives its zero-based item index.
+
+For a translated tab, use `HubTab.localized(id, player -> lang.component(player, "tab.storage"), order, visible, content)`.
+Core resolves `label(Player)` for the tab button and selected heading on redraw. The original constructor accepts
+a fixed `Component`. The no-argument `label()` returns that component or, for a localized tab, the plain local ID.
+
+Override `boolean inventoryClick(Player p, int rawSlot, ItemStack current, ItemStack cursor, ClickType type)` on
+`HubTabContent` to handle player-inventory clicks while that tab is selected. Screen and chest use Bukkit view
+slot numbers. For example, a storage tab can handle `SHIFT_LEFT` and `SHIFT_RIGHT`, deposit the clicked stack,
+then return true to cancel the default move. Return false (the default) to keep normal hub handling. The
+callback runs during the inventory event on the server thread. Core reserves the marked compass click.
+
+`HubSidebar.slots(Player)` returns up to twelve displayed slots in row-major order. Each
+`SidebarSlot(id,label,item,placeholderIcon)` represents one provider-owned slot. Use a null
+item for an empty slot. In `click(Player,String,ItemStack,ClickType)`, validate the live slot
+and proposed cursor transfer, update the equipment once, and return a `ClickResult`. A
+handled result replaces the real cursor with `newCursor` (null clears it). The cursor
+argument is a copy. The sidebar also appears on mirrored plugin inventories and storage
+terminals. Call `api.gui().screens().hideSidebar(inventory)` to opt an inventory out.
+The hub itself includes equipment slots in its native chest fallback.
+
 ## Player menu (0.43.0)
 
 Capability `CoreApi.Capability.PLAYER_MENU` (`player-menu`). A player sneaks and right-clicks another player with an
@@ -5953,7 +6283,7 @@ List<String> registered()                              // all keys in menu order
 boolean hasEntries(Player viewer, Player target)       // server thread
 boolean open(Player viewer, Player target)             // server thread; skips sneak/hand/permission/settings checks
 PlayerMenu.PERMISSION   = "vystorm_core.playermenu"
-PlayerMenu.MAX_ENTRIES  = 45                           // five rows; more entries are cut off by priority
+PlayerMenu.MAX_ENTRIES  = 45                           // five action rows per page, sorted by priority
 enum PlayerMenu.Result { CLOSE, REFRESH, KEEP }
 interface PlayerMenu.ClickHandler { Result onClick(Player viewer, Player target, ClickType click); }
 ```
@@ -6405,8 +6735,7 @@ try {
 
 `send` stores your plugin's language namespace, the key and the placeholder values (as strings); the text is rendered
 from your bundle when the player reads it, so every player sees their own language. Use a key that exists in your
-`lang/en.yml`. `sendText(plugin, player, text)` stores plain text instead. Both are thread-safe and return `false`
-when the inbox is switched off. `unread(player)` and `open(player)` (server thread) are also available.
+`lang/en.yml`. `sendText(plugin, player, text)` stores plain text instead. Both are thread-safe and return `true` after the inbox write succeeds. A disabled inbox or a failed write returns `false`. Core queues failed writes for retry, so resubmitting the same message can duplicate it. New keyed messages also store a readable fallback for later removal of the sender or translation. At capacity, Core evicts read mail first. `unread(player)` and `open(player)` (server thread) are also available.
 
 
 ## Profile cards (0.56.0)
@@ -6449,6 +6778,8 @@ field of view and UI scale; `/screen close` closes the current screen.
 `saveProfile(Player, ScreenProfile)`. `ScreenProfile(double aspect, int fov, double scale)` clamps values to its
 supported range (aspect 1.0–4.5, FOV 30–110, scale 0.6–1.6), with default 16:9, 70, 1.0. Use `viewWidth()` and
 `viewHeight()` to fit layouts to the viewer, and `withAspect`, `withFov`, `withScale` to derive modified profiles.
+`screenViewHeight()` follows the configured HUD presentation. `screenViewHeight(boolean hudHidden)` accepts
+the actual presentation state. Hidden HUD uses `ScreenProfile.FLIGHT_FOV` (1.1), and visible HUD uses `viewHeight()`.
 
 `ScreenSpec.builder(String id, ScreenLayout)` supports `mode`, `backdrop`, `claim`, `onInput`, `fallback`, `build`.
 The default backdrop is BLACK. `ScreenSpec.Backdrop` also has DIM (world faintly visible), GRAY, WHITE and NONE.
@@ -6468,11 +6799,40 @@ Keep the existing public panel action handlers and fallback; consumers do not im
 Core also mirrors chest, hopper and dispenser menus opened by plugins declaring `depend` or `softdepend` on Core.
 The implementation accepts dropper, barrel and shulker menu inventories too, but excludes real block/entity containers.
 `screens.inventories` enables this (default true); `screens.inventories-exclude` excludes plugin names
-(default DeepInventory, SkyInventory, Limitless). Missing packet support leaves the original inventory visible.
-The server inventory remains open while its client window is hidden: plugins still receive ordinary inventory
-click/close events and can open subsequent pages. Item tiles show names/counts with name/lore hover hints.
-An uncancelled item-moving click falls back to the actual inventory. Keep real inventory/transaction validation
-in your plugin; the screen mirror is for navigation, not a replacement for transfer mechanics.
+(default SkyInventory, Limitless). Missing packet support leaves the original inventory visible.
+The server inventory remains open while its client window is hidden. Plugins receive ordinary inventory click and
+close events and can open subsequent pages.
+
+### Storage terminals (0.78.0)
+
+The `storage-terminal` capability adds three server-thread methods on the screens manager.
+
+```java
+var screens = api.gui().screens();
+screens.openTerminal(plugin, player, new StorageTerminal(actions, crafting));
+screens.refreshTerminal(plugin, player);
+Optional<Inventory> grid = screens.terminalGrid(plugin, player);
+```
+
+Supply `StorageTerminal.Actions` for the whole stock list, keyed entries, side actions and native chest fallback.
+Use the one-argument constructor for stock only. Counts are longs independent of the icon sample. Entries may have
+zero stock. Capacity text uses the provider's units. Call refresh after external storage changes for each affected viewer.
+The provider verifies access and available quantities, then commits both endpoints of each withdraw/deposit atomically.
+A deposit slot of -1 denotes the live cursor, 0–35 denotes the Bukkit inventory index. Complete each request exactly
+once on the server thread with committed units, including zero on refusal. Revalidate the opening before applying delayed work.
+
+The optional `TerminalCrafting` provider supplies width, recipes, counts and a preview. Side id `crafting` toggles the
+panel. Craft actions receive the live top inventory. The nine cells have stride three even in 2×2 mode (0,1,3,4).
+Resolve result clicks from the live matrix. Only the opening owner can retrieve its current physical grid or refresh.
+Core returns live cells on close and drops overflow. Bukkit settles the real cursor. In the native callback, mark the
+plugin's real menu with `screens.keepAsChest(menu)` before opening it.
+
+Since 0.77.0 (capability `inventory-combo`), mirrored screens show the player's inventory and hotbar below the menu.
+Core dispatches the click against the live view and applies uncancelled pickups, placements, swaps and shift-clicks.
+The carried item uses the Bukkit cursor. Plugins can cancel an event and perform their own storage transaction.
+Call `api.gui().screens().keepAsChest(inventory)` before opening a menu requiring native gestures such as dragging.
+The Chest button opens the original inventory. With `screens.player-inventory: false`, only menu tiles appear and an
+uncancelled item-moving click opens the chest.
 
 ### Layout, boxes and input
 
@@ -6497,7 +6857,9 @@ Text is a String or Adventure Component; render player-visible text from your la
 | `withText(Object)` / `withEnabled(boolean)` | Returns a modified immutable widget. |
 
 `ScreenSession.setText`, `setEnabled` and `setLayout` redraw an open screen. A replacement layout keeps the
-session's placement/backdrop; use unique stable widget IDs. Labels, icons and FILL rectangles are not clickable;
+session's placement and backdrop. Use unique stable widget IDs. Since 0.80.0, same-sized layouts reuse displays
+by widget ID and kind. Updating a label or moving a widget updates its existing display. An unchanged widget
+produces no display update. Labels, icons and FILL rectangles are not clickable;
 enabled buttons, inputs and map widgets are. Put an explicit button over an item icon if it needs an action.
 
 `ScreenInput` variants:
@@ -6638,3 +7000,38 @@ clients below 26.3 (see 0.65.1) and, since 0.74.0 (capability `screen-map-holes`
 on), on 26.3 clients too: there Core cuts the panel background and every `fill` widget around each map widget, because
 26.3 draws maps before see-through text. Do not put labels or buttons over a map; they would cover it on 26.3.
 `/screen demo paint holes` forces the same cut for one screen even when the switch is off.
+
+## HUD dock (0.82.0)
+
+Capability `hud-dock`. A column of tiles at the right edge of the screen (default) and one at the left edge, below a
+target view at the top left. Plugins register tiles; players pin them in the hub menu and remove them again with the
+X: every hub tab named by a tile's `hubTab` shows a pin/X control at its top right (chest fallback: slot 8), and
+Core's own **HUD** tab lists every tile with pin/X and the side. The layout (pins, order, side, removed default
+tiles) is saved per player in Core's player settings (`PlayerPrefs` text `hud-dock`). Like the HUD window, the
+dock is drawn by the Core resource pack in the GUI layer (works with shader packs); a player without the pack gets
+nothing extra and no HUD tab.
+
+```java
+Dock dock = api.gui().dock().of(this);
+dock.register(DockTile.of("tracker", Component.text("Quests"), 2)      // 2 slots = 4 text rows
+        .inHubTab("quests")                                            // pin/X in this plugin's hub tab
+        .refreshEvery(20),                                             // optional; else only on update()
+        player -> DockView.of(
+                DockLine.empty().icon(Material.MAP).then("Find the old mine", DockColor.GOLD).right("2/5", DockColor.MUTED),
+                DockLine.progress(0.4, DockColor.GREEN, "40 %")));
+dock.update(player, "tracker");          // after a change: redrawn on the next HUD tick, sent only when different
+dock.target(player, livingEntity, 80);   // target view: head or spawn egg, name, health, armour
+```
+
+- Layout: tiles stack in pin order (tiles pinned by default after the explicit pins); a tile of n slots takes n slots
+  (one slot = two rows of 10 px plus a 2 px gap); a tile that does not fit is left out and a smaller one after it may
+  still fit (8 slots per side, config `hud-dock.slots`). An empty `DockView` hides the tile and frees its slots.
+- The right dock moves down below vanilla's status effect icons; config `hud-dock.right-top` and `hud-dock.left-top`
+  (pixels, defaults 0 and 40) shift the sides.
+- Colours: `DockColor` (HUD colours and the 16 chat colours); `DockLine.of(Component)` maps component colours to the
+  nearest one. Texts use the default font; a row that is too wide is cut with "..".
+- `Huds.show` cards are drawn as the top tile of the right dock, so a card and docked tiles of other plugins are
+  visible together (the card itself stays "last show wins").
+- The whole dock is ONE boss bar per player (the pack hides WHITE boss bars); other plugins' boss bars move one row
+  down while it is shown, and if the client already shows many boss bars vanilla may skip it.
+- Registry: a disabled plugin's tiles, card and target view are removed (`CoreLifecycle`); pins stay saved.

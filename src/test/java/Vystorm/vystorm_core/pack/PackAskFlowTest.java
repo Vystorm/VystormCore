@@ -109,6 +109,17 @@ class PackAskFlowTest {
         return out.toString();
     }
 
+    @Test void givenDeferredPackWhenAnswersReloadThenSnoozeSurvives() throws Exception {
+        withServer(PackQuestions.Policy.ASK, (admin, console, log) -> {
+            var source = readyServerPack("http://h/foreign.zip");
+            assertTrue(PackAsk.later(console, source.key));
+            var file = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(PackAsk.answersFile().toFile());
+            var entry = file.getMapList("snoozes").getFirst();
+            assertEquals(source.key, entry.get("key"));
+            assertTrue(((Number) entry.get("until")).longValue() > System.currentTimeMillis());
+        });
+    }
+
     @Test
     void givenDetectedPack_thenPendingQuestionForConsoleAndAdmins_andNothingMerged() throws Exception {
         withServer(PackQuestions.Policy.ASK, (admin, console, log) -> {

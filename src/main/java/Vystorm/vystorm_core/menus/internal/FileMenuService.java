@@ -8,11 +8,13 @@ import Vystorm.vystorm_core.compat.PlatformCompat;
 import Vystorm.vystorm_core.lang.Lang;
 import Vystorm.vystorm_core.lang.Localization;
 import Vystorm.vystorm_core.screen.ScreenInput;
+import Vystorm.vystorm_core.screen.ScreenLayout;
 import Vystorm.vystorm_core.screen.ScreenOpenResult;
 import Vystorm.vystorm_core.screen.ScreenProfile;
 import Vystorm.vystorm_core.screen.ScreenSession;
 import Vystorm.vystorm_core.screen.ScreenSpec;
 import Vystorm.vystorm_core.screen.Screens;
+import Vystorm.vystorm_core.screen.internal.ChestSlots;
 import Vystorm.vystorm_core.screen.internal.MenuScreen;
 import Vystorm.vystorm_core.screen.internal.ScreenRuntime;
 import Vystorm.vystorm_core.screen.internal.ScreenSettings;
@@ -81,8 +83,17 @@ public final class FileMenuService {
     }
 
     /** A chest shown instead of the screen: the widget behind each slot. */
-    private record ChestView(MenuFile menu, Map<Integer, MenuFile.Widget> slots, Map<Integer, Runnable> controls) {}
+    private record ChestView(MenuFile menu, int page, Map<Integer, MenuFile.Widget> slots, Map<Integer, Runnable> controls) {}
 
+    private static final class OpenChest {
+        Inventory inventory;
+        ChestView view;
+        String title;
+        int part;
+        long refreshed;
+    }
+
+    private final Map<UUID, OpenChest> chests = new HashMap<>();
     private final Plugin core;
     private final API api;
     private final Path folder;
@@ -132,10 +143,15 @@ public final class FileMenuService {
         shared = null;
         if (service == null) return;
         service.open.clear();
+        service.chests.clear();
         service.menus.clear();
     }
 
     public boolean enabled() { return core.getConfig().getBoolean("menus.enabled", true); }
+
+    void importShare(org.bukkit.command.CommandSender sender, String code, String confirmation) {
+        MenuShareImport.start(core, this, sender, code, confirmation);
+    }
 
     public Path folder() { return folder; }
 
@@ -455,7 +471,7 @@ public final class FileMenuService {
             ScreenSpec spec = ScreenSpec.builder(menu.key(), state.built.layout())
                     .backdrop(menu.backdrop()).mode(menu.mode())
                     .onInput((session, input) -> handle(session, input, state))
-                    .fallback(viewer -> chest(viewer, menu, 0))
+                    .fallback(viewer -> chest(viewer, menu, state.page, 0))
                     .build();
             // the session of this player is replaced by the open below; remember ours before the first input arrives
             open.put(player.getUniqueId(), state);
@@ -470,7 +486,7 @@ public final class FileMenuService {
         } catch (RuntimeException | LinkageError failed) {
             open.remove(player.getUniqueId(), state);
             log.warning("[Menus] " + menu.id() + " could not be shown as a screen: " + failed);
-            try { chest(player, menu, 0); } catch (RuntimeException | LinkageError alsoFailed) { log.warning("[Menus] " + menu.id() + " could not be shown as a chest: " + alsoFailed); }
+            try { chest(player, menu, 1, 0); } catch (RuntimeException | LinkageError alsoFailed) { log.warning("[Menus] " + menu.id() + " could not be shown as a chest: " + alsoFailed); }
         }
     }
 
@@ -577,10 +593,25 @@ public final class FileMenuService {
 
     /** Every second: menus with placeholders get their texts again when the configured interval has passed. */
     private void refresh() {
-        if (open.isEmpty()) return;
+        if (open.isEmpty() && chests.isEmpty()) return;
         long seconds = core.getConfig().getLong("menus.refresh-seconds", 2);
         if (seconds <= 0) return;
         long now = clock.getAsLong();
+        for (var entry : List.copyOf(chests.entrySet())) {
+            OpenChest chest = entry.getValue();
+            if (!chest.view.menu().placeholders() || now - chest.refreshed < seconds * 1000L) continue;
+            Player viewer = core.getServer().getPlayer(entry.getKey());
+            if (viewer == null || Vystorm.vystorm_core.compat.InventoryCompat.top(viewer.getOpenInventory()) != chest.inventory) {
+                chests.remove(entry.getKey(), chest);
+                continue;
+            }
+            chest.refreshed = now;
+            try {
+                chest(viewer, chest.view.menu(), chest.view.page(), chest.part);
+            } catch (RuntimeException | LinkageError failed) {
+                log.warning("[Menus] " + chest.view.menu().id() + ": chest not refreshed: " + failed);
+            }
+        }
         for (Map.Entry<UUID, Open> entry : List.copyOf(open.entrySet())) {
             Open state = entry.getValue();
             ScreenSession session = state.session;
@@ -595,33 +626,36 @@ public final class FileMenuService {
         }
     }
 
-    /** Replaces the texts that changed; positions and the set of widgets stay as they were when the page was shown. */
     private void refresh(ScreenSession session, Open state) {
-        FileMenuLayout.Built before = state.built, now = build(session.player(), state.menu, state.page);
-        Map<String, Object> shown = new HashMap<>();
-        for (var widget : before.layout().widgets()) shown.put(widget.id(), widget.text());
-        state.built = now;
-        for (var widget : now.layout().widgets()) {
-            if (!shown.containsKey(widget.id()) || widget.id().equals(now.footerId())) continue;
-            if (!widget.text().equals(shown.get(widget.id()))) session.setText(widget.id(), widget.text());
+        state.built = build(session.player(), state.menu, state.page);
+        var next = state.built.layout();
+        if (state.built.footerId() != null && state.hovered != null) {
+            next = new ScreenLayout(next.width(), next.height(), next.widgets().stream()
+                    .map(w -> w.id().equals(state.built.footerId()) ? w.withText(state.built.footer(state.hovered)) : w).toList());
         }
-        if (now.footerId() != null && !now.footer(state.hovered).equals(before.footer(state.hovered)))
-            session.setText(now.footerId(), now.footer(state.hovered));
+        session.setLayout(next);
     }
 
     // ------------------------------------------------------------------ fallback: a chest
 
-    /**
-     * The menu as a chest, for players and servers without screens: every button and tile this viewer sees becomes an
-     * item (name = text, lore = description), a left or right click runs the same actions. A 9-column chest frame
-     * keeps its slots; everything else is listed in file order. Labels, fills, icons without a click, the header
-     * buttons, the footer and the pages are not shown.
-     */
-    private void chest(Player player, MenuFile menu, int chestPage) {
-        MenuText text = text(player, menu, 1);
-        List<MenuFile.Widget> entries = new ArrayList<>();
-        for (MenuFile.Widget widget : menu.widgets())
-            if (widget.type().clickable() && widget.enabled() && allowed(player, widget.whenPermission())) entries.add(widget);
+    static List<MenuFile.Widget> chestEntries(MenuFile menu, int page, java.util.function.Predicate<String> allowed) {
+        return menu.widgets().stream()
+                .filter(w -> w.whenPage() == 0 || w.whenPage() == page)
+                .filter(w -> allowed.test(w.whenPermission()))
+                .filter(w -> w.type() == MenuFile.Type.LABEL || w.enabled() && w.type().clickable()).toList();
+    }
+
+    private void chest(Player player, MenuFile menu, int page, int requested) {
+        MenuText text = text(player, menu, page);
+        var visible = chestEntries(menu, page, perm -> allowed(player, perm));
+        var actions = visible.stream().filter(w -> w.type().clickable()).toList();
+        var entries = actions.isEmpty() ? visible : actions;
+        List<Component> instructions = new ArrayList<>();
+        for (var label : visible) {
+            if (label.type() != MenuFile.Type.LABEL) continue;
+            if (!label.text().isBlank()) instructions.add(text.component(label.text()));
+            if (!label.description().isBlank()) instructions.add(text.component(label.description()));
+        }
         Map<Integer, MenuFile.Widget> slots = new LinkedHashMap<>();
         Map<Integer, Runnable> controls = new HashMap<>();
         boolean keepSlots = menu.frame() == MenuFile.Frame.CHEST && menu.columns() == 9 && menu.rows() <= 6 && menu.pages() == 1
@@ -630,38 +664,63 @@ public final class FileMenuService {
         if (keepSlots) {
             for (MenuFile.Widget widget : entries) slots.put(widget.slot(), widget);
             size = menu.rows() * 9;
-        } else if (entries.size() <= 54) {
+        } else if (menu.pages() == 1 && entries.size() <= 54) {
             for (int i = 0; i < entries.size(); i++) slots.put(i, entries.get(i));
             size = Math.max(9, (entries.size() + 8) / 9 * 9);
         } else {
-            int pages = (entries.size() + 44) / 45, page = Math.max(0, Math.min(pages - 1, chestPage));
-            for (int i = 0; i < 45 && page * 45 + i < entries.size(); i++) slots.put(i, entries.get(page * 45 + i));
-            if (page > 0) controls.put(45, () -> chest(player, menu, page - 1));
-            if (page < pages - 1) controls.put(53, () -> chest(player, menu, page + 1));
+            int last = Math.max(0, (entries.size() - 1) / 45);
+            int part = Math.clamp(requested, 0, last);
+            for (int i = 0; i < 45 && part * 45 + i < entries.size(); i++) slots.put(i, entries.get(part * 45 + i));
+            if (part > 0) controls.put(45, () -> chest(player, menu, page, part - 1));
+            else if (page > 1) controls.put(45, () -> chest(player, menu, page - 1, Integer.MAX_VALUE));
+            if (part < last) controls.put(53, () -> chest(player, menu, page, part + 1));
+            else if (page < menu.pages()) controls.put(53, () -> chest(player, menu, page + 1, 0));
             size = 54;
         }
-        ChestView view = new ChestView(menu, slots, controls);
+        ChestView view = new ChestView(menu, page, slots, controls);
         String title = LegacyComponentSerializer.legacySection().serialize(text.component(menu.title().isEmpty() ? menu.id() : menu.title()));
-        Inventory inventory = api.gui().createInventory(core, null, player.getUniqueId(), size, title, new GuiCallbacks() {
+        UUID viewer = player.getUniqueId();
+        OpenChest previous = chests.get(viewer);
+        boolean reuse = previous != null && previous.view.menu() == menu && previous.title.equals(title)
+                && previous.inventory.getSize() == size
+                && Vystorm.vystorm_core.compat.InventoryCompat.top(player.getOpenInventory()) == previous.inventory;
+        OpenChest current = reuse ? previous : new OpenChest();
+        Inventory inventory = reuse ? current.inventory : api.gui().createInventory(core, null, player.getUniqueId(), size, title, new GuiCallbacks() {
             @Override public void click(InventoryClickEvent event) {
                 event.setCancelled(true);
                 if (event.getClickedInventory() != Vystorm.vystorm_core.compat.InventoryCompat.top(event.getView())) return;
-                chestClick(player, view, event.getSlot(), event.isRightClick());
+                chestClick(player, current.view, event.getSlot(), event.isRightClick());
+            }
+            @Override public void close(org.bukkit.event.inventory.InventoryCloseEvent event) {
+                chests.remove(viewer, current);
             }
         });
+        ItemStack[] contents = new ItemStack[size];
         slots.forEach((slot, widget) -> {
             Material material = material(widget.icon());
-            inventory.setItem(slot, item(material == null ? Material.PAPER : material, text.component(widget.text()),
-                    widget.description().isEmpty() ? List.of() : List.of(text.component(widget.description()))));
+            List<Component> lore = new ArrayList<>();
+            if (!widget.description().isEmpty()) lore.add(text.component(widget.description()));
+            if (widget.type().clickable()) lore.addAll(instructions);
+            else lore.addFirst(text.component(widget.text()));
+            contents[slot] = item(material == null ? Material.PAPER : material, text.component(widget.text()),
+                    lore);
         });
         Lang lang = Localization.get().core();
-        if (controls.containsKey(45)) inventory.setItem(45, item(Material.ARROW, lang.component(player, "common.previous"), List.of()));
-        if (controls.containsKey(53)) inventory.setItem(53, item(Material.ARROW, lang.component(player, "common.next"), List.of()));
+        if (controls.containsKey(45)) contents[45] = item(Material.ARROW, lang.component(player, "common.previous"), List.of());
+        if (controls.containsKey(53)) contents[53] = item(Material.ARROW, lang.component(player, "common.next"), List.of());
+        ChestSlots.update(inventory, slot -> contents[slot]);
+        current.view = view;
+        current.inventory = inventory;
+        current.title = title;
+        current.part = requested;
+        current.refreshed = clock.getAsLong();
+        if (reuse) return;
         // This chest is what is shown when no screen can open: Core must not try to show it as a screen again. That
         // attempt would end with the chest being opened a second time, and a personal managed inventory is released
         // when it closes, so the second one would let players take the items.
         api.gui().screens().keepAsChest(inventory);
         player.openInventory(inventory);
+        if (Vystorm.vystorm_core.compat.InventoryCompat.top(player.getOpenInventory()) == inventory) chests.put(viewer, current);
     }
 
     private static ItemStack item(Material material, Component name, List<Component> lore) {
@@ -684,7 +743,7 @@ public final class FileMenuService {
             if (!player.isOnline()) return;
             try {
                 if (control != null) control.run();
-                else click(player, view.menu(), widget, right, 1, player::closeInventory);
+                else if (widget.type().clickable()) click(player, view.menu(), widget, right, view.page(), player::closeInventory);
             } catch (RuntimeException | LinkageError failed) {
                 log.warning("[Menus] " + view.menu().id() + ": click in the chest failed: " + failed);
             }

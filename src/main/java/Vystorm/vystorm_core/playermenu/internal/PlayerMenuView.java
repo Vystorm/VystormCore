@@ -36,6 +36,7 @@ public final class PlayerMenuView {
     private final Map<Integer, String> slots = new HashMap<>();
     private Inventory inventory;
     private boolean busy;
+    private int page;
 
     private PlayerMenuView(Plugin core, PlayerMenuRegistry registry, Player viewer, Player target) {
         this.core = core;
@@ -80,8 +81,14 @@ public final class PlayerMenuView {
         inventory.clear();
         slots.clear();
         inventory.setItem(HEADER_SLOT, header(viewer, target));
+        page = Math.clamp(page, 0, (entries.size() - 1) / PlayerMenu.MAX_ENTRIES);
+        int offset = page * PlayerMenu.MAX_ENTRIES;
+        var lang = Localization.get().core();
+        inventory.setItem(1, lang.name(new ItemStack(Material.COMPASS), viewer, "menu.home"));
+        if (page > 0) inventory.setItem(0, lang.name(new ItemStack(Material.ARROW), viewer, "common.previous"));
+        if (offset + PlayerMenu.MAX_ENTRIES < entries.size()) inventory.setItem(8, lang.name(new ItemStack(Material.ARROW), viewer, "common.next"));
         int slot = FIRST_ENTRY_SLOT;
-        for (PlayerMenuRegistry.Rendered entry : entries) {
+        for (PlayerMenuRegistry.Rendered entry : entries.subList(offset, Math.min(entries.size(), offset + PlayerMenu.MAX_ENTRIES))) {
             if (slot >= inventory.getSize()) break;
             inventory.setItem(slot, entry.icon());
             slots.put(slot++, entry.key());
@@ -101,13 +108,21 @@ public final class PlayerMenuView {
         event.setCancelled(true);
         if (busy || event.getClickedInventory() != inventory) return;
         String key = slots.get(event.getRawSlot());
-        if (key == null) return;
+        int slot = event.getRawSlot();
+        if (key == null && (event.getCurrentItem() == null || slot != 0 && slot != 1 && slot != 8)) return;
         ClickType type = event.getClick();
         busy = true;
         // The handler may open another inventory or dialog: never from inside the click event.
         Bukkit.getScheduler().runTask(core, () -> {
             busy = false;
-            run(key, type);
+            if (key != null) { run(key, type); return; }
+            Player viewer = Bukkit.getPlayer(viewerId);
+            if (viewer == null || !isOpen(viewer)) return;
+            if (slot == 1) { viewer.performCommand("vmenu"); return; }
+            Player target = Bukkit.getPlayer(targetId);
+            if (target == null || !viewer.canSee(target)) { viewer.closeInventory(); return; }
+            page += slot == 8 ? 1 : -1;
+            refresh(viewer, target);
         });
     }
 
@@ -116,7 +131,7 @@ public final class PlayerMenuView {
         Player viewer = Bukkit.getPlayer(viewerId);
         if (viewer == null || !isOpen(viewer)) return;
         Player target = Bukkit.getPlayer(targetId);
-        if (target == null || !target.isOnline()) {
+        if (target == null || !target.isOnline() || !viewer.canSee(target)) {
             lang.send(viewer, "player-menu.offline", "player", targetName);
             viewer.closeInventory();
             return;

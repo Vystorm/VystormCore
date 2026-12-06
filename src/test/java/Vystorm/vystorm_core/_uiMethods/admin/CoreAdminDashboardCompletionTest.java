@@ -44,6 +44,7 @@ class CoreAdminDashboardCompletionTest {
             CoreAdminDashboard dashboard = new CoreAdminDashboard(core, registry);
 
             List<String> all = dashboard.onTabComplete(admin, mock(Command.class), "vadmin", new String[] {""});
+            assertEquals(List.of("looks"), dashboard.onTabComplete(admin, mock(Command.class), "vadmin", new String[] {"look"}));
             assertTrue(all.containsAll(CoreAdminDashboard.SUBCOMMANDS), all.toString());
             assertEquals(List.of(), dashboard.onTabComplete(member, mock(Command.class), "vadmin", new String[] {""}));
             assertEquals(List.of("reload", "audit", "export", "import"), dashboard.onTabComplete(admin, mock(Command.class), "vadmin", new String[] {"language", ""}));

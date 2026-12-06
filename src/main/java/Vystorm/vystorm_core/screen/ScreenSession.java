@@ -12,7 +12,7 @@ public interface ScreenSession {
     void setText(String widgetId, Object text);
     /** Enables or disables a button or input and redraws it. */
     void setEnabled(String widgetId, boolean enabled);
-    /** Replaces all widgets (for example after scrolling); the panel keeps its place, size and backdrop. */
+    /** Applies the layout to this session. With the same frame size, displays with matching widget IDs and kinds update in place. */
     void setLayout(ScreenLayout layout);
     /**
      * Replaces the pixels of a {@link ScreenWidget.Kind#MAP} widget (since 0.59.0): map colour bytes (as

@@ -47,6 +47,55 @@ class PanelScreenLayoutTest {
                 "the chosen row gets a gold bar");
     }
 
+    @Test void givenNamedButton_whenAnotherNodeIsInserted_thenTheButtonKeepsItsDisplayKey() {
+        String button = """
+                {"type":"button","id":"go","label":"Go","action":true}""";
+        var first = layout(button, new PanelScreenLayout.View());
+        var second = layout("""
+                {"type":"text","text":"New row"},""" + button, new PanelScreenLayout.View());
+        String key = first.acts().entrySet().stream().filter(e -> e.getValue() instanceof PanelScreenLayout.Act.Action)
+                .findFirst().orElseThrow().getKey();
+        assertEquals(first.acts().get(key), second.acts().get(key));
+    }
+
+    @Test void givenChatPanelOnWideWindow_whenLaidOut_thenIconLabelsAndBadgeHaveRoomAtRenderedScale() {
+        var profile = Vystorm.vystorm_core.screen.ScreenProfile.DEFAULT.withAspect(3840.0 / 1009);
+        var doc = PanelSchema.document("""
+                {"schema":1,"panel":"t:chat","root":{"type":"page","size":"large","children":[
+                {"type":"button","id":"report","label":"Report a player","icon":{"item":"minecraft:book"},"action":true},
+                {"type":"badge","text":"You read this channel"}],"footer":[
+                {"type":"button","id":"ignore","label":"Ignored players","icon":{"item":"minecraft:book"},"action":true},
+                {"type":"button","id":"keywords","label":"Keywords","icon":{"item":"minecraft:book"},"action":true},
+                {"type":"button","id":"moderate","label":"Chat moderation","icon":{"item":"minecraft:book"},"action":true}]}}
+                """, Deadline.NONE);
+        // Test a stored resolution and the fallback used when only the aspect ratio is known.
+        for (int height : List.of(1009, 504)) {
+            double step = profile.screenViewHeight(true) * 40 / height;
+            var metrics = PanelScreenLayout.metrics(doc.root(), profile.viewWidth(), profile.viewHeight(), 1, step);
+            var result = PanelScreenLayout.layout(doc, new PanelScreenLayout.View(), metrics, TEXTS, List.of());
+            var widgets = result.layout().widgets();
+            for (String caption : List.of("Report a player", "Ignored players", "Keywords", "Chat moderation", "You read this channel")) {
+                var label = widgets.stream().filter(w -> w.text() instanceof Component c && PanelScreenLayout.plain(c).equals(caption))
+                        .findFirst().orElseThrow();
+                // At the default scale, the small panel font snaps to two pixels at 1009 and one at 504.
+                double rendered = Vystorm.vystorm_core.screen.internal.ScreenRuntime.textWidth(caption)
+                        * (height == 1009 ? 2 : 1) * 1.02 * step / 40;
+                assertTrue(label.width() + 1e-9 >= rendered, caption);
+                if (caption.equals("You read this channel")) {
+                    assertEquals(metrics.small(), label.textHeight());
+                } else {
+                    int index = widgets.indexOf(label);
+                    var icon = widgets.get(index - 1);
+                    var button = widgets.get(index - 2);
+                    assertEquals(ScreenWidget.Kind.ICON, icon.kind());
+                    assertEquals(ScreenWidget.Kind.BUTTON, button.kind());
+                    assertTrue(icon.u() + icon.width() < label.u());
+                    assertEquals(icon.u() - button.u(), button.u() + button.width() - label.u() - label.width(), 1e-9);
+                }
+            }
+        }
+    }
+
     @Test
     void givenListIconHook_whenLaidOut_thenTheRowDrawsTheHooksIconAndOthersKeepTheirItem() {
         Object head = new Object();

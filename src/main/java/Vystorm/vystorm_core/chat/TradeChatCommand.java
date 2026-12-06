@@ -28,6 +28,14 @@ public final class TradeChatCommand implements TabExecutor, Listener {
     private final LongSupplier nanos;
     public TradeChatCommand() { this(System::nanoTime); }
     TradeChatCommand(LongSupplier nanos) { this.nanos = nanos; }
+    private org.bukkit.plugin.Plugin core;
+    public void registerPreferences(org.bukkit.plugin.Plugin owner, Vystorm.vystorm_core.API api) {
+        core = owner;
+        var lang = Localization.get().core();
+        api.settings().register(owner, Vystorm.vystorm_core._uiMethods.settings.SettingsSection.player("trade-chat",
+                lang.ref("channel-chat.trade-prefix"), lang.ref("qol.trade-receive"),
+                List.of(Vystorm.vystorm_core._uiMethods.settings.PlayerPrefs.toggle(owner, "trade-receive", lang.ref("qol.trade-receive"), lang.ref("qol.trade-receive"), true))));
+    }
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         var lang = Localization.get().core();
         // trade-chat.enabled off (0.65.0): the channel is closed
@@ -49,7 +57,8 @@ public final class TradeChatCommand implements TabExecutor, Listener {
         Bukkit.getPluginManager().callEvent(event);
         if (event.isCancelled() || !player.isOnline() || !player.hasPermission(SEND_PERMISSION)) return true;
         for (Player recipient : Bukkit.getOnlinePlayers()) {
-            if (!recipient.hasPermission(RECEIVE_PERMISSION) && !recipient.getUniqueId().equals(id)) continue;
+            if (!recipient.getUniqueId().equals(id) && (!recipient.hasPermission(RECEIVE_PERMISSION)
+                    || core != null && !Vystorm.vystorm_core._uiMethods.settings.PlayerPrefs.bool(core, recipient, "trade-receive", true))) continue;
             Component line = lang.component(recipient, "channel-chat.trade-prefix").color(NamedTextColor.GOLD)
                     .append(Component.text(player.getName() + ": ", NamedTextColor.WHITE)).append(event.message());
             ChatChannels.send(recipient, ChatChannels.Channel.TRADE, line);

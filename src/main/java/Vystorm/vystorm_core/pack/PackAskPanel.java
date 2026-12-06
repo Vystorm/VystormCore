@@ -38,6 +38,7 @@ final class PackAskPanel {
         if (all.isEmpty()) page.child(Ui.text(l.plain(language, "pack.ask.panel-empty")).style(Ui.TextStyle.MUTED));
         else {
             page.child(Ui.text(l.plain(language, "pack.ask.means-merge")).style(Ui.TextStyle.MUTED).small());
+            page.child(Ui.text(l.plain(language, "qol.merge-downloads")).style(Ui.TextStyle.MUTED).small());
             page.child(Ui.text(l.plain(language, "pack.ask.means-leave")).style(Ui.TextStyle.MUTED).small());
         }
         for (int i = 0; i < all.size(); i++) {
@@ -115,7 +116,8 @@ final class PackAskPanel {
             int base = row * 9;
             inv.setItem(base, PackAsk.item(Material.PAINTING, Component.text(PackAsk.name(s), NamedTextColor.WHITE), lore));
             inv.setItem(base + 2, PackAsk.item(Material.LIME_DYE, Component.text(l.plain(language, "pack.ask.button-merge"), NamedTextColor.GREEN),
-                    List.of(Component.text(l.plain(language, "pack.ask.means-merge"), NamedTextColor.GRAY))));
+                    List.of(Component.text(l.plain(language, "pack.ask.means-merge"), NamedTextColor.GRAY),
+                            Component.text(l.plain(language, "qol.merge-downloads"), NamedTextColor.GRAY))));
             actions.put(base + 2, () -> { PackAsk.answer(p, key, PackQuestions.Answer.MERGE); fill(p, inv); });
             inv.setItem(base + 3, PackAsk.item(Material.RED_DYE, Component.text(l.plain(language, "pack.ask.button-leave"), NamedTextColor.RED),
                     List.of(Component.text(l.plain(language, "pack.ask.means-leave"), NamedTextColor.GRAY))));

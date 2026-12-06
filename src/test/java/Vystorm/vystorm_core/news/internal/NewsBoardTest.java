@@ -13,6 +13,23 @@ class NewsBoardTest {
     private static final long DAY = NewsBoard.DAY;
     @TempDir Path folder;
 
+    @Test void givenReadPostWhenPublishedAsUpdateThenOnlyReplacementIsUnreadAndFresh() {
+        NewsBoard board = new NewsBoard(folder.resolve("news.yml"));
+        var first = board.post("A", "Event", "Monday", 0, 10, 0);
+        var update = board.publishUpdate(first.id(), "Event", "Tuesday", DAY, 10, 0).orElseThrow();
+        assertEquals(List.of(update), new NewsBoard(folder.resolve("news.yml")).unread(first.id(), DAY, 1));
+        assertEquals(List.of(update), board.visible(DAY, 0));
+        assertEquals(DAY, update.time());
+    }
+
+    @Test void givenFailedWriteWhenPostingThenNothingBecomesVisible() throws Exception {
+        Path parent = Files.createFile(folder.resolve("blocked"));
+        NewsBoard board = new NewsBoard(parent.resolve("news.yml"));
+        assertThrows(IllegalStateException.class, () -> board.post("A", "Draft", "", 0, 20, 0));
+        assertEquals(0, board.latestId());
+        assertTrue(board.visible(0, 0).isEmpty());
+    }
+
     @Test void givenPosts_whenListing_thenNewestFirstAndUnreadByLastSeenId() {
         NewsBoard board = new NewsBoard(folder.resolve("news.yml"));
         assertEquals(0, board.latestId());
@@ -82,7 +99,7 @@ class NewsBoardTest {
         assertNotNull(board.broken());
         assertTrue(board.broken().getFileName().toString().startsWith("news.yml.broken-"));
         assertEquals(content, Files.readString(board.broken()), "the original is kept unchanged");
-        board.post("Admin", "New", "", 1000, 20, 0);
+        assertThrows(IllegalStateException.class, () -> board.post("Admin", "New", "", 1000, 20, 0));
         assertFalse(Files.exists(file), "no empty board is written over it");
     }
 

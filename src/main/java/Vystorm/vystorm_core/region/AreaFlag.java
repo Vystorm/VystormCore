@@ -77,6 +77,16 @@ public final class AreaFlag {
      */
     public boolean allowed(Player player, Location at) { return registry.allowed(this, kind == Kind.PLAYER ? player : null, at); }
 
+    /**
+     * Only an explicit answer for this place, for everyone: {@code Optional.of(false)} when a resolver or a region
+     * denies the flag, {@code Optional.of(true)} when one allows it, empty when nothing sets it (where
+     * {@link #allowed(Location)} answers true by default). For features that only run where an admin switched them on,
+     * such as a boss arena. Same resolution order as {@link #allowed(Location)}.
+     *
+     * @since 0.75.0
+     */
+    public java.util.Optional<Boolean> explicit(Location at) { return registry.explicit(this, at); }
+
     /** {@link #allowed(Player, Location)} at the player's own place. */
     public boolean allowed(Player player) { return player == null || allowed(player, player.getLocation()); }
 

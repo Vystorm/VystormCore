@@ -140,8 +140,7 @@ moment after the server has started, so that every plugin's commands are known.
 Where no screen can open (screens switched off with `screens.enabled` or `screens.off`, or the player is riding,
 falling, swimming or was just hit), the menu opens as a chest: every button and tile the player may see is an item
 with the text as name and the description below it, and left and right clicks do the same as in the screen. A chest
-grid with 9 columns keeps its slots. Labels, icons, fills, the header buttons, the footer and pages are not shown in
-the chest; tiles of all pages are listed together. `screens.off: [menus]` sends all file menus to the chest,
+grid with 9 columns keeps its slots when every entry fits its authored slot on a single page. The lore of each action includes the page’s labels. Pages containing only labels show them on paper items. Previous and Next move through the authored pages, splitting a long page across chests when needed. `screens.off: [menus]` sends all file menus to the chest,
 `screens.off: [menus:shop]` a single one.
 
 ## When a file is not loaded

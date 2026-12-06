@@ -45,6 +45,8 @@ final class PanelScreenLayout {
     static final int TEXT = 0xF2F2F2, MUTED = 0x9AA3B2, GOLD = 0xE3B04B, INK = 0x252A33, OK = 0x6FCF7F, WARN = 0xE8A33D, BAD = 0xE06C6C;
     static final int RAISE = 0xD0252A33, RAISE_SOFT = 0x70252A33, LINE = 0xFF343B47, ROW_LIT = 0xF03A4352, CARD = 0x40303A48;
     static final String HINT = "hint", CLOSE = "close";
+    /** 0.76.0 (panel-map): GUI pixels of one map tile on a panel screen (a 2 x 2 map is about 40 % of a 16:9 view high). */
+    static final int MAP_TILE_PX = 64;
 
     /** Player-side view state that survives re-renders: tabs, form edits, scroll, collapsed sections, chosen rows. */
     static final class View {
@@ -90,7 +92,7 @@ final class PanelScreenLayout {
     }
 
     /** Screen-only fields of an element besides {@code look}/{@code size} (panel blocks, 0.74.0). */
-    private static final List<String> RAW_FIELDS = List.of("head", "px", "frame", "chosen", "caption", "translate");
+    private static final List<String> RAW_FIELDS = List.of("head", "px", "frame", "chosen", "caption", "translate", "map");
 
     /** Texts the layout needs from the language files. */
     interface Texts {
@@ -140,14 +142,18 @@ final class PanelScreenLayout {
      * @param regionMax 0.74.0: largest scroll offset of each scrolling box
      */
     record Result(ScreenLayout layout, Map<String, Act> acts, Map<String, Component> hints, Component hint, double maxScroll,
-                  Map<String, String> regionOf, Map<String, Double> regionMax) {
+                  Map<String, String> regionOf, Map<String, Double> regionMax, Map<String, PanelMapSpec> maps) {
         Result(ScreenLayout layout, Map<String, Act> acts, Map<String, Component> hints, Component hint, double maxScroll) {
-            this(layout, acts, hints, hint, maxScroll, Map.of(), Map.of());
+            this(layout, acts, hints, hint, maxScroll, Map.of(), Map.of(), Map.of());
+        }
+        Result(ScreenLayout layout, Map<String, Act> acts, Map<String, Component> hints, Component hint, double maxScroll,
+               Map<String, String> regionOf, Map<String, Double> regionMax) {
+            this(layout, acts, hints, hint, maxScroll, regionOf, regionMax, Map.of());
         }
     }
 
     /** Sizes in panel units for scale {@code s}. */
-    record Metrics(double width, double maxHeight, double s) {
+    record Metrics(double width, double maxHeight, double s, double pixelStep) {
         double margin() { return 0.04 * s; }
         double head() { return 0.1 * s; }
         double foot() { return 0.065 * s; }
@@ -162,6 +168,10 @@ final class PanelScreenLayout {
 
     /** Panel size for a page: width from {@link PanelNode.Page.PageSize}, at most 92 % of the view. */
     static Metrics metrics(PanelNode.Page page, double viewWidth, double viewHeight, double scale) {
+        return metrics(page, viewWidth, viewHeight, scale, 0);
+    }
+
+    static Metrics metrics(PanelNode.Page page, double viewWidth, double viewHeight, double scale, double pixelStep) {
         double s = scale;
         double wanted = switch (page.size() == null ? PanelNode.Page.PageSize.MEDIUM : page.size()) {
             case SMALL -> 1.05 * s;
@@ -170,7 +180,7 @@ final class PanelScreenLayout {
             case FULL -> viewWidth * 0.9;
         };
         double width = Math.max(0.8, Math.min(viewWidth * 0.92, wanted));
-        return new Metrics(width, Math.max(0.6, viewHeight * 0.86), s);
+        return new Metrics(width, Math.max(0.6, viewHeight * 0.86), s, pixelStep);
     }
 
     private final PanelDocument doc;
@@ -183,10 +193,23 @@ final class PanelScreenLayout {
     private final List<ScreenWidget> body = new ArrayList<>();
     private final Map<String, Act> acts = new LinkedHashMap<>();
     private final Map<String, Component> hints = new HashMap<>();
-    private int next, sections, regionsSeen;
+    /** Display keys within a document node are independent of how many displays its siblings draw. */
+    private static final class WidgetKeys {
+        final String path;
+        int part, child;
+        WidgetKeys(String path) {
+            // A dot separates list row parts for clipping. Panel element IDs can contain dots, but never '|'.
+            this.path = path.replace('.', '|');
+        }
+    }
+
+    private WidgetKeys keys = new WidgetKeys("page");
+    private int sections, regionsSeen;
     private final Hints look;
     private final Map<String, String> regionOf = new HashMap<>();
     private final Map<String, Double> regionMax = new LinkedHashMap<>();
+    /** 0.76.0: every placed map widget and what it shows. */
+    private final Map<String, PanelMapSpec> maps = new HashMap<>();
 
     private PanelScreenLayout(PanelDocument doc, View view, Metrics m, Texts texts, Set<String> lists, Hints look) {
         this.look = look == null ? Hints.NONE : look;
@@ -299,6 +322,7 @@ final class PanelScreenLayout {
         Map<String, Act> bodyActs = new LinkedHashMap<>(acts);
         body.clear();
         // fixed footer nodes (page.footer) in their own row above the hint line
+        keys = new WidgetKeys("footer");
         double footerRowH = 0;
         if (page.footer().stream().anyMatch(n -> n.common().visible())) {
             footerRowH = row(page.footer(), margin, 0, inner, PanelNode.Justify.END, false, 0, null);
@@ -334,6 +358,7 @@ final class PanelScreenLayout {
 
         List<ScreenWidget> out = new ArrayList<>();
         // header
+        keys = new WidgetKeys("header");
         double titleX = margin;
         Material icon = material(page.icon());
         if (icon != null) {
@@ -402,8 +427,14 @@ final class PanelScreenLayout {
 
         shown.put(closeId, acts.get(closeId));
         Map<String, String> regions = new HashMap<>();
-        for (ScreenWidget wd : out) { String r = regionOf.get(wd.id()); if (r != null) regions.put(wd.id(), r); }
-        return new Result(new ScreenLayout(w, h, out), shown, hints, hint, maxScroll, Map.copyOf(regions), Map.copyOf(regionMax));
+        Map<String, PanelMapSpec> shownMaps = new LinkedHashMap<>();
+        for (ScreenWidget wd : out) {
+            String r = regionOf.get(wd.id());
+            if (r != null) regions.put(wd.id(), r);
+            PanelMapSpec spec = maps.get(wd.id());
+            if (spec != null) shownMaps.put(wd.id(), spec);
+        }
+        return new Result(new ScreenLayout(w, h, out), shown, hints, hint, maxScroll, Map.copyOf(regions), Map.copyOf(regionMax), Map.copyOf(shownMaps));
     }
 
     private static ScreenWidget moved(ScreenWidget w, double u, double v) {
@@ -416,6 +447,17 @@ final class PanelScreenLayout {
     /** Lays {@code n} out at {@code (x, y)} with width {@code w}; returns the height it used. */
     private double node(PanelNode n, double x, double y, double w, String form) {
         if (!n.common().visible()) return 0;
+        WidgetKeys parent = keys;
+        String path = n.id() == null ? parent.path + "!" + parent.child++ : "node#" + n.id();
+        keys = new WidgetKeys(path);
+        try {
+            return drawNode(n, x, y, w, form);
+        } finally {
+            keys = parent;
+        }
+    }
+
+    private double drawNode(PanelNode n, double x, double y, double w, String form) {
         boolean on = doc.effectivelyEnabled(n);
         return switch (n) {
             case PanelNode.Heading h when "group".equals(lookOf(h)) -> {   // panel block: small gold group heading
@@ -430,10 +472,11 @@ final class PanelScreenLayout {
                         .withAlign(ScreenWidget.Align.START));
                 yield lh;
             }
+            case PanelNode.Text t when mapSpec(t) != null -> map(t, mapSpec(t), x, y, w);
             case PanelNode.Text t -> text(t, x, y, w);
             case PanelNode.Kv kv -> kv(kv, x, y, w);
             case PanelNode.Badge b -> {
-                double bw = Math.min(w, textW(b.text().plainText(), m.small()) + 0.03 * m.s());
+                double bw = Math.min(w, badgeWidth(b));
                 if ("solid".equals(lookOf(b))) {   // 0.74.0: chip in its colour with dark text
                     add(label(x, y, bw, m.text(), DialogDowngrade.component(b.text()).color(TextColor.color(INK)))
                             .withFill(0xF0000000 | color(b.color(), GOLD)).withTextHeight(m.small()));
@@ -445,7 +488,8 @@ final class PanelScreenLayout {
                     outline(x, y, bw, m.text(), 0xC0000000 | rgb);
                     yield m.text();
                 }
-                add(label(x, y, bw, m.text(), colored(DialogDowngrade.component(b.text()), color(b.color(), TEXT))).withFill(RAISE));
+                add(label(x, y, bw, m.text(), colored(DialogDowngrade.component(b.text()), color(b.color(), TEXT)))
+                        .withFill(RAISE).withTextHeight(m.small()));
                 yield m.text();
             }
             case PanelNode.Swatch sw -> {
@@ -498,7 +542,7 @@ final class PanelScreenLayout {
         if (size != null && size.kind() == PanelNode.Size.Kind.FILL) return -1;
         return switch (n) {
             case PanelNode.Button b -> buttonWidth(b);
-            case PanelNode.Badge b -> textW(b.text().plainText(), m.small()) + 0.03 * m.s();
+            case PanelNode.Badge b -> badgeWidth(b);
             case PanelNode.ItemNode i -> itemSize(i);
             case PanelNode.Swatch sw -> Math.max(m.small(), (sw.size() > 0 ? sw.size() : 12) * m.px());
             case PanelNode.Spacer sp -> Math.max(0, sp.size()) * m.px();
@@ -507,6 +551,7 @@ final class PanelScreenLayout {
             case PanelNode.Toggle t when "switch".equals(lookOf(t)) -> (t.label().plainText().isBlank() ? 0 : textW(t.label().plainText(), m.text()) + 0.02 * m.s()) + SWITCH_W * m.s();
             case PanelNode.Toggle t -> textW("■ " + t.label().plainText(), m.text()) + 0.05 * m.s();
             case PanelNode.NumberField f when "compact".equals(lookOf(f)) -> (2 * COMPACT_BUTTON + COMPACT_VALUE) * m.s();
+            case PanelNode.Text t when mapSpec(t) != null -> mapSpec(t).cols() * MAP_TILE_PX * m.px();
             default -> -1;
         };
     }
@@ -723,6 +768,34 @@ final class PanelScreenLayout {
         return at;
     }
 
+    /** 0.76.0 (panel-map): the situation map of a {@code text} element with the {@code map} look, or null. */
+    private PanelMapSpec mapSpec(PanelNode.Text t) {
+        Hint h = hint(t);
+        if (h == null || !"map".equals(h.look()) || h.raw() == null) return null;
+        return PanelMapSpec.fromJson(h.raw().get("map"));
+    }
+
+    /**
+     * 0.76.0 (panel-map): a map widget of {@code tiles x MAP_TILE_PX} GUI pixels, shrunk to the column, with square pixels. Its
+     * placeholder text (floating screens, no map support) and its hover hint are the element's fallback lines.
+     */
+    private double map(PanelNode.Text t, PanelMapSpec spec, double x, double y, double w) {
+        ScreenWidget.MapGrid grid = spec.grid();
+        double mw = Math.min(w, spec.cols() * MAP_TILE_PX * m.px()), mh = mw * grid.pixelHeight() / grid.pixelWidth();
+        Component lines = Component.empty();
+        boolean first = true;
+        for (UiText line : t.lines()) {
+            if (!first) lines = lines.append(Component.newline());
+            lines = lines.append(colored(DialogDowngrade.component(line), TEXT));
+            first = false;
+        }
+        String wid = PanelMapSpec.widgetId(t.id(), grid);
+        add(ScreenWidget.map(wid, x, y, mw, mh, grid, lines).withTextHeight(m.small()));
+        hints.put(wid, lines);
+        maps.put(wid, spec);
+        return mh;
+    }
+
     private double kv(PanelNode.Kv kv, double x, double y, double w) {
         double keyW = kv.keyWidth() > 0 ? kv.keyWidth() * m.px() : 0;
         if (keyW <= 0) for (PanelNode.Kv.KvRow r : kv.rows()) keyW = Math.max(keyW, textW(r.key().plainText(), m.text()));
@@ -775,6 +848,8 @@ final class PanelScreenLayout {
         Hint h = hint(i);
         String head = h == null ? null : h.field("head");
         Object drawn = mat == Material.PLAYER_HEAD && head != null ? texts.head(head, h.field("headName")) : mat == null ? Material.BARRIER : mat;
+        if (drawn instanceof Material plain && i.icon() != null && i.icon().base() != null && i.icon().base().model() != null)
+            drawn = modelled(plain, i.icon().base().model());   // own item models (item_model) show as the real item
         add(ScreenWidget.icon(id(), x + size * 0.12, y + size * 0.12, size * 0.76, size * 0.76, drawn));
         if (i.icon() != null && i.icon().count() > 1) {
             add(label(x, y + size * 0.6, size * 0.95, size * 0.38, Component.text(Integer.toString(i.icon().count())).color(TextColor.color(TEXT))).withAlign(ScreenWidget.Align.END));
@@ -818,7 +893,7 @@ final class PanelScreenLayout {
         for (PanelNode c : sec.children()) {
             if (!c.common().visible()) continue;
             boolean on = doc.effectivelyEnabled(c);
-            String rid = id();
+            String rid = c.id() == null ? id() : "list#" + c.id().replace('.', '|');
             ListEntry entry = listEntry(c, rid, on, form);
             if (entry == null) {
                 double h = node(c, x + z.inset(), y + at, w - 2 * z.inset(), form);
@@ -984,7 +1059,9 @@ final class PanelScreenLayout {
         String selected = view.chosen.getOrDefault(key, t.selected());
         double rowH = m.row() * Math.max(1, Math.min(3, t.rowLines()));
         int index = 0;
+        WidgetKeys tableKeys = keys;
         for (PanelNode.Table.Row r : t.rows()) {
+            keys = new WidgetKeys(tableKeys.path + "@" + r.key());
             boolean picked = r.key().equals(selected);
             int fill = index++ % 2 == 0 ? RAISE_SOFT : 0x40252A33;
             String rowId = id();
@@ -1012,6 +1089,7 @@ final class PanelScreenLayout {
             }
             at += rowH;
         }
+        keys = tableKeys;
         if (t.paging() != null && t.paging().pages() > 1 && t.id() != null) {
             at += m.gap() / 2;
             int page = t.paging().page(), pages = t.paging().pages();
@@ -1037,7 +1115,9 @@ final class PanelScreenLayout {
             add(label(x, y, w, m.text(), colored(empty, MUTED)).withAlign(ScreenWidget.Align.START));
             return m.text();
         }
+        WidgetKeys listKeys = keys;
         for (PanelNode.ListView.Entry e : l.items()) {
+            keys = new WidgetKeys(listKeys.path + "@" + e.key());
             boolean sub = e.subtitle() != null && !e.subtitle().isEmpty();
             double h = sub ? m.row() * 1.45 : m.row();
             boolean picked = e.key().equals(selected);
@@ -1068,6 +1148,7 @@ final class PanelScreenLayout {
                     colored(DialogDowngrade.component(e.right()), MUTED)).withAlign(ScreenWidget.Align.END));
             at += h;
         }
+        keys = listKeys;
         return at;
     }
 
@@ -1279,16 +1360,24 @@ final class PanelScreenLayout {
 
     // ------------------------------------------------------------------ inputs
 
+    private double badgeWidth(PanelNode.Badge b) {
+        return ScreenRuntime.naturalLabelWidth(DialogDowngrade.component(b.text()), m.small(), m.pixelStep()) + 0.03 * m.s();
+    }
+
+    private Component buttonLabel(PanelNode.Button b) {
+        return DialogDowngrade.component(b.label().isEmpty() ? UiText.plain(b.id() == null ? "?" : b.id()) : b.label());
+    }
+
     private double buttonWidth(PanelNode.Button b) {
         double icon = material(b.icon()) != null ? m.button() * 0.7 + 0.01 * m.s() : 0;
-        return Math.max(0.12 * m.s(), textW(b.label().plainText(), m.small()) + 0.05 * m.s() + icon);
+        return Math.max(0.12 * m.s(), ScreenRuntime.naturalLabelWidth(buttonLabel(b), m.small(), m.pixelStep()) + 0.05 * m.s() + icon);
     }
 
     private double button(PanelNode.Button b, double x, double y, double w, boolean on) {
         String bid = id();
         double bw = w;   // the parent row (intrinsic width, see pref) or column decides
         Material mat = material(b.icon());
-        Component label = DialogDowngrade.component(b.label().isEmpty() ? UiText.plain(b.id() == null ? "?" : b.id()) : b.label());
+        Component label = buttonLabel(b);
         ScreenWidget widget = new ScreenWidget(bid, ScreenWidget.Kind.BUTTON, x, y, bw, m.button(), mat == null ? label : Component.empty(), on)
                 .withTextHeight(m.small());
         widget = switch (b.style()) {
@@ -1303,7 +1392,7 @@ final class PanelScreenLayout {
             int edge = chosen ? GOLD : b.style() == PanelNode.Button.Style.DANGER ? BAD : b.style() == PanelNode.Button.Style.PRIMARY ? GOLD : LINE & 0xFFFFFF;
             int ink = chosen ? GOLD : b.style() == PanelNode.Button.Style.DANGER ? BAD : b.style() == PanelNode.Button.Style.PRIMARY ? GOLD : TEXT;
             widget = widget.withFill(chosen ? OUTLINE_CHOSEN : OUTLINE_FILL).withHighlight(ROW_LIT)
-                    .withText(mat == null ? DialogDowngrade.component(b.label().isEmpty() ? UiText.plain(b.id() == null ? "?" : b.id()) : b.label()).color(TextColor.color(ink)) : Component.empty());
+                    .withText(mat == null ? label.color(TextColor.color(ink)) : Component.empty());
             add(widget);
             outline(x, y, bw, m.button(), 0xFF000000 | edge);
         } else {
@@ -1311,11 +1400,13 @@ final class PanelScreenLayout {
             add(widget);
         }
         if (mat != null) {
-            double size = m.button() * 0.7;
-            double tw = Math.min(bw - size - 0.03 * m.s(), textW(b.label().plainText(), m.small()) + 0.02 * m.s());
-            double start = x + Math.max(0.01 * m.s(), (bw - size - 0.01 * m.s() - tw) / 2);
+            double size = Math.min(bw, m.button() * 0.7);
+            double gap = 0.01 * m.s();
+            double room = bw - size - 3 * gap; // one gap between icon and text and two outer insets
+            double tw = Math.clamp(ScreenRuntime.naturalLabelWidth(label, m.small(), m.pixelStep()), 0, Math.max(0, room));
+            double start = x + (bw - size - (tw > 0 ? gap + tw : 0)) / 2;
             add(ScreenWidget.icon(id(), start, y + (m.button() - size) / 2, size, size, mat));
-            add(label(start + size + 0.01 * m.s(), y + (m.button() - m.small()) / 2 - 0.002 * m.s(), Math.max(0.03, tw), m.small(),
+            if (tw > 0) add(ScreenWidget.label(id(), start + size + gap, y + (m.button() - m.small()) / 2 - 0.002 * m.s(), tw, m.small(),
                     b.style() == PanelNode.Button.Style.PRIMARY ? label.colorIfAbsent(TextColor.color(INK)) : label));
         }
         Act act = switch (b.target()) {
@@ -1466,7 +1557,7 @@ final class PanelScreenLayout {
 
     // ------------------------------------------------------------------ helpers
 
-    private String id() { return "w" + next++; }
+    private String id() { return keys.path + "#" + keys.part++; }
 
     private static boolean empty(UiText t) { return t == null || t.isEmpty(); }
 
@@ -1476,9 +1567,9 @@ final class PanelScreenLayout {
         return ScreenWidget.label(id(), x, y, Math.max(0.01, w), h, text);
     }
 
-    /** Width of {@code text} in panel units at line height {@code h} (same estimate the runtime uses to fit text). */
-    static double textW(String text, double h) {
-        return ScreenRuntime.textWidth(text) * (1.0 / 40) * (h / 0.25 * 0.8);
+    /** Width of {@code text} in panel units at line height {@code h}, at the size the runtime really draws it (pixel step and floor). */
+    double textW(String text, double h) {
+        return ScreenRuntime.naturalTextWidth(text, h, m.pixelStep());
     }
 
     /** Word wrap of one line to width {@code w}; keeps the first segment's colour for every part. */
@@ -1549,6 +1640,23 @@ final class PanelScreenLayout {
         if (base.kind() == Icon.Kind.ITEM) return matchItem(base.id());
         if (base.kind() == Icon.Kind.SPRITE) return spriteMaterial(base.id());
         return null;
+    }
+
+    /**
+     * The item with an own {@code item_model} (a plugin's imported model or texture), or the plain material when the
+     * server cannot set item models (before 1.21.4) or the key is invalid.
+     */
+    static Object modelled(Material material, String model) {
+        org.bukkit.NamespacedKey key = org.bukkit.NamespacedKey.fromString(model.toLowerCase(Locale.ROOT));
+        if (key == null || !material.isItem()) return material;
+        try {
+            org.bukkit.inventory.ItemStack stack = new org.bukkit.inventory.ItemStack(material);
+            org.bukkit.inventory.meta.ItemMeta meta = stack.getItemMeta();
+            if (meta == null) return material;
+            org.bukkit.inventory.meta.ItemMeta.class.getMethod("setItemModel", org.bukkit.NamespacedKey.class).invoke(meta, key);
+            stack.setItemMeta(meta);
+            return stack;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError older) { return material; }
     }
 
     /** {@code minecraft:item/diamond} or {@code item/diamond} → DIAMOND; other sprites have no item. */

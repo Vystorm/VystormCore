@@ -14,7 +14,7 @@ Vystorm Core is the shared base that every Vystorm plugin runs on. On its own it
 - **Update check.** Core checks SpigotMC every 6 hours for newer versions of the installed Vystorm plugins. Admins see them on join (click the message for details) and with `/vadmin updates` (clickable download links). Hide updates you do not want yet with `update-check.ignore` (`"Plugin"` or `"Plugin 1.4.0"`). Switch off with `update-check.enabled: false`.
 - **Diagnostics.** `/vadmin diagnostics <player>` shows which plugin features are active, running in a fallback mode or unavailable for that player. `/vmenu access <player>` explains why a menu is hidden from someone. `/vadmin migration <id>` runs a dry-run data conversion and reports record counts and problems without importing anything.
 - **Translations.** English, German, French, Brazilian Portuguese, Italian, Russian and Simplified Chinese (`zh_cn`) ship with Core; plugins bring their own `lang/<code>.yml` files. By default every player gets their Minecraft language (Traditional Chinese clients get Simplified Chinese, `de_at`/`de_ch` get German, other missing texts fall back key by key along a configurable chain to English). Players pick another language with `/language` (a menu with flags and how much of each language is translated) or in `/vsettings`. Admins edit the texts in `plugins/<Plugin>/lang/`, add a language by dropping in a file such as `fr.yml`, see missing and untranslated texts with `/vadmin language audit`, and hand a file to a translator with `/vadmin language export` / `import`.
-- **Player menu.** Sneak and right-click another player with an empty hand to see what you can do with them: the actions of your Vystorm plugins (invite to a party or city, view stats, ...) in one menu instead of commands with player names. It only opens when a plugin offers an action, otherwise the click works as before. `/vmenu player <name>` opens it by command. Players can switch it off for themselves in `/vsettings`.
+- **Player menu.** Sneak and right-click another player with an empty hand to see what you can do with them: the actions of your Vystorm plugins (invite to a party or city, view stats, ...) in one menu instead of commands with player names. It only opens when a plugin offers an action, otherwise the click works as before. Use the Players tile or `/vmenu player` to choose a visible online player, or open their actions directly with `/vmenu player <name>`. Players can switch it off for themselves in `/vsettings`.
 - **Server news.** Admins write short news posts in game: open `/vmenu news` and press "Write", or use `/vadmin news post <title> | <text>`. Players who have not read a post yet get one clickable chat line when they join (and right away if they are online when it is published); the main menu shows "News (2 new)". Clicking opens all posts in a dialog. Players can turn the join line off in `/vsettings`, old posts disappear after 30 days. Writers can correct existing posts with an Edit button; corrections keep the author, date and read status without another announcement. Other Vystorm plugins can post too, e.g. to announce an event.
 - **Menus as real dialogs.** Text input, confirmations and guides open as native Minecraft dialogs. Inventories with real items stay inventories.
 - **Shared database.** All Vystorm plugins can use one MySQL or MariaDB database through a single connection pool. The credentials live only in Core's config.
@@ -32,7 +32,7 @@ Vystorm Core is the shared base that every Vystorm plugin runs on. On its own it
 - On servers without native dialogs, Core menus and forms use clickable chat. The pause-menu data pack is unavailable; use `/vmenu`. Pale oak uses oak/vines where its materials do not exist. Packet-only effects depend on runtime adapter support.
 - Optional: Vault, for plugins that use an economy
 
-Put the JAR into `plugins/` and start the server. Core loads early (`load: STARTUP`) so plugins can use it during world generation. On first start the server downloads the libraries Core declares (Adventure and its text serializers, HikariCP and the PostgreSQL driver), so the server needs internet access once. `config.yml` and the language files are created on first start.
+Put the JAR into `plugins/` and start the server. Core loads early (`load: STARTUP`) so plugins can use it during world generation. On first start the server downloads the libraries Core declares (Adventure and its text serializers, HikariCP and the PostgreSQL driver), so a fresh server needs internet access once. For an offline installation, start a staging copy with the same server build, Java version and Core jar on a connected machine. Wait for Core to enable successfully, stop staging, then copy its complete `libraries/` directory into the offline server root, preserving paths and existing files. This includes transitive dependencies and resolver metadata. Repeat staging when updating Core or the server, and check startup on the offline machine before admitting players. `config.yml` and the language files are created on first start.
 
 Windows support in 0.33.1 fixes debug logging and managed-world visit snapshots.
 Files are still flushed and renamed atomically. Linux additionally flushes directory
@@ -44,10 +44,13 @@ cannot promise persistence of newly created/renamed directory entries after powe
 | Command | What it does | Permission |
 | --- | --- | --- |
 | `/vmenu` (also `/menu`, `/vm`, `/m`) | open the main menu | `vystorm_core.menu` |
+| `/vmenu help` | show clickable commands and menus available to you | `vystorm_core.menu` |
 | `/vmenu search`, `/vmenu list`, `/vmenu <plugin:key>` | search menus, list menu keys, open one directly | `vystorm_core.menu` |
 | `/vmenu settings` | open the settings overview | `vystorm_core.menu` |
 | `/vmenu news` | read the server news (writers also get Write and Delete buttons) | `vystorm_core.news` |
-| `/vmenu player <player>` | open the player menu about someone (same as sneak + right-click) | `vystorm_core.playermenu` |
+| `/vmenu inbox` | read messages page by page and confirm deletion of read mail | `vystorm_core.inbox` |
+| `/vmenu profile [player]` | open a profile card | `vystorm_core.profile` |
+| `/vmenu player [player]` | open the player menu about someone (same as sneak + right-click) | `vystorm_core.playermenu` |
 | `/vmenu access <player>` | why a player can or can't see each menu | `vystorm_core.admin` |
 | `/vsettings` (also `/einstellungen`, `/vystormsettings`) | personal settings; `server` for server settings, `<plugin:section>` for one section | `vystorm_core.settings` |
 | `/vsettings draft` | change several server settings and apply them together | `vystorm_core.settings` + server section rights |
@@ -58,16 +61,16 @@ cannot promise persistence of newly created/renamed directory entries after powe
 | `/web link <player\|uuid> [module]` | console only: print a login link for support | console |
 | `/vtrade <message>` | write in the trade channel | `vystorm_core.chat.trade.send` |
 | `/vadmin` (also `/admin`, `/ad`) | admin dashboard; `list`/`status` print the modules | `vystorm_core.admin` |
-| `/vadmin config [plugin]` | edit plugin configs in game | `vystorm_core.config.<plugin>` |
-| `/vadmin config history [plugin] [page]` | changes made in the config editor, newest first, with undo links | `vystorm_core.config.<plugin>` (only those plugins) |
-| `/vadmin config undo <number> [force]` | put the values of one change back | `vystorm_core.config.<plugin>` |
-| `/vadmin news [list]`, `/vadmin news write`, `/vadmin news delete <number>` | list the news, write one in a dialog, delete one | `vystorm_core.admin` |
+| `/vadmin config [plugin]` | edit plugin configs in game | `vystorm_core.admin` + `vystorm_core.config.<plugin>` |
+| `/vadmin config history [plugin] [page]` | changes made in the config editor, newest first, with undo links | `vystorm_core.admin` + `vystorm_core.config.<plugin>` (only those plugins) |
+| `/vadmin config undo <number> [force]` | put the values of one change back | `vystorm_core.admin` + `vystorm_core.config.<plugin>` |
+| `/vadmin news [list]`, `/vadmin news write`, `/vadmin news delete <number> [confirm]` | list news, write in a dialog, or confirm deletion in a dialog (console repeats the ID with `confirm`) | `vystorm_core.admin` |
 | `/vadmin news edit <number> [title \| text]` | correct a post; omit the text to open a prefilled editor (players only) | `vystorm_core.admin` + `vystorm_core.news.write` |
 | `/vadmin news post <title> \| <text>` | post from chat or the console; `\n` in the text starts a new line | `vystorm_core.admin` |
 | `/vadmin permissions [plugin] [page]` | list permission nodes | `vystorm_core.admin` |
 | `/vadmin pack [conflicts\|rebuild]` | Core's resource pack: hash, URL, mode, players per pack state; `conflicts` lists clashing files and the files another pack must not replace | `vystorm_core.admin` |
 | `/vadmin pack sources`, `/vadmin pack merge` | other server packs Core found; preview of merging them into Core's pack (nothing is sent) | `vystorm_core.admin` |
-| `/vadmin pack merge\|leave\|later\|check <id>`, `/vadmin pack menu` | answer Core's question about another server pack (merge it into the Vystorm pack, keep it separate, ask after the next restart, download it once to list its clashes); the menu shows all of them | `vystorm_core.admin` |
+| `/vadmin pack merge\|leave\|later\|check <id>`, `/vadmin pack menu` | answer Core's question about another server pack (merge it into the Vystorm pack, keep it separate, snooze for 24 hours, download it once to list its clashes); the menu shows all of them | `vystorm_core.admin` |
 | `/language` (also `/lang`, `/sprache`, `/语言`) | choose your language in a menu; `/language <code\|auto>` sets it directly, `/language list` lists them | `vystorm_core.language` |
 | `/language <player> [code\|auto]` | show or set another player's language (also from the console) | `vystorm_core.language.others` |
 | `/vadmin language [reload]` | show the language setup; reload all language files and settings without a restart | `vystorm_core.admin` |
@@ -117,7 +120,7 @@ Commands and tab completion only show what the sender may use.
 
 - Since 0.68.0 to 0.71.0: `survey` (world survey, off by default: `survey.enabled`, budgets per tick, workers, audit), `known-players` (`enabled`, needs a restart; `forget-after-days` 365), `pickers` (`enabled`, `pickers.players` limits for the player picker, `pickers.world` with `enabled`, reach, preview limits and `max-area`). The four switches `survey.enabled`, `known-players.enabled`, `pickers.enabled` and `pickers.world.enabled` are listed in `/vadmin features`.
 
-- Feature switches (0.65.0): `trade-chat.enabled` (`/vtrade`), `clickable-coordinates.enabled`, `tutorials.enabled` (all tutorials and the first-steps guide), `setup.enabled` (setup wizard and first-run setups), `diagnostics.enabled` (`/vadmin diagnostics`, `/vmenu access`, `/vadmin migration`, `/vadmin trace`), `loot.enabled` (mob-level luck, pity and `/vadmin loot`; the loot tables stay for the plugins), `plugin-worlds.enabled` (`/vworlds`; visits keep protecting the players' state), `region-register.enabled` (`/vregion` and the region placeholders; the register stays for the plugins). All on by default and listed in `/vadmin features` together with the older switches; `menu.sneak-click-shortcut`, `messages.show-source`, the `screens.*` parts, `metrics`, `update-check.enabled` and `review-reminder.enabled` are listed there now too. A switched-off feature answers "This feature is switched off on this server.". Everything applies at once except `web`, `database` and `metrics` (restart). The main menu, settings, config editor, language system, `/vhelp`, event order and the placeholder manager have no switch: the other plugins are built on them.
+- Feature switches (0.65.0): `trade-chat.enabled` (`/vtrade`), `clickable-coordinates.enabled`, `tutorials.enabled` (all tutorials and the first-steps guide), `setup.enabled` (setup wizard and first-run setups), `diagnostics.enabled` (`/vadmin diagnostics`, `/vmenu access`, `/vadmin migration`, `/vadmin trace`), `loot.enabled` (mob-level luck, pity and `/vadmin loot`; the loot tables stay for the plugins), `plugin-worlds.enabled` (`/vworlds`; visits keep protecting the players' state), `region-register.enabled` (`/vregion` and the region placeholders; the register stays for the plugins). All on by default and listed in `/vadmin features` together with the older switches; `menu.sneak-click-shortcut`, `messages.show-source`, the `screens.*` parts, `metrics`, `update-check.enabled` and `review-reminder.enabled` are listed there now too. A switched-off feature answers "This feature is switched off on this server.". Everything applies at once except `web`, `database`, `known-players` and `metrics` (restart). The main menu, settings, config editor, language system, `/vhelp`, event order and the placeholder manager have no switch: the other plugins are built on them.
 
 ### Resource packs of other plugins
 
@@ -128,6 +131,8 @@ Core sends one resource pack (its own files plus the files of the Vystorm plugin
 - A plugin that sends its pack with the old "set" call removes every other server pack, Core's included. Core notices that, adds its pack again on top (at most twice per player and session) and then logs one line naming the fix: that plugin should add its pack instead, or you put its files into Core's pack.
 - To fold a small pack of your own into Core's (one download instead of two), put its files (`assets/...`) or the pack zip into `plugins/vystorm_core/resource-pack/include/` and run `/vadmin pack rebuild`. These files have the lowest priority: where a Vystorm plugin has the same file, the plugin's file is used and `/vadmin pack conflicts` lists it. `pack.mcmeta` and files outside `assets/` are skipped.
 - `exclusive: true` in `resource-pack.yml` brings back the old behaviour (Core's pack is the only server pack).
+
+For a single download, keep the source zip available to Core through `merge.sources` or a supported plugin output. Check `/vadmin pack sources` and the merge preview before turning off the original offer in the sending plugin. For a pack sent by `server.properties`, add its URL to `merge.sources` before clearing `resource-pack` and restarting.
 
 **Merging them (0.74.0, only after you answer).** Core finds the other packs by itself: `server.properties`, packs other plugins send, the zips of ItemsAdder, Oraxen, Nexo and ModelEngine, and `merge.sources` (URLs or files). For each pack it finds it asks you once: in the console, in chat for admins online (clickable [Merge] [Leave] [Ask later] [Check] [Details]) and in the "Resource packs" entry of the admin menu, with the pack's origin, size and the files it shares with the Vystorm pack. Until you answer, nothing is merged and no URL is downloaded. From the console: `/vadmin pack` lists the questions, `/vadmin pack merge <id>`, `leave <id>`, `later <id>`, `check <id>` (downloads it once to list its clashes). Answers are kept in `resource-pack/answers.yml`; a pack that only gets a new version keeps its answer, one that moves to another host or file is asked about again. `/vadmin pack sources` lists every pack with its state, and `/vadmin pack merge` (without an id) shows what merging all of them would do, without sending anything. For the packs you answered with Merge, Core puts their files into its own pack:
 
@@ -152,6 +157,8 @@ Settings in `resource-pack.yml` under `merge:`:
 You merge packs you run yourself; Core does not ship anyone else's files.
 
 ### Configuration in game
+
+The command root for config, history and undo requires `vystorm_core.admin`. Delegated editors with `vystorm_core.settings` and `vystorm_core.config.<plugin>` can use `/vsettings` → server settings → Plugin configuration.
 
 Any Vystorm plugin that registers with the config editor can be edited from the game: `/vadmin config <plugin>`, or `/vsettings` → server settings → Plugin configuration, or the plugin's page in `/vadmin`. Each top-level key becomes a section. Comments from the default file become descriptions, numbers with a known range become sliders, everything else is a checked text field.
 
@@ -191,7 +198,7 @@ The JAR ends up in `build/libs/Vystorm_Core-<version>-Vystorm-Core-26.2.jar`. Ch
 
 ## Server polls
 
-`/vpoll start 120 Question | Answer A | Answer B` starts an anonymous single-choice poll. Players click an answer in chat or reopen the poll with `/vpoll`. Voting again changes the existing vote, including after reconnecting. Counts stay hidden until the poll ends; Core then announces all answer counts, including ties or zero votes. Joining players see the running poll. Polls and the last result are memory-only and cleared on restart.
+`/vpoll start 120 Question | Answer A | Answer B` starts an anonymous single-choice poll. Players click an answer in chat or reopen the poll with `/vpoll`. Voting again changes the existing vote, including after reconnecting. Counts stay hidden until the poll ends; Core then announces the total and links to the full tally, including ties and zero votes. Players can turn off poll notices in their settings. Joining players receive a link until they have voted. Core saves the active ballot and deadline in `poll.yml`. Once voting closes, only the last aggregate tally is retained.
 
 | Command | Purpose | Permission |
 | --- | --- | --- |
@@ -199,7 +206,7 @@ The JAR ends up in `build/libs/Vystorm_Core-<version>-Vystorm-Core-26.2.jar`. Ch
 | `/vpoll results` | Show the last completed poll | `vystorm_core.poll` (everyone) |
 | `/vpoll start <seconds> <question> \| <answer> \| <answer>` | Start a poll | `vystorm_core.admin` |
 | `/vpoll close` | Finish early and publish results | `vystorm_core.admin` |
-| `/vpoll cancel` | Cancel without publishing results | `vystorm_core.admin` |
+| `/vpoll cancel` | Confirm cancellation of the current question. Console users repeat the command with the displayed poll ID. | `vystorm_core.admin` |
 
 | Config key | Default | Limits |
 | --- | --- | --- |

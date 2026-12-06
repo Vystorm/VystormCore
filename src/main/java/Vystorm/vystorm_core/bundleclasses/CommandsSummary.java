@@ -34,6 +34,7 @@ public record CommandsSummary() {
 		  main.getCommand("web").setExecutor(web);
 		  main.getCommand("web").setTabCompleter(web);
           var tradeChat = new Vystorm.vystorm_core.chat.TradeChatCommand();
+          tradeChat.registerPreferences(main, main.getApi());
           main.getCommand("vtrade").setExecutor(tradeChat);
           main.getCommand("vtrade").setTabCompleter(tradeChat);
           main.getServer().getPluginManager().registerEvents(tradeChat, main);

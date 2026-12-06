@@ -53,6 +53,11 @@ public final class ScreenShader {
         files.put("assets/vystorm_screens/textures/hud_panel3.png", png(8, HudGlyphs.PANEL3_HEIGHT));
         files.put("assets/vystorm_screens/textures/hud_bar.png", png(HudGlyphs.SEGMENT_WIDTH, 5));
         files.put("assets/vystorm_screens/font/hud.json", HudGlyphs.fontJson().getBytes(StandardCharsets.UTF_8));
+        // HUD dock (0.82.0): row background, gap strip, bar pieces of 1..64 px.
+        files.put("assets/vystorm_screens/textures/dock_bg.png", png(8, DockGlyphs.LINE));
+        files.put("assets/vystorm_screens/textures/dock_strip.png", band(8, DockGlyphs.LINE, 0, DockGlyphs.STRIP));
+        for (int i = 0; i < DockGlyphs.BAR_PIECES; i++) files.put("assets/vystorm_screens/textures/dock_bar" + (1 << i) + ".png", band(1 << i, 7, 2, 4));
+        files.put("assets/vystorm_screens/font/dock.json", DockGlyphs.fontJson().getBytes(StandardCharsets.UTF_8));
         // WHITE boss bars draw no bar: the HUD window uses them as rows (their titles only).
         files.put("assets/minecraft/textures/gui/sprites/boss_bar/white_background.png", transparentPng());
         files.put("assets/minecraft/textures/gui/sprites/boss_bar/white_progress.png", transparentPng());
@@ -91,6 +96,13 @@ public final class ScreenShader {
     static byte[] png(int width, int height) {
         java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) image.setRGB(x, y, 0xFFFFFFFF);
+        return encode(image);
+    }
+
+    /** A transparent PNG with {@code rows} white rows from {@code from} (a glyph's ascent may not exceed its height, so thin glyphs carry empty rows). */
+    static byte[] band(int width, int height, int from, int rows) {
+        java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        for (int y = from; y < Math.min(height, from + rows); y++) for (int x = 0; x < width; x++) image.setRGB(x, y, 0xFFFFFFFF);
         return encode(image);
     }
 

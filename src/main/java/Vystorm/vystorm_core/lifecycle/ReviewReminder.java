@@ -56,8 +56,8 @@ public final class ReviewReminder implements Listener {
     public static void start(JavaPlugin core) {
         stop();
         ConfigurationSection config = core.getConfig().getConfigurationSection("review-reminder");
-        if (config != null && !config.getBoolean("enabled", true)) return;
-        long days = config == null ? 7 : Math.clamp(config.getLong("after-days", 7), 1, 365);
+        if (config == null || !config.getBoolean("enabled", false)) return;
+        long days = Math.clamp(config.getLong("after-days", 7), 1, 365);
         ReviewReminder reminder = new ReviewReminder(core, days * DAY);
         core.getServer().getPluginManager().registerEvents(reminder, core);
         // Plugins register their SpigotMC page while enabling, after Core: note them once the server is up.

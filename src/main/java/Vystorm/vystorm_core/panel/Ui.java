@@ -387,6 +387,45 @@ public final class Ui {
 
     public static Kv kv() { return new Kv(); }
 
+    // ------------------------------------------------------------------ situation map
+
+    /**
+     * Situation map (capability {@code panel-map}), see {@link #map(String, MapView)}. Size in map tiles of 128 x 127
+     * pixels: {@link #tiles(int, int)}, 1 x 1 to 3 x 3 (default 1 x 1). @since 0.76.0
+     */
+    public static final class MapElement extends Element<MapElement> {
+        final MapView view;
+        int columns = 1, rows = 1;
+
+        MapElement(String id, MapView view) {
+            super("text", id);
+            this.view = Objects.requireNonNull(view, "view");
+            fields.put("look", "map");
+        }
+
+        /** Size in map tiles, 1..3 each; on screens one tile is 64 GUI pixels wide (shrunk to the column if needed). */
+        public MapElement tiles(int columns, int rows) {
+            if (columns < 1 || rows < 1 || columns > 3 || rows > 3) throw new IllegalArgumentException("map tiles must be 1..3: " + columns + "x" + rows);
+            this.columns = columns;
+            this.rows = rows;
+            return this;
+        }
+    }
+
+    /**
+     * Situation map (capability {@code panel-map}): on Vystorm Screens a map of the world around the view's centre,
+     * north up, with the terrain from above (loaded chunks only, the rest dark), the view's markers (shape, colour,
+     * distance digits; markers outside sit at the edge as arrows) and the facing arrow. Hovering it shows one line per
+     * marker. Dialog, chest, spectator route, client mod, web page, floating screens and servers without map support
+     * show those lines as text: label, distance in blocks and compass direction, nearest first (at most 16 and
+     * "… and N more"). Call {@code Panels.refresh(..)} to move the markers: when nothing else on the page changed,
+     * screens send only the changed map pixels. @since 0.76.0
+     */
+    public static MapElement map(String id, MapView view) { return new MapElement(id, view); }
+
+    /** {@link #map(String, MapView)} without an own id (the page's structure gives it one). @since 0.76.0 */
+    public static MapElement map(MapView view) { return new MapElement(null, view); }
+
     // ------------------------------------------------------------------ table, list
 
     public static final class Table extends Element<Table> {

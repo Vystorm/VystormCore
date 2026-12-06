@@ -1,0 +1,51 @@
+{
+  "meta": {"format_version": "4.10", "model_format": "free", "box_uv": false},
+  "name": "test_golem",
+  "resolution": {"width": 32, "height": 32},
+  "elements": [
+    {"name": "torso", "type": "cube", "uuid": "c-body", "from": [-6, 8, -4], "to": [6, 24, 4], "origin": [0, 8, 0],
+     "faces": {"north": {"uv": [0, 0, 12, 16], "texture": 0}, "south": {"uv": [0, 0, 12, 16], "texture": 0},
+               "east": {"uv": [0, 0, 8, 16], "texture": 0}, "west": {"uv": [0, 0, 8, 16], "texture": 0},
+               "up": {"uv": [0, 0, 12, 8], "texture": 0}, "down": {"uv": [0, 0, 12, 8], "texture": null}}},
+    {"name": "skull", "type": "cube", "uuid": "c-head", "from": [-4, 24, -4], "to": [4, 32, 4], "origin": [0, 24, 0],
+     "faces": {"north": {"uv": [16, 0, 24, 8], "texture": 0, "rotation": 90}, "south": {"uv": [16, 0, 24, 8], "texture": 0}}},
+    {"name": "fist", "type": "cube", "uuid": "c-arm-0", "from": [6, 10, -2], "to": [10, 22, 2], "origin": [8, 22, 0],
+     "rotation": [30, 30, 0],
+     "faces": {"north": {"uv": [24, 0, 28, 12], "texture": 0}, "up": {"uv": [24, 0, 28, 4], "texture": 0}}},
+    {"name": "upper", "type": "cube", "uuid": "c-arm-1", "from": [6, 22, -2], "to": [10, 24, 2], "origin": [8, 22, 0],
+     "rotation": [0, 0, 22.5],
+     "faces": {"north": {"uv": [24, 12, 28, 14], "texture": 0}}},
+    {"name": "box", "type": "cube", "uuid": "c-hitbox", "from": [-8, 0, -8], "to": [8, 40, 8], "origin": [0, 0, 0], "faces": {}},
+    {"name": "core", "type": "cube", "uuid": "c-hit", "from": [-3, 14, -5], "to": [3, 20, -3], "origin": [0, 14, 0], "faces": {}}
+  ],
+  "outliner": [
+    {"name": "body", "uuid": "g-body", "origin": [0, 8, 0], "rotation": [0, 0, 0], "children": [
+      "c-body",
+      {"name": "head", "uuid": "g-head", "origin": [0, 24, 0], "children": ["c-head"]},
+      {"name": "arm", "uuid": "g-arm", "origin": [8, 22, 0], "children": ["c-arm-0", "c-arm-1"]},
+      {"name": "hit_core", "uuid": "g-hit", "origin": [0, 14, 0], "children": ["c-hit"]}
+    ]},
+    {"name": "hitbox", "uuid": "g-hitbox", "origin": [0, 0, 0], "children": ["c-hitbox"]}
+  ],
+  "textures": [
+    {"name": "golem.png", "id": "0", "uuid": "t-0", "width": 32, "height": 32, "uv_width": 32, "uv_height": 32,
+     "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="}
+  ],
+  "animations": [
+    {"name": "idle", "loop": "loop", "length": 2.0, "animators": {
+      "g-head": {"name": "head", "type": "bone", "keyframes": [
+        {"channel": "rotation", "time": 0, "interpolation": "catmullrom", "data_points": [{"x": "0", "y": "0", "z": "0"}]},
+        {"channel": "rotation", "time": 1.0, "interpolation": "catmullrom", "data_points": [{"x": "10", "y": "0", "z": "0"}]},
+        {"channel": "rotation", "time": 2.0, "interpolation": "catmullrom", "data_points": [{"x": 0, "y": 0, "z": 0}]}
+      ]}
+    }},
+    {"name": "attack", "loop": "once", "length": 1.0, "animators": {
+      "g-arm": {"name": "arm", "type": "bone", "keyframes": [
+        {"channel": "rotation", "time": 0, "interpolation": "linear", "data_points": [{"x": "0", "y": "0", "z": "0"}]},
+        {"channel": "rotation", "time": 1.0, "interpolation": "linear", "data_points": [{"x": "-90", "y": "0", "z": "0"}]},
+        {"channel": "position", "time": 0.5, "interpolation": "step", "data_points": [{"x": "0", "y": "2", "z": "0"}]},
+        {"channel": "scale", "time": 0.5, "interpolation": "linear", "data_points": [{"x": "1.5", "y": "1.5", "z": "1.5"}]}
+      ]}
+    }}
+  ]
+}

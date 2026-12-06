@@ -53,11 +53,14 @@ class PackMergeFlowTest {
 
     private static void withServer(Body body) throws Exception {
         Player player = mock(Player.class);
+        when(player.getPersistentDataContainer()).thenReturn(mock(org.bukkit.persistence.PersistentDataContainer.class));
         when(player.getUniqueId()).thenReturn(UUID.randomUUID());
         when(player.getName()).thenReturn("Tester");
         when(player.isOnline()).thenReturn(true);
         List<LogRecord> log = new ArrayList<>();
         Plugin core = mock(Plugin.class);
+        when(core.namespace()).thenReturn("vystorm_core");
+        when(core.getConfig()).thenReturn(new org.bukkit.configuration.file.YamlConfiguration());
         Logger logger = Logger.getAnonymousLogger();
         logger.setUseParentHandlers(false);
         logger.addHandler(new Handler() {

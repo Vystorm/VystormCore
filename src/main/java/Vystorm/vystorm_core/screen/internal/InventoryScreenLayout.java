@@ -76,6 +76,101 @@ public final class InventoryScreenLayout {
         return new Result(new ScreenLayout(grid.width(), grid.height(), out), hints, idleHint);
     }
 
+    /** Reserve a strip to the left of the complete menu and shrink both to fit the same viewport. */
+    static Result withSidebar(Result menu, Vystorm.vystorm_core.hub.internal.SidebarView side, ScreenProfile profile) {
+        if (side.slots().isEmpty()) return menu;
+        var layout = menu.layout();
+        double strip = Math.min(.38 * profile.scale(), layout.width() * .30);
+        double scale = Math.min(1, profile.viewWidth() * .92 / (layout.width() + strip));
+        var widgets = new ArrayList<ScreenWidget>();
+        for (var w : layout.widgets()) {
+            widgets.add(new ScreenWidget(w.id(),w.kind(),(strip+w.u())*scale,w.v()*scale,w.width()*scale,
+                    w.height()*scale,w.text(),w.enabled(),w.icon(),w.textHeight()*scale,w.fill(),w.align(),w.selected(),w.highlight()));
+        }
+        var hints = new HashMap<>(menu.hints());
+        sidebar(widgets,hints,side,0,layout.height()*.10*scale,strip*scale,layout.height()*.78*scale);
+        return new Result(new ScreenLayout((layout.width()+strip)*scale,layout.height()*scale,widgets),hints,menu.hint());
+    }
+
+    static void sidebar(List<ScreenWidget> widgets, Map<String,Component> hints, Vystorm.vystorm_core.hub.internal.SidebarView view,
+                        double x, double y, double width, double height) {
+        double w = width/2, h = Math.min(w*.55,height/6);
+        if (view.slots().isEmpty()) return;
+        for (int i=0; i<12; i++) {
+            var slot = i < view.slots().size() ? view.slots().get(i) : null;
+            String id = "equipment-"+i;
+            double left = x+i%2*w, top = y+i/2*h;
+            var icon = slot == null ? null : slot.item()!=null ? slot.item() : slot.placeholderIcon();
+            sidebarCell(widgets,id,new TerminalLayout.Rect(left,top,w*.96,h*.92),icon,
+                    slot == null ? null : slot.label(),slot != null);
+            if (slot != null) hints.put(id,slot.label());
+        }
+    }
+
+    static void sidebarCell(List<ScreenWidget> out, String id, TerminalLayout.Rect box, org.bukkit.inventory.ItemStack icon,
+                            Component label, boolean enabled) {
+        var cell = TerminalSession.framed(out,id,box,LINE);
+        out.add(ScreenWidget.button(id,cell.x(),cell.y(),cell.w(),cell.h(),"").withFill(0xFF252A33).withEnabled(enabled));
+        double size = cell.h()*.62;
+        if (icon != null) out.add(ScreenWidget.icon(id+"-icon",cell.x()+cell.h()*.08,cell.y()+(cell.h()-size)/2,size,size,icon));
+        if (icon != null && icon.getAmount()>1)
+            TerminalSession.label(out,id+"-count",cell.part(0,.68,.32,.28),Component.text(icon.getAmount()));
+        if (label != null) {
+            double inset = cell.h()*.76;
+            double line = cell.h()*.37;
+            out.add(ScreenWidget.label(id+"-name",cell.x()+inset,cell.y()+(cell.h()-line)/2,
+                    cell.w()-inset,line,label).withAlign(ScreenWidget.Align.START).withTextHeight(line));
+        }
+    }
+
+    static final String CARRIED = "inventory-carried";
+
+    /** Both grids use the same square cell size. Narrow containers are centred over the nine player columns. */
+    static Result combo(Component title, List<Slot> top, int columns, List<Slot> player, ScreenProfile profile,
+                        Component close, Component idle, Component chest, Component chestHint, Object cursor) {
+        int rows = (top.size() + columns - 1) / columns;
+        double scale = Math.min(profile.scale(), profile.viewWidth() * 0.92 / 0.9);
+        Grid frame = Grid.of((rows + 4) * 9, 9, profile, scale);
+        List<ScreenWidget> widgets = new ArrayList<>(header(frame, title, List.of(CHEST, CLOSE), List.of(chest, close)));
+        Map<String, Component> hints = new HashMap<>();
+        hints.put(CHEST, chestHint);
+        double y = frame.gridY();
+        for (int i = 0; i < top.size(); i++)
+            cell(widgets, hints, top.get(i), frame.width() / 2 + (i % columns - columns / 2.0) * frame.tile(),
+                    y + i / columns * frame.tile(), frame.tile(), frame.gap());
+        playerRows(widgets, hints, player, frame.width(), y + rows * frame.tile(), frame.tile(), frame.gap());
+        widgets.addAll(footer(frame, idle));
+        carried(widgets, cursor, frame.tile());
+        return new Result(new ScreenLayout(frame.width(), frame.height(), widgets), hints, idle);
+    }
+
+    static void carried(List<ScreenWidget> widgets, Object cursor, double tile) {
+        if (cursor != null) widgets.add(ScreenWidget.icon(CARRIED, 0, 0, tile * 0.55, tile * 0.55, cursor));
+    }
+
+    static void playerRows(List<ScreenWidget> widgets, Map<String, Component> hints, List<Slot> player,
+                           double width, double y, double tile, double gap) {
+        double x = (width - 9 * tile) / 2;
+        widgets.add(ScreenWidget.fill("inventory-line", x, y, tile * 9, gap / 3, 0xFFE3B04B));
+        widgets.add(ScreenWidget.fill("hotbar-line", x, y + 3 * tile, tile * 9, gap / 3, LINE));
+        for (int i = 0; i < player.size(); i++)
+            cell(widgets, hints, player.get(i), x + i % 9 * tile, y + i / 9 * tile, tile, gap);
+    }
+
+    private static void cell(List<ScreenWidget> widgets, Map<String, Component> hints, Slot slot,
+                             double x, double y, double tile, double gap) {
+        String id = slotId(slot.index());
+        widgets.add(ScreenWidget.button(id, x + gap / 2, y + gap / 2, tile - gap, tile - gap, "")
+                .withFill(slot.icon() == null ? 0xFF1B1F27 : 0xFF252A33));
+        if (slot.icon() == null) return;
+        widgets.add(ScreenWidget.icon("i" + slot.index(), x + tile * 0.13, y + tile * 0.13,
+                tile * 0.74, tile * 0.74, slot.icon()));
+        if (slot.amount() > 1)
+            widgets.add(ScreenWidget.label("n" + slot.index(), x + tile * 0.4, y + tile * 0.65,
+                    tile * 0.52, tile * 0.27, Component.text(slot.amount())).withAlign(ScreenWidget.Align.END));
+        hints.put(id, hint(slot));
+    }
+
     /** Characters of a slot name on its tile. */
     public static final int NAME_CHARS = 14;
     /** Widget ids of the frame besides {@link #CLOSE}, {@link #CHEST} and {@link #HINT}. */
@@ -88,7 +183,9 @@ public final class InventoryScreenLayout {
     public record Grid(double scale, int columns, int rows, double margin, double head, double foot, double gap, double tile,
                        double width, double height, double gridX, double gridY, double nameHeight, double icon, double buttonWidth) {
         public static Grid of(int slots, int columns, ScreenProfile profile) {
-            double s = profile.scale();
+            return of(slots, columns, profile, profile.scale());
+        }
+        private static Grid of(int slots, int columns, ScreenProfile profile, double s) {
             int cols = Math.max(1, columns);
             int rows = Math.max(1, (slots + cols - 1) / cols);
             double margin = 0.04 * s, head = 0.1 * s, foot = 0.065 * s, gap = 0.008 * s;

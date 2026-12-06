@@ -2,15 +2,40 @@ package Vystorm.vystorm_core.compat.internal;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import Vystorm.vystorm_core.compat.dialog.DialogBody;
+import Vystorm.vystorm_core.compat.dialog.DialogButton;
 import Vystorm.vystorm_core.compat.dialog.DialogInput;
 import Vystorm.vystorm_core.compat.dialog.DialogRequest;
 import Vystorm.vystorm_core.compat.dialog.SingleOptionDialogInput;
+import Vystorm.vystorm_core.screen.ScreenProfile;
+import Vystorm.vystorm_core.screen.internal.ScreenRuntime;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import net.kyori.adventure.text.Component;
 import org.junit.jupiter.api.Test;
 
 class ScreenDialogInputsTest {
+    @Test void givenUltrawideWindow_whenWakeChoicesUseLargeControls_thenEveryRowFitsTheView() {
+        double aspect = 3840.0 / 1009;
+        var button = new DialogButton(Component.text("Wake"), (p, r) -> {});
+        var body = DialogBody.plainMessage(Component.text("Wake up\nChoose a time"));
+        var dialog = new DialogRequest(Component.text("Sleep"), List.of(body),
+                List.of(DialogInput.bool("remember", Component.text("Remember")).build(),
+                        DialogInput.text("hour", Component.text("Time")).build()),
+                Collections.nCopies(7, button), p -> true, () -> {}, "Close", 2);
+        for (var profile : List.of(new ScreenProfile(aspect, 70, 1), new ScreenProfile(aspect, 30, 1.6))) {
+            var layout = ScreenDialogs.layout(profile, null, dialog, ScreenDialogs.initialValues(dialog));
+            assertTrue(layout.width() + ScreenRuntime.PANEL_BORDER <= profile.viewWidth());
+            assertTrue(layout.height() + ScreenRuntime.PANEL_BORDER <= profile.viewHeight());
+            assertEquals(7, layout.widgets().stream().filter(w -> w.id().matches("b[0-9]+")).count());
+            for (var widget : layout.widgets()) {
+                assertTrue(widget.u() >= 0 && widget.u() + widget.width() <= layout.width() + 1e-9, widget.id());
+                assertTrue(widget.v() >= 0 && widget.v() + widget.height() <= layout.height() + 1e-9, widget.id());
+            }
+        }
+    }
+
     private static DialogRequest request(DialogInput... inputs) {
         return new DialogRequest(Component.text("Pay"), List.of(), List.of(inputs), List.of(), p -> true, () -> { });
     }

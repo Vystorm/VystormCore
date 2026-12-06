@@ -24,6 +24,8 @@ final class UiAccess implements UiBridge {
     @Override public Object back(Panel p) { return p.back; }
     @Override public Map<String, Object> iconFields(Ui.ItemIcon i) { return Collections.unmodifiableMap(i.fields); }
     @Override public String type(Ui.Element<?> e) { return e.type; }
+    @Override public MapView mapView(Ui.MapElement m) { return m.view; }
+    @Override public int[] mapTiles(Ui.MapElement m) { return new int[] { m.columns, m.rows }; }
     @Override public String id(Ui.Element<?> e) { return e.id; }
     @Override public Map<String, Object> fields(Ui.Element<?> e) { return Collections.unmodifiableMap(e.fields); }
     @Override public List<Object> tooltip(Ui.Element<?> e) { return Collections.unmodifiableList(e.tooltip); }

@@ -130,6 +130,21 @@ class ScreenCanvasRuntimeTest {
 
     // ---- C1 partial map redraw ----------------------------------------------------------------------------------
 
+    @Test void givenShownCanvas_whenLabelChangesAndMapMoves_thenFramesStayAndOnlyHeaderPixelsChange() {
+        ScreenSession session = open(player());
+        int initialTiles = fullTiles;
+        var close = LAYOUT.widgets().getLast().withText("Back");
+        session.setLayout(new ScreenLayout(1, .7, List.of(LAYOUT.widgets().getFirst(), close)));
+        assertEquals(initialTiles, fullTiles);
+        assertTrue(patches.isEmpty());
+        session.setLayout(new ScreenLayout(1, .7, List.of(
+                ScreenWidget.map("canvas", .21, .1, .6, .5, GRID, "no map"), close)));
+        runTicks(4);
+        assertEquals(initialTiles, fullTiles);
+        assertFalse(patches.isEmpty());
+        assertTrue(patches.stream().allMatch(p -> p.y() == 0 && p.h() == 1));
+    }
+
     @Test void givenShownCanvas_whenOnePixelChanges_thenOnePatchOfOnePixelAndNoFullTile() {
         Player p = player();
         ScreenSession s = open(p);

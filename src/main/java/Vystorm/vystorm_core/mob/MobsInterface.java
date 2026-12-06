@@ -24,4 +24,7 @@ public interface MobsInterface extends MobServicesInterface {
 
     /** MythicMobs, if installed ({@link Vystorm.vystorm_core.mythic.MythicMobsBridge}). */
     default MythicMobsBridgeInterface mythic() { return MythicMobsBridgeInterface.DEFAULT; }
+
+    /** Blockbench models with animations on any mob ({@link Vystorm.vystorm_core.model.Models}). @since 0.75.0 */
+    default Vystorm.vystorm_core.model.ModelsInterface models() { return Vystorm.vystorm_core.model.ModelsInterface.DEFAULT; }
 }

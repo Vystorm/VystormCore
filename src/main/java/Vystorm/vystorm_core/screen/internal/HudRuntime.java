@@ -49,6 +49,9 @@ public final class HudRuntime implements Listener {
 
     public void show(Plugin owner, Player player, HudCard card, int ticks) {
         if (!packApplied.test(player)) { hide(owner, player); return; }
+        // 0.82.0: the card is the top tile of the right HUD dock, so docked tiles of other plugins stay visible
+        DockRuntime dock = DockRuntime.orNull();
+        if (dock != null) { dock.card(owner, player, card, ticks); return; }
         Window window = windows.computeIfAbsent(player.getUniqueId(), id -> new Window());
         window.owner = owner;
         List<Component> rows = HudGlyphs.window(icon(card.icon()), card.title(), card.value(), card.progress(), barColour(card.accent()),
@@ -68,6 +71,8 @@ public final class HudRuntime implements Listener {
     }
 
     public void hide(Plugin owner, Player player) {
+        DockRuntime dock = DockRuntime.orNull();
+        if (dock != null) dock.hideCard(owner, player);
         Window window = windows.get(player.getUniqueId());
         if (window == null || window.owner != owner) return;
         for (BossBar bar : window.rows) PlatformCompat.hideBossBar(player, bar);

@@ -23,7 +23,7 @@ import org.bukkit.plugin.Plugin;
 /**
  * {@code /screen} (since 0.57.0): {@code close} for everyone, {@code demo [pinned|floating|map]} for admins. The demo is the
  * calibration prototype: a title, three buttons, one text input via dialog and a counter. {@code demo map} (0.59.0)
- * opens {@link ScreenMapDemo}.
+ * opens {@link ScreenMapDemo}; {@code demo panelmap} (0.76.0) the situation map panel ({@code panel.internal.PanelMapDemo}).
  */
 public final class ScreenDemo {
     private final Plugin core;
@@ -44,6 +44,8 @@ public final class ScreenDemo {
                         .executes(c -> demo.settings(c.player(), c.get("resolution"))))
                 .sub("classic", s -> s.playerOnly().arg(Arg.word("state").optional())
                         .executes(c -> demo.classic(c.player(), c.get("state"))))
+                .sub("pointer", s -> s.playerOnly().arg(Arg.word("mode").optional())
+                        .executes(c -> demo.pointer(c.player(), c.get("mode"))))
                 .sub("demo", s -> s.playerOnly().permission("vystorm_core.admin")
                         .arg(Arg.word("mode").optional()).arg(Arg.word("backdrop").optional())
                         .executes(c -> demo.open(c.player(), c.get("mode"), c.get("backdrop"))))
@@ -55,6 +57,7 @@ public final class ScreenDemo {
         if (resolution == null || resolution.isBlank()) { new ScreenSettings(core).open(player, null); return; }
         Double aspect = Vystorm.vystorm_core.screen.ScreenProfile.parseResolution(resolution);
         if (aspect == null) { lang.send(player, "screen.settings.custom-bad"); return; }
+        ScreenProfiles.rememberResolution(player, resolution);
         var next = screens.profile(player).withAspect(aspect);
         screens.saveProfile(player, next);
         lang.send(player, "screen.settings.saved", "aspect", ScreenSettings.aspectText(next.aspect()));
@@ -73,6 +76,25 @@ public final class ScreenDemo {
         lang.send(player, on ? "screen.classic.on" : "screen.classic.off");
     }
 
+    /**
+     * 0.76.0: {@code /screen pointer [auto|follow|shader]}: auto watches the clicks for a shader pack's mirrored pointer,
+     * follow lets the server move the pointer (works with every shader pack), shader keeps Core's shader pointer.
+     * Without a mode it tells the current one.
+     */
+    void pointer(Player player, String mode) {
+        String now = Vystorm.vystorm_core._uiMethods.settings.PlayerPrefs.text(core, player, "screen.pointer", "auto");
+        if (mode == null || mode.isBlank()) { lang.send(player, "screen.pointer.current", "mode", now); return; }
+        String next = switch (mode.toLowerCase(java.util.Locale.ROOT)) {
+            case "auto" -> "auto";
+            case "shader" -> "shader";
+            case "mirror", "invert", "inverted", "gespiegelt", "invertiert", "follow", "server", "folgen" -> "mirror";
+            default -> null;
+        };
+        if (next == null) { lang.send(player, "screen.pointer.usage"); return; }
+        Vystorm.vystorm_core._uiMethods.settings.PlayerPrefs.setText(core, player, "screen.pointer", next);
+        lang.send(player, "screen.pointer." + next);
+    }
+
     /** The prototype layout: panel 0.9 x 0.55 with a title, three buttons, one input row and a counter label. */
     static ScreenLayout layout(Lang lang, Player viewer) {
         return new ScreenLayout(0.9, 0.55, List.of(
@@ -86,6 +108,7 @@ public final class ScreenDemo {
 
     void open(Player player, String mode, String fill) {
         if ("map".equalsIgnoreCase(mode)) { new ScreenMapDemo(lang, screens).open(player); return; }
+        if ("panelmap".equalsIgnoreCase(mode)) { Vystorm.vystorm_core.panel.internal.PanelMapDemo.open(core, player); return; }   // 0.76.0 panel-map
         // screen canvas: "/screen demo paint holes" is the 26.3 map experiment (C0)
         if ("paint".equalsIgnoreCase(mode)) { new ScreenPaintDemo(lang, screens).open(player, "holes".equalsIgnoreCase(fill)); return; }
         if ("gif".equalsIgnoreCase(mode)) { new ScreenGifDemo(core, lang, screens).open(player, fill); return; }
@@ -93,6 +116,36 @@ public final class ScreenDemo {
             var huds = Vystorm.vystorm_core.screen.Huds.of(core);
             huds.show(player, Vystorm.vystorm_core.screen.HudCard.of(org.bukkit.Material.IRON_PICKAXE, "Mining", "Lv 42", 0.63, "340 / 540 XP").withFooter("+12 XP"), 0);
             org.bukkit.Bukkit.getScheduler().runTaskLater(core, () -> huds.show(player, Vystorm.vystorm_core.screen.HudCard.of(org.bukkit.Material.IRON_PICKAXE, "Level up! Mining", "Lv 43", 0.0, "0 / 560 XP").withFooter("+5 % ore drops").highlighted(), 100), 60L);
+            return;
+        }
+        if ("target".equalsIgnoreCase(mode)) {   // 0.82.0 HUD dock target view: the looked-at mob, else a stand-in zombie
+            var dock = Vystorm.vystorm_core.screen.Dock.of(core);
+            org.bukkit.entity.Entity seen = null;
+            try { seen = player.getTargetEntity(24); } catch (RuntimeException | LinkageError olderApi) { }
+            if (seen instanceof org.bukkit.entity.LivingEntity living) {
+                dock.target(player, living, 200);
+            } else {
+                dock.target(player, Vystorm.vystorm_core.screen.DockTarget.of("Zombie", org.bukkit.entity.EntityType.ZOMBIE, 14, 20, 4)
+                        .colour(Vystorm.vystorm_core.screen.DockColor.PURPLE), 200);
+            }
+            return;
+        }
+        if ("dock".equalsIgnoreCase(mode)) {   // 0.82.0 HUD dock: a two-slot and a one-slot demo tile, pinned for this player
+            var dock = Vystorm.vystorm_core.screen.Dock.of(core);
+            dock.register(Vystorm.vystorm_core.screen.DockTile.of("demo-quest", net.kyori.adventure.text.Component.text("Demo quest"), 2).refreshEvery(20), p -> {
+                double share = (p.getWorld().getTime() % 2400) / 2400.0;
+                return Vystorm.vystorm_core.screen.DockView.of(
+                        Vystorm.vystorm_core.screen.DockLine.empty().icon(org.bukkit.Material.MAP).then("Find the old mine", Vystorm.vystorm_core.screen.DockColor.GOLD)
+                                .right("2/5", Vystorm.vystorm_core.screen.DockColor.MUTED),
+                        Vystorm.vystorm_core.screen.DockLine.text("Collect iron ore", Vystorm.vystorm_core.screen.DockColor.TEXT).right("7/12", Vystorm.vystorm_core.screen.DockColor.AQUA),
+                        Vystorm.vystorm_core.screen.DockLine.progress(share, Vystorm.vystorm_core.screen.DockColor.GREEN, Math.round(share * 100) + " %"),
+                        Vystorm.vystorm_core.screen.DockLine.text("Talk to the smith", Vystorm.vystorm_core.screen.DockColor.MUTED));
+            });
+            dock.register(Vystorm.vystorm_core.screen.DockTile.of("demo-left", net.kyori.adventure.text.Component.text("Demo left"), 1).onSide(Vystorm.vystorm_core.screen.DockSide.LEFT), p ->
+                    Vystorm.vystorm_core.screen.DockView.of(Vystorm.vystorm_core.screen.DockLine.text("Left dock", Vystorm.vystorm_core.screen.DockColor.YELLOW)
+                            .right("ok", Vystorm.vystorm_core.screen.DockColor.LIME), Vystorm.vystorm_core.screen.DockLine.text("second row", Vystorm.vystorm_core.screen.DockColor.PINK)));
+            dock.pin(player, "demo-quest");
+            dock.pin(player, "demo-left");
             return;
         }
         ScreenSpec.Backdrop backdrop = ScreenSpec.Backdrop.BLACK;

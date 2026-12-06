@@ -18,6 +18,36 @@ import org.junit.jupiter.api.io.TempDir;
 class SettingsProfilesTest {
     @TempDir Path folder;
 
+    @Test void givenDuplicateProfileWhenCapturingFromChecklistThenNameFilterAndSelectionSurvive() throws Exception {
+        Fixture f = new Fixture();
+        var api = mock(Vystorm.vystorm_core.API.class, RETURNS_DEEP_STUBS);
+        when(f.owner.getDataFolder()).thenReturn(folder.toFile());
+        Files.createDirectory(folder.resolve("settings-profiles"));
+        Files.writeString(folder.resolve("settings-profiles/used.yml"), "format: 1");
+        var dialog = new java.util.concurrent.atomic.AtomicReference<Vystorm.vystorm_core.compat.dialog.DialogRequest>();
+        var dialogs = api.dialogs();
+        doAnswer(call -> { dialog.set(call.getArgument(2)); return null; }).when(dialogs).open(eq(f.owner), eq(f.player), any(Vystorm.vystorm_core.compat.dialog.DialogRequest.class));
+        try (var main = mockStatic(Vystorm.vystorm_core.main.class)) {
+            main.when(Vystorm.vystorm_core.main::getApi).thenReturn(api);
+            main.when(Vystorm.vystorm_core.main::getPlugin).thenReturn(f.owner);
+            var chosen = new java.util.LinkedHashSet<String>();
+            var sections = List.of("test:first", "test:second");
+            SetupWizard.capture(f.player, f.registry, sections, chosen, "used", "second", 0);
+            var response = mock(Vystorm.vystorm_core.compat.dialog.DialogResponseView.class);
+            when(response.getText("name")).thenReturn("used");
+            when(response.getText("query")).thenReturn("second");
+            dialog.get().buttons().getFirst().action().accept(f.player, response);
+            assertEquals(java.util.Set.of("test:second"), chosen);
+            dialog.get().buttons().get(2).action().accept(f.player, response);
+            assertEquals(java.util.Set.copyOf(sections), chosen);
+            dialog.get().buttons().getLast().action().accept(f.player, response);
+            assertEquals("used", dialog.get().inputs().getFirst().initial());
+            assertEquals("second", dialog.get().inputs().getLast().initial());
+            assertEquals(java.util.Set.copyOf(sections), chosen);
+            assertEquals("format: 1", Files.readString(folder.resolve("settings-profiles/used.yml")));
+        }
+    }
+
     @Test
     void givenProfileSafeMetadata_whenExporting_thenOnlySafeServerValuesAreWritten() throws Exception {
         try (var bukkit = mockStatic(Bukkit.class)) {
@@ -31,6 +61,7 @@ class SettingsProfilesTest {
                             (p, value) -> { setterCalls.incrementAndGet(); return null; }));
             f.registry.policy(f.owner, "main", "safe", new SettingPolicy(SettingPolicy.Activation.RELOAD, true));
             assertEquals(1, SettingsProfiles.exportProfile(f.registry, f.player, folder, "portable"));
+            assertThrows(java.nio.file.FileAlreadyExistsException.class, () -> SettingsProfiles.exportProfile(f.registry, f.player, folder, "portable"));
             var yaml = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(folder.resolve("portable.yml").toFile());
             assertEquals(1, yaml.getMapList("values").size());
             assertEquals("safe", yaml.getMapList("values").getFirst().get("setting"));

@@ -5,15 +5,15 @@ import static Vystorm.vystorm_core.web.internal.clientproto.panel.PanelLimits.KI
 import static Vystorm.vystorm_core.web.internal.clientproto.panel.PanelLimits.KIND_SUBMIT;
 import static Vystorm.vystorm_core.web.internal.clientproto.panel.PanelLimits.KIND_TAB;
 
-import Vystorm.vystorm_core.compat.dialog.DialogButton;
-import Vystorm.vystorm_core.compat.dialog.DialogInput;
-import Vystorm.vystorm_core.compat.dialog.DialogRequest;
 import Vystorm.vystorm_core.lang.Localization;
 import Vystorm.vystorm_core.screen.ScreenInput;
 import Vystorm.vystorm_core.screen.ScreenProfile;
+import Vystorm.vystorm_core.screen.ScreenLayout;
 import Vystorm.vystorm_core.screen.ScreenSession;
 import Vystorm.vystorm_core.screen.ScreenSpec;
 import Vystorm.vystorm_core.screen.Screens;
+import Vystorm.vystorm_core.screen.internal.ScreenProfiles;
+import Vystorm.vystorm_core.screen.internal.ScreenRuntime;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import java.util.ArrayList;
@@ -30,8 +30,16 @@ import org.bukkit.plugin.Plugin;
  * client mod. Text inputs open a short typing dialog and come back to the screen. Server thread only. Core-internal.
  */
 final class PanelScreens {
+    /** 0.76.0 (panel-map): chunk columns sampled per map tick, map ticks every this many server ticks, refreshes per second. */
+    static final int MAP_CHUNKS_PER_RUN = 12, MAP_PERIOD_TICKS = 2;
+    static final long MAP_REFRESH_GAP_MS = 250;
+
     private final PanelHub hub;
     private Plugin core;
+    /** 0.76.0: open panel screens by player, including pages without maps. */
+    private final Map<java.util.UUID, State> live = new java.util.HashMap<>();
+    private PanelMapTerrain terrain;
+    private org.bukkit.scheduler.BukkitTask mapTask;
 
     PanelScreens(PanelHub hub) { this.hub = hub; }
 
@@ -46,6 +54,12 @@ final class PanelScreens {
         /** 0.74.0: the widget under the pointer (for the wheel of a scrolling region). */
         String hovered;
         ScreenSession screen;
+        /** 0.76.0: the map pixels last sent, by map widget id. */
+        final Map<String, byte[]> pixels = new java.util.HashMap<>();
+        /** 0.76.0: {@code Panels.refresh} asked for a new render; when the last one ran; terrain generation last drawn. */
+        boolean dirty;
+        long lastRender;
+        long terrainSeen = -1;
         State(PanelHub.Session session) { this.session = session; }
     }
 
@@ -65,7 +79,122 @@ final class PanelScreens {
         boolean opened = Vystorm.vystorm_core.screen.internal.ScreenRuntime.get().open(core, player, spec,
                 new Vystorm.vystorm_core.screen.internal.ScreenRuntime.Origin(key, p -> PanelOpener.open(p, reg, arg), true)).opened();
         if (opened && seed != null) seed.statusShown = true;
+        if (opened) {
+            // the session just opened (its input handler sets the same one later); maps need it before any input
+            state.screen = Vystorm.vystorm_core.screen.internal.ScreenRuntime.get().session(player).filter(ScreenSession::isOpen).orElse(null);
+            drawMaps(state);
+        }
         return opened;
+    }
+
+    // ------------------------------------------------------------------ situation maps (0.76.0, panel-map)
+
+    /** {@code Panels.refresh}: a screen page is rendered again on the next map tick (at most 4 times a second). */
+    void refresh(java.util.UUID player, String panelId) {
+        State s = live.get(player);
+        if (s != null && s.session.reg.id().equals(panelId)) { s.dirty = true; scheduleTick(); }
+    }
+
+    void refreshAll(String panelId) {
+        for (State s : live.values()) if (s.session.reg.id().equals(panelId)) { s.dirty = true; scheduleTick(); }
+    }
+
+    void quit(java.util.UUID player) { live.remove(player); stopIfIdle(); }
+
+    void release(Plugin owner) {
+        for (State state : List.copyOf(live.values())) {
+            if (state.session.reg.owner() != owner) continue;
+            live.remove(state.session.player.getUniqueId(), state);
+            if (state.screen.isOpen()) state.screen.close();
+        }
+        stopIfIdle();
+    }
+
+    void clear() {
+        live.clear();
+        stopIfIdle();
+        if (terrain != null) terrain.clear();
+    }
+
+    private PanelMapTerrain terrain() {
+        if (terrain == null) terrain = new PanelMapTerrain(PanelMapSampler.server(), System::currentTimeMillis, 4096);
+        return terrain;
+    }
+
+    /** Composes every shown map of the page; sends a canvas only when its pixels changed. Keeps the page in {@link #live}. */
+    private void drawMaps(State state) {
+        java.util.UUID id = state.session.player.getUniqueId();
+        if (state.screen == null || !state.screen.isOpen() || state.result == null) {
+            live.remove(id, state);
+            state.pixels.clear();
+            stopIfIdle();
+            return;
+        }
+        live.put(id, state);
+        if (state.result.maps().isEmpty()) {
+            state.pixels.clear();
+            stopIfIdle();
+            return;
+        }
+        PanelMapTerrain t = terrain();
+        state.pixels.keySet().retainAll(state.result.maps().keySet());
+        for (Map.Entry<String, PanelMapSpec> e : state.result.maps().entrySet()) {
+            PanelMapSpec spec = e.getValue();
+            int w = spec.grid().pixelWidth(), h = spec.grid().pixelHeight();
+            PanelMapRaster.Terrain source = PanelMapRaster.NO_TERRAIN;
+            if (spec.terrain()) {
+                t.wantAround(spec, w, h);
+                source = (x, z) -> t.at(spec.world(), x, z);
+            }
+            byte[] next = PanelMapRaster.render(spec, w, h, source);
+            if (PanelMapRedraw.changedPixels(state.pixels.get(e.getKey()), next) == 0) continue;
+            state.screen.setMap(e.getKey(), next);
+            state.pixels.put(e.getKey(), next);
+        }
+        state.terrainSeen = t.generation();
+        scheduleTick();
+    }
+
+    private void scheduleTick() {
+        if (mapTask == null && core != null) {
+            try { mapTask = org.bukkit.Bukkit.getScheduler().runTaskTimer(core, this::tickMaps, MAP_PERIOD_TICKS, MAP_PERIOD_TICKS); }
+            catch (RuntimeException | LinkageError noScheduler) { mapTask = null; }
+        }
+    }
+
+    /** Every {@link #MAP_PERIOD_TICKS}: samples terrain within budget, runs asked refreshes, redraws maps that gained terrain. */
+    private void tickMaps() {
+        PanelMapTerrain t = terrain();
+        t.tick(MAP_CHUNKS_PER_RUN);
+        long now = System.currentTimeMillis();
+        for (State s : List.copyOf(live.values())) {
+            if (s.screen == null || !s.screen.isOpen()) { live.remove(s.session.player.getUniqueId(), s); continue; }
+            if (s.dirty && now - s.lastRender >= MAP_REFRESH_GAP_MS) {
+                s.dirty = false;
+                s.lastRender = now;
+                serverRefresh(s);
+            } else if (!s.result.maps().isEmpty() && s.terrainSeen != t.generation()) {
+                drawMaps(s);
+            }
+        }
+        stopIfIdle();
+    }
+
+    private void serverRefresh(State state) {
+        if (!render(state)) { state.screen.close(); return; }
+        var previous = state.result;
+        state.result = layout(state);
+        boolean pixelsOnly = PanelMapRedraw.sameExceptMapTexts(previous.layout(), state.result.layout())
+                && state.result.maps().keySet().stream().allMatch(state.screen::showsMap)
+                && java.util.Objects.equals(hoverHint(previous, state.hovered), hoverHint(state.result, state.hovered));
+        if (!pixelsOnly) applyLayout(state);
+        drawMaps(state);
+    }
+
+    private void stopIfIdle() {
+        if (mapTask == null || live.values().stream().anyMatch(s -> s.dirty || !s.result.maps().isEmpty())) return;
+        try { mapTask.cancel(); } catch (RuntimeException ignored) { }
+        mapTask = null;
     }
 
     /**
@@ -104,7 +233,9 @@ final class PanelScreens {
         Player player = state.session.player;
         ScreenProfile profile = Screens.of(core).profile(player);
         var lang = Localization.get().core();
-        PanelScreenLayout.Metrics metrics = PanelScreenLayout.metrics(state.session.model.root(), profile.viewWidth(), profile.viewHeight(), profile.scale());
+        double pixelStep = ScreenProfiles.terminalPixelStep(core, player, ScreenRuntime.hideHudEnabled());
+        PanelScreenLayout.Metrics metrics = PanelScreenLayout.metrics(state.session.model.root(), profile.viewWidth(),
+                profile.viewHeight(), profile.scale(), pixelStep);
         PanelScreenLayout.Texts texts = new PanelScreenLayout.Texts() {
             @Override public Component close() { return lang.component(player, "menu.screen.close"); }
             @Override public Component page(int page, int pages) { return lang.component(player, "panel.screen.page", "page", page, "pages", pages); }
@@ -158,6 +289,8 @@ final class PanelScreens {
                 if (state.view.scroll != before) relayout(state);
             }
             case ScreenInput.Closed closed -> {
+                live.remove(state.session.player.getUniqueId(), state);
+                stopIfIdle();
                 PanelOpener.ClosedListener listener = PanelOpener.closedListener;
                 if (listener != null) {
                     try { listener.closed(state.session.player, state.session.reg.id(), state.session.arg, closed.reason()); }
@@ -225,12 +358,9 @@ final class PanelScreens {
     /** Typing happens in a Paper dialog; the screen stays open behind it and shows the new value afterwards. */
     private void edit(State state, PanelScreenLayout.Act.Edit e) {
         Player player = state.session.player;
-        var lang = Localization.get().core();
         Component label = e.label() == null || e.label().isEmpty() ? Component.empty() : DialogDowngrade.component(e.label());
-        DialogInput field = DialogInput.text("value", label).initial(e.value()).maxLength(Math.max(1, Math.min(256, e.maxLength()))).width(300).build();
-        DialogButton apply = new DialogButton(lang.component(player, "panel.dialog.apply"), (p, response) -> {
-            String text = response.getText("value");
-            if (text == null) return;
+        Component title = DialogDowngrade.component(state.session.model.root().title());
+        ScreenTextPrompt.open(core, player, title, label, e.value(), e.maxLength(), text -> {
             if (e.formId() != null) {
                 state.view.form.put(e.elementId(), new JsonPrimitive(text));
                 relayout(state);
@@ -240,10 +370,7 @@ final class PanelScreens {
             } else {
                 send(state, e.elementId(), e.search() ? KIND_SEARCH : KIND_CHANGE, new JsonPrimitive(text).toString());
             }
-        });
-        Component title = DialogDowngrade.component(state.session.model.root().title());
-        typingDialogs(Vystorm.vystorm_core.main.getApi().dialogs()).open(core, player, new DialogRequest(title, List.of(), List.of(field), List.of(apply),
-                Player::isOnline, () -> { }, lang.plain(player, "panel.dialog.close"), 2));
+        }, () -> {});
     }
 
     /** Typed text as a JSON number ({@code 2,5} counts as {@code 2.5}); anything else stays a string and is refused by the check. */
@@ -305,7 +432,20 @@ final class PanelScreens {
     private void relayout(State state) {
         if (state.screen == null || !state.screen.isOpen()) return;
         state.result = layout(state);
-        state.screen.setLayout(state.result.layout());
+        applyLayout(state);
+        drawMaps(state);
+    }
+
+    private static Component hoverHint(PanelScreenLayout.Result result, String hovered) {
+        return hovered == null ? null : result.hints().get(hovered);
+    }
+
+    private void applyLayout(State state) {
+        ScreenLayout next = state.result.layout();
+        Component hint = hoverHint(state.result, state.hovered);
+        if (hint != null) next = new ScreenLayout(next.width(), next.height(), next.widgets().stream()
+                .map(w -> PanelScreenLayout.HINT.equals(w.id()) ? w.withText(hint) : w).toList());
+        state.screen.setLayout(next);
     }
 
 }

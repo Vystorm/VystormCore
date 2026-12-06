@@ -50,8 +50,9 @@ final class PackAsk {
     static final int FIRST_PATHS = 5;
     /** key + "|" + identity already asked in this run (console block and chat once each). */
     private static final Set<String> ASKED = ConcurrentHashMap.newKeySet();
-    /** Keys the admin put off with "ask later" in this run: no chat until the next restart. */
-    private static final Set<String> LATER = ConcurrentHashMap.newKeySet();
+    /** Expiration time of each deferred question, saved with the merge answers. */
+    private static final Map<String, Long> LATER = new ConcurrentHashMap<>();
+    private static boolean snoozed(String id) { return LATER.getOrDefault(id, 0L) > System.currentTimeMillis(); }
     private static volatile Plugin core;
     private static volatile boolean answersBroken;
     /** Test seam: where the answers file lives (null = Core's data folder). */
@@ -101,22 +102,31 @@ final class PackAsk {
         YamlConfiguration yaml = AtomicFiles.readYaml(file, log);
         if (yaml == null) { answersBroken = true; ResourcePacks.QUESTIONS.clear(); return; }
         answersBroken = false;
+        LATER.clear();
+        for (var entry : yaml.getMapList("snoozes"))
+            if (entry.get("key") instanceof String key && entry.get("until") instanceof Number until && until.longValue() > System.currentTimeMillis()) LATER.put(key, until.longValue());
         List<String> skipped = ResourcePacks.QUESTIONS.load(yaml.getMapList("packs"));
         for (String s : skipped) log.warning("[ResourcePacks] answers.yml: entry skipped (needs key, answer merge|leave, identity): " + s);
     }
 
-    /** Writes the answers file off the server thread (an unreadable file that was moved aside is not overwritten). */
-    static void save() {
+    private static volatile long saveGeneration;
+
+    /** Write the latest snapshot only. An unreadable answers file stays untouched. */
+    static synchronized void save() {
         Path file = answersFile();
         if (file == null || answersBroken) return;
+        long generation = ++saveGeneration;
         List<Map<String, Object>> snapshot = ResourcePacks.QUESTIONS.toList();
+        var snoozes = LATER.entrySet().stream().filter(e -> snoozed(e.getKey())).map(e -> Map.of("key", e.getKey(), "until", e.getValue())).toList();
         Runnable write = () -> {
             YamlConfiguration yaml = new YamlConfiguration();
             yaml.options().setHeader(List.of("Answers to \"merge this other resource pack into the Vystorm pack?\" (Vystorm Core).",
                     "Written by Core; change them with /vadmin pack merge|leave <id> or the Resource packs menu.",
                     "An answer counts while the pack comes from the same place (identity); a new host or file path is asked again."));
             yaml.set("packs", snapshot);
+            yaml.set("snoozes", snoozes);
             synchronized (PackAsk.class) {
+                if (generation != saveGeneration) return;
                 try { AtomicFiles.write(file, yaml); }
                 catch (IOException failure) { logger().log(Level.WARNING, "[ResourcePacks] " + file + " could not be saved", failure); }
             }
@@ -181,7 +191,7 @@ final class PackAsk {
     static void announce(PackSources.Source s) {
         Logger log = logger();
         for (String line : consoleBlock(s)) log.warning("[ResourcePacks] " + line);
-        if (LATER.contains(s.key)) return;
+        if (snoozed(s.key)) return;
         for (Player p : Bukkit.getOnlinePlayers()) if (admin(p)) chat(p, List.of(s), false);
         refreshPanels();
     }
@@ -194,8 +204,9 @@ final class PackAsk {
         Bukkit.getScheduler().runTaskLater(c, () -> {
             if (!player.isOnline()) return;
             List<PackSources.Source> open = new ArrayList<>(pending());
-            open.removeIf(s -> LATER.contains(s.key));
-            if (!open.isEmpty()) chat(player, open, true);
+            open.removeIf(s -> snoozed(s.key));
+            if (!open.isEmpty()) Vystorm.vystorm_core.compat.PlatformCompat.sendMessage(player, lang().component(player, "pack.ask.pending-list", "count", open.size())
+                    .clickEvent(ClickEvent.runCommand("/vadmin pack menu")));
         }, 40L);
     }
 
@@ -356,7 +367,8 @@ final class PackAsk {
     static boolean later(CommandSender sender, String id) {
         PackSources.Source s = find(id);
         if (s == null) { lang().send(sender, "pack.ask.unknown", "id", id == null ? "" : id); return false; }
-        LATER.add(s.key);
+        LATER.put(s.key, System.currentTimeMillis() + java.time.Duration.ofDays(1).toMillis());
+        save();
         lang().send(sender, "pack.ask.answered-later", "name", name(s));
         refreshPanels();
         return true;
@@ -421,7 +433,7 @@ final class PackAsk {
         if (!settings.allows(s)) return l.plain(language, "pack.ask.state-excluded");
         if (s.status == PackSources.Status.PER_PLAYER) return l.plain(language, "pack.ask.state-per-player");
         String base = switch (d) {
-            case PENDING -> l.plain(language, LATER.contains(s.key) ? "pack.ask.state-later" : "pack.ask.state-pending");
+            case PENDING -> l.plain(language, snoozed(s.key) ? "pack.ask.state-later" : "pack.ask.state-pending");
             case MERGE -> l.plain(language, s.status == PackSources.Status.MERGED ? "pack.ask.state-merged" : "pack.ask.state-merge");
             case LEAVE -> l.plain(language, "pack.ask.state-leave");
         };

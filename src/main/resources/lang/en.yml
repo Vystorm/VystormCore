@@ -36,6 +36,32 @@ chat:
   settings-hover: "Click: open settings"
   teleported: "<gray>Teleported to {world} {x} {y} {z}."
 
+hub:
+  inventory-tab: "Inventory"
+  menu-tab: "Menus"
+  settings-tab: "Settings"
+  dock-tab: "HUD"
+  dock-pin: "+ HUD"
+  dock-unpin: "✕ HUD"
+  dock-side-right: "Right side"
+  dock-side-left: "Left side"
+  dock-armor: "Armor"
+  gear:
+    head: "Helmet"
+    chest: "Chestplate"
+    legs: "Leggings"
+    feet: "Boots"
+    off_hand: "Offhand"
+  heading: "<gold>Vystorm</gold> » {tab}"
+  title: "Vystorm menu"
+  hint: "Choose a tab or an equipment slot."
+  toggle: "Show menu compass"
+  slot: "Hotbar slot"
+  overflow: "Your inventory was full. The item from your menu slot was dropped at your feet."
+  menu: "Menu"
+  equipment: "Equipment"
+  inventory: "Your inventory"
+
 menu:
   screen:
     search: "Search"
@@ -449,6 +475,8 @@ web:
     settings-not-found: "Settings section not found or not allowed."
 
 pack:
+  hosting-label: "Resource pack hosting"
+  hosting-description: "Serve the pack on the game port, on a separate HTTP port, or only through an external URL."
   admin:
     sources: "<gray>Other server packs Core found (<white>{count}</white>), merge.policy <white>{on}</white>:"
     merge-on: "on"
@@ -499,12 +527,12 @@ pack:
     button-details: "<yellow>[Details]"
     hover-merge: "Put this pack's files into the Vystorm pack"
     hover-leave: "Keep it as a separate pack"
-    hover-later: "No more questions about it until the next restart; nothing is merged"
+    hover-later: "Snooze for 24 hours"
     hover-check: "Download it once to see which files clash (nothing is merged)"
     hover-details: "Open the resource pack menu"
     answered-merge: "<green>{name}: merge. Core reads the pack now and then sends the new Vystorm pack to the players online."
     answered-leave: "<green>{name}: stays a separate pack."
-    answered-later: "<gray>{name}: Core asks again after the next restart. Until then nothing is merged."
+    answered-later: "Core will ask about {name} again in 24 hours."
     merge-failed: "<red>{name} cannot be merged: {reason}. The Vystorm pack is sent without it."
     policy-wins: "<yellow>Your answer is saved, but merge.policy: {policy} in resource-pack.yml decides for every pack while it is set."
     checking: "<gray>Reading {name} once to compare its files (nothing is merged)..."
@@ -703,6 +731,20 @@ panel:
     "yes": "Yes"
     "no": "No"
     slow-down: "Too fast – try again in a moment."
+  map:
+    marker: "{label} – {distance} m {direction}"
+    marker-here: "{label} – here"
+    more: "… and {count} more"
+    empty: "No markers on the map."
+    direction:
+      "n": "north"
+      "ne": "north-east"
+      "e": "east"
+      "se": "south-east"
+      "s": "south"
+      "sw": "south-west"
+      "w": "west"
+      "nw": "north-west"
 
 worlds:
   visit:
@@ -888,6 +930,7 @@ review:
   many: "<gold>[Vystorm] <gray>Thanks for using Vystorm! Do you like the plugins? A short review helps a lot:"
   link: "<aqua><u>[⭐ {plugin}]</u></aqua>"
 updates:
+  counts: "Current {current} · Unknown {unknown} · Available {available} · Ignored {ignored}"
   checking: "<gray>Checking SpigotMC for updates..."
   not-yet: "<gray>No update check has finished yet. Use /vadmin updates check."
   disabled: "<gray>The update check is switched off (update-check.enabled in Core's config.yml)."
@@ -955,6 +998,9 @@ profile:
   unknown: "<red>No player called {player} has played here."
   player-menu: "Profile of {player}"
 inbox:
+  live: "Notify me when mail arrives while I’m online"
+  expiry: "Unread · expires {date}"
+  retention: "Inbox limit: {limit} messages"
   menu-title: "📬 Inbox"
   title: "📬 Inbox"
   menu-title-unread: "📬 Inbox ({count} new)"
@@ -974,6 +1020,10 @@ inbox:
     join: "Tell me about new messages when I join"
     join-hint: "A short clickable chat line when there are messages you have not read yet."
 news:
+  publish-update: "Publish as update"
+  live: "Announce new posts while I’m online"
+  too-long: "{field} exceeds the {limit}-character limit by {excess}."
+  write-failed: "Could not save the news. Retry after storage is available."
   edit-button: "Edit #{id}"
   edit-title: "Edit news"
   edit-hint: "Correct this post. Author, date and read status stay unchanged; no new announcement is sent."
@@ -1135,6 +1185,11 @@ commands:
         args:
           state: "on|off"
         description: "Classic screens on/off (for shader packs)"
+      pointer:
+        name: "pointer"
+        args:
+          mode: "auto|follow|shader"
+        description: "Mouse pointer of screens: auto, follow (for shader packs) or shader"
       close:
         name: "close"
         description: "Close your open screen"
@@ -1147,6 +1202,9 @@ commands:
   vpoll:
     description: "Server polls"
     sub:
+      form:
+        name: "form"
+        description: "Open the poll form"
       start:
         name: "start"
         args:
@@ -1163,6 +1221,8 @@ commands:
         name: "close"
         description: "Finish the poll and publish results"
       cancel:
+        args:
+          id: "POLL-ID"
         name: "cancel"
         description: "Cancel without publishing results"
       results:
@@ -1253,6 +1313,7 @@ language-select:
   player-offline: "<red>{player} is not online."
 
 poll:
+  write-failed: "Could not save the poll change. Try again after storage is available."
   question: "<yellow>{question} <gray>({seconds}s remaining). Click an answer; you can change your vote."
   option: "<aqua>[{number}] {option}"
   voted: "<green>Your vote: {option}"
@@ -1379,6 +1440,28 @@ setup-flow:
   done: "<green>{plugin} is set up. Every value stays editable in <white>/vadmin config {plugin}</white>."
 
 screen:
+  terminal:
+    your-inventory: "Your inventory"
+    placeholder: "Search …"
+    category: "Category · {category}"
+    search: "Search · {query}"
+    sort-amount: "Amount ↓"
+    sort-name: "Name A–Z"
+    capacity: "{label} · {used} / {max}"
+    up: "▲"
+    down: "▼"
+    previous-actions: "Previous actions"
+    next-actions: "Next actions"
+    idle: "Left: stack · Right: one · Sneak + left: transfer · Sneak + right: options · Wheel: scroll"
+    entry: "{name} × {amount}"
+    grid-size: "Crafting {size}"
+    result: "Result"
+    recipe-search-empty: "Find recipes"
+    recipe-search: "Find recipes · {query}"
+    craftable: "Craftable: {count}"
+    craft-hint: "Click to craft once · Sneak + click to craft as many as possible"
+    recipe-hint: "Click to fill · Sneak + left to craft all · Sneak + right to pin a goal"
+    empty: "No matching items"
   visible:
     usage: "<gray>/vadmin visible NAME <dark_gray>— makes a player visible again who is invisible without an invisibility effect"
     not-found: "<red>{player} is not online."
@@ -1394,6 +1477,7 @@ screen:
     help-type: "Click to type a value"
   inventory:
     hint: "<gray>Click: like in the chest · right-click: right click · sneak or Close: leave"
+    combo-hint: "<gray>Left/right click: pick up or place · sneak + click: transfer"
     list-hint: "<gray>Click a row · right click: right click · mouse wheel: scroll · {position}"
     chest: "Chest"
     chest-hint: "<gray>Show this menu as a normal chest: to put items in, shift-click or drop."
@@ -1417,6 +1501,14 @@ screen:
   classic:
     "on": "<gray>Classic screens on: screens float in front of you and the crosshair is the cursor (works with every shader pack)."
     "off": "<gray>Classic screens off: menus stay fixed on your screen with a mouse pointer."
+  pointer:
+    current: "<gray>Screen pointer: <white>{mode}</white>. Choose with /screen pointer auto|follow|shader."
+    auto: "<gray>Screen pointer: auto. If your shader pack turns the pointer the wrong way, Core notices it from your clicks and switches."
+    follow: "<gray>Screen pointer: follow. The server moves the pointer with your view; works with every shader pack, a little behind the mouse."
+    shader: "<gray>Screen pointer: shader. The pointer is drawn by Core's shader (smoothest, needs the vanilla shaders)."
+    mirror: "<gray>Screen pointer: mirror. The shader pointer stays and the controls are inverted in both directions (for shader packs that stop Core's pointer)."
+    usage: "<red>Use: /screen pointer auto|mirror|shader"
+    detected: "<yellow>Your pointer moved the wrong way (a shader pack?). Controls are now inverted in both directions. Back with /screen pointer shader."
   none: "<gray>You have no screen open."
   refused:
     disabled: "<yellow>Screens are switched off on this server; the classic menu is used."
@@ -1449,6 +1541,14 @@ screen:
     name-title: "Your name"
     name-label: "Name"
     name-ok: "Save"
+    panelmap:
+      title: "Situation map demo"
+      heading: "Situation map"
+      text: "You are in the centre; the arrow shows where you look. Three test markers stay where you opened the demo: the boss 40 blocks north-east, the elite 300 blocks south-west (an arrow at the edge) and the beacon 8 blocks east. The page refreshes every second: walk and watch the map."
+      boss: "Test boss"
+      elite: "Test elite"
+      beacon: "Beacon"
+      opened: "<gray>Situation map demo opened ({route}); it refreshes every second for {seconds} s. Without pinned screens it shows the text lines."
     map:
       title: "<gold>Map demo"
       placeholder: "<gray>The map needs pinned screens (Core pack loaded, classic screens off). On Minecraft 26.3 clients maps also need screens.map-holes: true in Core's config.yml."
@@ -1480,6 +1580,9 @@ screens-admin:
   switched-off: "<yellow>{name} keeps its fallback menu from now on."
   switched-on: "<green>{name} is a screen again."
   not-listed: "<red>{name} is not switched off."
+quest-placeholders:
+  tracked: "ID of the tracked quest"
+  active: "Number of accepted quests"
 placeholders:
   usage: "<gray>/vadmin placeholders [NAMESPACE] [PAGE] <dark_gray>·</dark_gray> /vadmin placeholders test TEXT"
   header: "<gold>Placeholders <gray>– {namespaces} namespaces with {values} values"
@@ -1572,8 +1675,12 @@ file-menus:
   missing: "<red>There is no menu called <white>{menu}</white>."
   cooldown: "<gray>You can use this again in {seconds} s."
   admin:
+    import-error: "Import failed. Check the share, local pull ticket and menu file."
+    import-review: "Review all console commands and conditions before saving {file}. The command below also confirms replacing an existing file."
+    import-loaded: "Loaded {file}."
+    import-cleanup: "Menu loaded. The share remains available. Check its current revision."
     disabled: "<gray>Menus from files are switched off (<white>menus.enabled</white> in Core's config.yml)."
-    usage: "<gray>/vadmin menus <dark_gray>·</dark_gray> /vadmin menus reload <dark_gray>– reads the folder again"
+    usage: "<gray>/vadmin menus <dark_gray>·</dark_gray> /vadmin menus reload <dark_gray>– reads the folder again · /vadmin menus import ID"
     header: "<gold>Menus from files <gray>– {loaded} loaded, {skipped} skipped, folder {folder}"
     none: "<gray>No menu files yet. Save a menu in the Vystorm menu editor and put the file into <white>{folder}</white>."
     line: "<gray>· <yellow>{id}</yellow> <dark_gray>{frame}, {widgets} widgets</dark_gray> <gray>– /vmenu {id}, own command: {command}, tile in the main menu: {tile}"
@@ -1585,6 +1692,7 @@ file-menus:
     reloaded: "<green>Menus read again: {loaded} loaded, {skipped} skipped."
 feature-off: "<red>This feature is switched off on this server."
 switches:
+  hub-item: "Give players a compass to open the shared menu"
   pickers: "Pickers: the shared menus where plugins let players choose other players (tabs, search, heads) or a spot, block, wall, container or entity in the world"
   world-pick: "World pick: plugins let players choose a spot, block, wall, container or entity by looking at it and left-clicking (needs the player picker switch too)"
   known-players: "Known players: a list of everyone who joined (name, last seen), so menus can find offline players by name. Needs a restart"
@@ -1624,6 +1732,7 @@ switches:
   screens: "Vystorm screens; off: every menu shows its dialog or chest"
   file-menus: "Screen menus from the files in plugins/vystorm_core/menus"
 switch-names:
+  hub-item: "Menu compass"
   pickers: "Player picker"
   world-pick: "World pick"
   known-players: "Known players"
@@ -1663,6 +1772,12 @@ switch-names:
   screens: "Screens"
   file-menus: "Menus from files"
 config-broken-not-saved: "<red>{file} has a YAML error ({problem}). Nothing was saved, so your file stays as it is. Fix the error, then reload."
+looks:
+  family: "<gray>{family} · {used} reserved · {free} free"
+  owner: "<gray>{plugin} · {claims} active claims"
+  layer: "<gray>Block looks · {chunks} chunks · {cells} cells written · {errors} errors"
+  idle: "<gray>The block looks layer is idle."
+  unsupported: "<gray>Block looks are unavailable on this server."
 packets:
   usage: "<gray>/vadmin packets [sets|view]"
   status: "<gold>Client blocks</gold><gray>: {sets} sets · {viewers} players · {cells} cells · at most {budget} cells per player and tick, {total} for all players"
@@ -2199,3 +2314,33 @@ game-rules:
       desc: "Two water sources can create a new source between them."
 area-flags:
   denied: "{feature} is switched off in this area."
+
+qol:
+  reminders-snoozed: "Inbox and news join reminders are paused for 24 hours."
+  snooze-day: "Snooze 24h"
+  craft-waiting: "Waiting: {count} × {item}. Free inventory space and reopen a storage terminal to collect."
+  transfer-empty: "No items moved. Check available stock and free space at the destination."
+  transfer-pending: "Transfer in progress…"
+  merge-downloads: "A merge keeps the original sender active. To download only Core’s copy, disable the original offer and keep its pack file as a merge source."
+  visit-locked: "This world protects blocks and inventory. During a visit, disconnect to return."
+  offline-snapshot: "{player} · Snapshot present: {snapshot} · World: {world} · Saved: {time}. Join to check the marker and held item."
+  reset-display: "Reset display settings"
+  decline-count: "Optional pack declines: {count}"
+  chest-choice: "Choose ‘Use chest menus’ in settings to skip optional pack offers. Turn it off to retry."
+  chest: "Use chest menus"
+  profile-name: "Use 1–40 lowercase letters, digits, underscores or hyphens."
+  profile-exists: "Profile {name} already exists. Choose another name."
+  select-all: "Select all sections"
+  poll-notices: "Receive poll notifications"
+  trade-receive: "Receive trade chat"
+  resume: "Form paused. Click to resume within 10 minutes."
+  players: "Players"
+  polls: "Polls"
+  delete-read: "Delete {count} read messages?"
+  confirm-command: "{question} — Confirm with {command}"
+  usage: "Usage: {command}"
+  cancel-poll: "Cancel poll?"
+  no-poll: "No poll is open."
+  seconds: "Duration (seconds)"
+  question: "Question"
+  answer: "Answer {number}"

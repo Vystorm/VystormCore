@@ -1,5 +1,6 @@
 package Vystorm.vystorm_core.profile.internal;
 
+import Vystorm.vystorm_core.compat.dialog.DialogButton;
 import Vystorm.vystorm_core.API;
 import Vystorm.vystorm_core._parsersDebuggerEtc.debugger.DebugMessages;
 import Vystorm.vystorm_core.compat.dialog.DialogBody;
@@ -86,7 +87,8 @@ public final class ProfileService {
             for (Component line : section.getValue()) text = text.append(Component.newline()).append(line.colorIfAbsent(NamedTextColor.GRAY));
             body.add(DialogBody.plainMessage(text, 320));
         }
-        api.dialogs().open(core, viewer, new DialogRequest(lang.component(viewer, "profile.title", "player", name), body, List.of(), List.of(),
+        api.dialogs().open(core, viewer, new DialogRequest(lang.component(viewer, "profile.title", "player", name), body, List.of(),
+                List.of(new DialogButton(lang.component(viewer, "menu.home"), (p, r) -> p.performCommand("vmenu"))),
                 p -> p.isOnline(), () -> {}, lang.plain(viewer, "dialog.close"), 1));
     }
 

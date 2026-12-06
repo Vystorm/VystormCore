@@ -14,7 +14,7 @@ import java.util.UUID;
  * }</pre>
  *
  * @param id            namespaced and unique among the registered layers ({@code plugin:name}, lower case)
- * @param kind          {@link Kind#MASK} (hides real cells: security) or {@link Kind#CONTENT} (decorates; from 0.74.0)
+ * @param kind          {@link Kind#MASK} (hides real cells: security) or {@link Kind#CONTENT} (decorates; from 0.79.0)
  * @param scope         {@link Scope#SHARED} (the same for every viewer of a world) or {@link Scope#PER_VIEWER}
  * @param priority      order inside its kind: lower runs first (then the older registration)
  * @param worlds        worlds the layer works in; empty = every world

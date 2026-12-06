@@ -4,8 +4,47 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import Vystorm.vystorm_core.screen.ScreenProfile;
 import org.junit.jupiter.api.Test;
+import static org.mockito.Mockito.*;
+import Vystorm.vystorm_core.main;
+import Vystorm.vystorm_core.API;
+import Vystorm.vystorm_core.compat.dialog.DialogInput;
+import Vystorm.vystorm_core.compat.dialog.DialogRequest;
+import Vystorm.vystorm_core.compat.dialog.DialogResponseView;
+import Vystorm.vystorm_core.screen.Screens;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.entity.Player;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.mockito.ArgumentCaptor;
 
 class ScreenSettingsTest {
+    @Test void givenUnavailableScreenWhenUsingDialogThenAspectFovScaleAndResetWork() {
+        var core = mock(Plugin.class);
+        when(core.namespace()).thenReturn("core");
+        var p = mock(Player.class);
+        when(p.getPersistentDataContainer()).thenReturn(mock(PersistentDataContainer.class));
+        var screens = mock(Screens.class);
+        when(screens.profile(p)).thenReturn(ScreenProfile.DEFAULT);
+        var api = mock(API.class, RETURNS_DEEP_STUBS);
+        try (var manager = mockStatic(Screens.class);
+             var staticMain = mockStatic(main.class)) {
+            manager.when(() -> Screens.of(core)).thenReturn(screens);
+            staticMain.when(main::getApi).thenReturn(api);
+            new ScreenSettings(core).fallback(p, null);
+            var captured = ArgumentCaptor.forClass(DialogRequest.class);
+            verify(api.dialogs()).open(eq(core), eq(p), captured.capture());
+            var dialog = captured.getValue();
+            assertEquals(java.util.List.of("aspect", "fov", "scale"), dialog.inputs().stream().map(DialogInput::key).toList());
+            var answer = mock(DialogResponseView.class);
+            when(answer.getText("aspect")).thenReturn("21:9");
+            when(answer.getFloat("fov")).thenReturn(85f);
+            when(answer.getFloat("scale")).thenReturn(125f);
+            dialog.buttons().getFirst().action().accept(p, answer);
+            verify(screens).saveProfile(p, new ScreenProfile(21.0 / 9, 85, 1.25));
+            dialog.buttons().getLast().action().accept(p, answer);
+            verify(screens).saveProfile(p, ScreenProfile.DEFAULT);
+        }
+    }
+
     @Test void givenPresetClick_thenAspectChanges() {
         ScreenProfile next = ScreenSettings.apply(ScreenProfile.DEFAULT, "aspect:3");
         assertEquals(21.0 / 9, next.aspect(), 1e-9);

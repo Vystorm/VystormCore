@@ -19,6 +19,26 @@ class ScreenDialogsDelegationTest {
     private final Plugin owner = mock(Plugin.class);
     private final Player player = mock(Player.class);
 
+    @Test void givenSleepingPlayer_whenDialogOpens_thenThePlatformHandlesTheOriginalRequest() {
+        var request = new Vystorm.vystorm_core.compat.dialog.DialogRequest(
+                net.kyori.adventure.text.Component.text("Sleep"), java.util.List.of(), java.util.List.of(),
+                java.util.List.of(), Player::isSleeping, () -> {});
+        var config = mock(org.bukkit.configuration.file.FileConfiguration.class);
+        when(owner.getConfig()).thenReturn(config);
+        when(owner.isEnabled()).thenReturn(true);
+        when(config.getBoolean("screens.dialogs", true)).thenReturn(true);
+        when(player.isSleeping()).thenReturn(true);
+        try (var core = mockStatic(Vystorm.vystorm_core.main.class);
+             var bukkit = mockStatic(org.bukkit.Bukkit.class);
+             var registry = mockStatic(Vystorm.vystorm_core.screen.Screens.class)) {
+            core.when(Vystorm.vystorm_core.main::getPlugin).thenReturn(owner);
+            bukkit.when(org.bukkit.Bukkit::isPrimaryThread).thenReturn(true);
+            screens.open(owner, player, request);
+            verify(wrapped).open(owner, player, request);
+            registry.verifyNoInteractions();
+        }
+    }
+
     @Test void givenTheScreenWrapper_whenAPromptOpens_thenTheWrappedHandlerTakesIt() {
         Consumer<String> submit = value -> { };
         Runnable cancel = () -> { };

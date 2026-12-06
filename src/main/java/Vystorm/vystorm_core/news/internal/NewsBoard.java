@@ -73,10 +73,16 @@ public final class NewsBoard {
         String cleanTitle = clean(title, MAX_TITLE, false);
         if (cleanTitle.isEmpty()) throw new IllegalArgumentException("news title is empty");
         String cleanAuthor = clean(author, 32, false);
+        List<News.Post> previous = List.copyOf(posts);
         News.Post post = new News.Post(nextId++, now, cleanAuthor.isEmpty() ? "?" : cleanAuthor, cleanTitle, clean(text, MAX_TEXT, true));
         posts.add(post);
         prune(now, maxPosts, maxAgeDays);
-        save();
+        try { save(); } catch (IllegalStateException failure) {
+            posts.clear();
+            posts.addAll(previous);
+            nextId--;
+            throw failure;
+        }
         return post;
     }
 
@@ -89,17 +95,31 @@ public final class NewsBoard {
             if (old.id() != id) continue;
             News.Post updated = new News.Post(id, old.time(), old.author(), cleanTitle, clean(text, MAX_TEXT, true));
             posts.set(i, updated);
-            save();
+            try { save(); } catch (IllegalStateException failure) { posts.set(i, old); throw failure; }
             return Optional.of(updated);
+        }
+        return Optional.empty();
+    }
+
+    synchronized Optional<News.Post> publishUpdate(int id, String title, String text, long now, int maxPosts, int maxAgeDays) {
+        for (int i = 0; i < posts.size(); i++) {
+            if (posts.get(i).id() != id) continue;
+            News.Post old = posts.remove(i);
+            try { return Optional.of(post(old.author(), title, text, now, maxPosts, maxAgeDays)); }
+            catch (RuntimeException failure) { posts.add(i, old); throw failure; }
         }
         return Optional.empty();
     }
 
     /** Removes a post; false if there is none with that id. */
     public synchronized boolean remove(int id) {
-        boolean removed = posts.removeIf(p -> p.id() == id);
-        if (removed) save();
-        return removed;
+        for (int i = 0; i < posts.size(); i++) {
+            if (posts.get(i).id() != id) continue;
+            var old = posts.remove(i);
+            try { save(); } catch (IllegalStateException failure) { posts.add(i, old); throw failure; }
+            return true;
+        }
+        return false;
     }
 
     public synchronized Optional<News.Post> get(int id) { return posts.stream().filter(p -> p.id() == id).findFirst(); }
@@ -133,7 +153,8 @@ public final class NewsBoard {
     Path broken() { return broken; }
 
     private void save() {
-        if (file == null || broken != null) return;
+        if (file == null) return;
+        if (broken != null) throw new IllegalStateException("News file needs repair");
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.options().setHeader(List.of("Server news (/vmenu news). Written by Vystorm Core; edit in game or with /vadmin news."));
         yaml.set("next-id", nextId);
@@ -149,6 +170,7 @@ public final class NewsBoard {
             AtomicFiles.write(file, yaml);
         } catch (IOException | RuntimeException failure) {
             DebugMessages.high("[News] news.yml not saved: " + failure);
+            throw new IllegalStateException("Could not save news", failure);
         }
     }
 

@@ -35,6 +35,32 @@ chat:
   settings-hover: "点击：打开设置"
   teleported: "<gray>已传送到 {world} {x} {y} {z}。"
 
+hub:
+  inventory-tab: "背包"
+  menu-tab: "菜单"
+  settings-tab: "设置"
+  dock-tab: "界面"
+  dock-pin: "+ 界面"
+  dock-unpin: "✕ 界面"
+  dock-side-right: "右侧"
+  dock-side-left: "左侧"
+  dock-armor: "护甲"
+  gear:
+    head: "头盔"
+    chest: "胸甲"
+    legs: "护腿"
+    feet: "靴子"
+    off_hand: "副手"
+  heading: "<gold>Vystorm</gold> 菜单 » {tab}"
+  title: "Vystorm 菜单"
+  hint: "请选择标签页或装备栏位。"
+  toggle: "显示菜单指南针"
+  slot: "快捷栏位置"
+  overflow: "背包已满，原栏位物品已掉落在脚边。"
+  menu: "菜单"
+  equipment: "装备"
+  inventory: "你的背包"
+
 menu:
   screen:
     search: "搜索"
@@ -448,6 +474,8 @@ web:
     settings-not-found: "未找到设置分区或不允许访问。"
 
 pack:
+  hosting-label: "资源包托管方式"
+  hosting-description: "通过游戏端口、独立的 HTTP 端口或仅通过外部网址提供资源包。"
   admin:
     sources: "<gray>Core 找到的其他服务器资源包（<white>{count}</white>），merge.policy <white>{on}</white>："
     merge-on: "已开启"
@@ -498,12 +526,12 @@ pack:
     button-details: "<yellow>[详情]"
     hover-merge: "把这个资源包的文件放入 Vystorm 资源包"
     hover-leave: "保持为独立的资源包"
-    hover-later: "下次重启前不再询问；不会合并任何内容"
+    hover-later: "推迟 24 小时"
     hover-check: "下载一次，查看哪些文件冲突（不会合并任何内容）"
     hover-details: "打开资源包菜单"
     answered-merge: "<green>{name}：合并。Core 现在读取该资源包，然后把新的 Vystorm 资源包发送给在线玩家。"
     answered-leave: "<green>{name}：保持为独立的资源包。"
-    answered-later: "<gray>{name}：Core 会在下次重启后再次询问。在此之前不会合并任何内容。"
+    answered-later: "Core 将在 24 小时后再次询问有关 {name} 的问题。"
     merge-failed: "<red>{name} 无法合并：{reason}。Vystorm 资源包将不包含它发送。"
     policy-wins: "<yellow>你的回答已保存，但只要 resource-pack.yml 中设置了 merge.policy: {policy}，它就为所有资源包作决定。"
     checking: "<gray>正在读取一次 {name} 以比较文件（不会合并任何内容）……"
@@ -702,6 +730,20 @@ panel:
     "yes": "是"
     "no": "否"
     slow-down: "太快了 – 请稍后再试。"
+  map:
+    marker: "{label} – {direction} {distance} 米"
+    marker-here: "{label} – 就在这里"
+    more: "… 还有 {count} 个"
+    empty: "地图上没有标记。"
+    direction:
+      "n": "北"
+      "ne": "东北"
+      "e": "东"
+      "se": "东南"
+      "s": "南"
+      "sw": "西南"
+      "w": "西"
+      "nw": "西北"
 
 worlds:
   visit:
@@ -887,6 +929,7 @@ review:
   many: "<gold>[Vystorm] <gray>感谢使用 Vystorm！喜欢这些插件吗？一条简短的评价会很有帮助："
   link: "<aqua><u>[⭐ {plugin}]</u></aqua>"
 updates:
+  counts: "最新 {current} · 未知 {unknown} · 可更新 {available} · 已忽略 {ignored}"
   checking: "<gray>正在 SpigotMC 上检查更新……"
   not-yet: "<gray>尚未完成任何更新检查。请使用 /vadmin updates check。"
   disabled: "<gray>更新检查已关闭（Core 的 config.yml 中的 update-check.enabled）。"
@@ -954,6 +997,9 @@ profile:
   unknown: "<red>没有名为 {player} 的玩家在此游玩过。"
   player-menu: "{player} 的资料"
 inbox:
+  live: "在线时接收新邮件提醒"
+  expiry: "未读 · 将于 {date} 到期"
+  retention: "收件箱上限为 {limit} 条消息"
   menu-title: "📬 收件箱"
   title: "📬 收件箱"
   menu-title-unread: "📬 收件箱（{count} 条新消息）"
@@ -973,6 +1019,10 @@ inbox:
     join: "进入时提醒我有新消息"
     join-hint: "有未读消息时在聊天中显示一行可点击提示。"
 news:
+  publish-update: "作为更新发布"
+  live: "在线时接收新公告提醒"
+  too-long: "{field}最多可输入 {limit} 个字符，已超出 {excess} 个。"
+  write-failed: "新闻保存失败，请稍后重试。"
   edit-button: "编辑 #{id}"
   edit-title: "编辑新闻"
   edit-hint: "修改此公告。作者、日期和阅读状态保持不变，不会发送新的通知。"
@@ -1164,6 +1214,11 @@ commands:
         args:
           state: "开|关"
         description: "开启/关闭经典屏幕（用于光影包）"
+      pointer:
+        name: "指针"
+        args:
+          mode: "自动 auto|跟随 follow|着色器 shader"
+        description: "屏幕鼠标指针：auto、follow（用于光影包）或 shader"
       close:
         name: "关闭"
         description: "关闭你打开的屏幕"
@@ -1176,6 +1231,9 @@ commands:
   vpoll:
     description: "服务器投票"
     sub:
+      form:
+        name: "表单"
+        description: "打开投票表单"
       start:
         name: "开始"
         args:
@@ -1192,6 +1250,8 @@ commands:
         name: "结束"
         description: "结束投票并公布结果"
       cancel:
+        args:
+          id: "投票ID"
         name: "取消"
         description: "取消投票，不公布结果"
       results:
@@ -1251,6 +1311,7 @@ commands:
     description: "选择你的语言（包含所有语言的菜单）"
 
 poll:
+  write-failed: "无法保存投票更改，请稍后重试。"
   question: "<yellow>{question} <gray>（剩余 {seconds} 秒）。点击答案投票；你可以更改投票。"
   option: "<aqua>[{number}] {option}"
   voted: "<green>你的投票：{option}"
@@ -1377,6 +1438,28 @@ setup-flow:
   done: "<green>{plugin} 设置完成。可随时在 <white>/vadmin config {plugin}</white> 中修改。"
 
 screen:
+  terminal:
+    your-inventory: "你的物品栏"
+    placeholder: "搜索 …"
+    category: "类别 · {category}"
+    search: "搜索 · {query}"
+    sort-amount: "数量 ↓"
+    sort-name: "名称 A–Z"
+    capacity: "{label} · {used} / {max}"
+    up: "▲"
+    down: "▼"
+    previous-actions: "上一页操作"
+    next-actions: "下一页操作"
+    idle: "左键：一组 · 右键：一个 · 潜行加左键：转移 · 潜行加右键：选项 · 滚轮：滚动"
+    entry: "{name} × {amount}"
+    grid-size: "合成网格 {size}"
+    result: "产物"
+    recipe-search-empty: "搜索配方"
+    recipe-search: "搜索配方 · {query}"
+    craftable: "可合成 {count} 次"
+    craft-hint: "点击合成一次 · 潜行时点击以尽量多次合成"
+    recipe-hint: "点击填充材料 · 潜行加左键：全部合成 · 潜行加右键：固定目标"
+    empty: "没有匹配的物品"
   visible:
     usage: "<gray>/vadmin visible NAME <dark_gray>— 让没有隐身效果却处于隐身状态的玩家重新可见"
     not-found: "<red>{player} 不在线。"
@@ -1392,6 +1475,7 @@ screen:
     help-type: "点击输入数值"
   inventory:
     hint: "<gray>点击：与箱子中相同 · 右键：右键点击 · 潜行或关闭：退出"
+    combo-hint: "<gray>左键/右键：拿起或放下 · 潜行并点击：转移"
     list-hint: "<gray>点击一行 · 右键：右键点击 · 鼠标滚轮：滚动 · {position}"
     chest: "箱子"
     chest-hint: "<gray>以普通箱子显示此菜单：用于放入物品、Shift 点击或丢弃。"
@@ -1415,6 +1499,14 @@ screen:
   classic:
     "on": "<gray>经典屏幕已开启：屏幕悬浮在你面前，准星就是指针（适用于所有光影包）。"
     "off": "<gray>经典屏幕已关闭：菜单固定在屏幕上，带鼠标指针。"
+  pointer:
+    current: "<gray>屏幕指针：<white>{mode}</white>。用 /screen pointer auto|follow|shader 选择。"
+    auto: "<gray>屏幕指针：自动。如果光影包让指针反向移动，Core 会从你的点击中发现并切换。"
+    follow: "<gray>屏幕指针：跟随。服务器随你的视角移动指针；适用于所有光影包，略慢于鼠标。"
+    shader: "<gray>屏幕指针：着色器。指针由 Core 的着色器绘制（最流畅，需要原版着色器）。"
+    mirror: "<gray>屏幕指针：镜像。保留着色器指针，操作在两个方向上反转（适用于会停住 Core 指针的光影包）。"
+    usage: "<red>用法：/screen pointer auto|mirror|shader"
+    detected: "<yellow>你的指针反向移动（光影包？）。现在操作已在两个方向上反转。用 /screen pointer shader 恢复。"
   none: "<gray>你没有打开的屏幕。"
   refused:
     disabled: "<yellow>此服务器已关闭屏幕，将使用经典菜单。"
@@ -1447,6 +1539,14 @@ screen:
     name-title: "你的名字"
     name-label: "名字"
     name-ok: "保存"
+    panelmap:
+      title: "态势地图演示"
+      heading: "态势地图"
+      text: "你位于中心，箭头表示你的朝向。三个测试标记留在你打开演示的位置：首领在东北方 40 格，精英在西南方 300 格（地图边缘的箭头），信标在东方 8 格。页面每秒刷新一次：走动并观察地图。"
+      boss: "测试首领"
+      elite: "测试精英"
+      beacon: "信标"
+      opened: "<gray>态势地图演示已打开（{route}）；在 {seconds} 秒内每秒刷新。没有固定屏幕时显示文本行。"
     map:
       title: "<gold>地图演示"
       placeholder: "<gray>地图需要固定屏幕（已加载 Core 资源包，经典屏幕关闭）。在 Minecraft 26.3 客户端上，地图还需要在 Core 的 config.yml 中设置 screens.map-holes: true。"
@@ -1478,6 +1578,9 @@ screens-admin:
   switched-off: "<yellow>{name} 从现在起保留备用菜单。"
   switched-on: "<green>{name} 重新以屏幕显示。"
   not-listed: "<red>{name} 没有被关闭。"
+quest-placeholders:
+  tracked: "追踪任务的标识符"
+  active: "已接受任务的数量"
 placeholders:
   usage: "<gray>/vadmin placeholders [命名空间] [页码] <dark_gray>·</dark_gray> /vadmin placeholders test 文本"
   header: "<gold>占位符 <gray>– {namespaces} 个命名空间，共 {values} 个值"
@@ -1570,8 +1673,12 @@ file-menus:
   missing: "<red>没有名为 <white>{menu}</white> 的菜单。"
   cooldown: "<gray>{seconds} 秒后才能再次使用。"
   admin:
+    import-error: "导入失败。请检查分享、本地下载凭据和菜单文件。"
+    import-review: "保存 {file} 前请检查所有控制台命令及其条件。以下命令也将确认替换已有文件。"
+    import-loaded: "已加载 {file}。"
+    import-cleanup: "菜单已加载。分享仍然可用，请检查最新版本。"
     disabled: "<gray>来自文件的菜单已关闭（Core 的 config.yml 中的 <white>menus.enabled</white>）。"
-    usage: "<gray>/vadmin menus <dark_gray>·</dark_gray> /vadmin menus reload <dark_gray>– 重新读取文件夹"
+    usage: "<gray>/vadmin menus <dark_gray>·</dark_gray> /vadmin menus reload <dark_gray>– 重新读取文件夹 · /vadmin menus import ID"
     header: "<gold>来自文件的菜单 <gray>– 已加载 {loaded} 个，跳过 {skipped} 个，文件夹 {folder}"
     none: "<gray>还没有菜单文件。在 Vystorm 菜单编辑器中保存菜单，并把文件放进 <white>{folder}</white>。"
     line: "<gray>· <yellow>{id}</yellow> <dark_gray>{frame}，{widgets} 个元素</dark_gray> <gray>– /vmenu {id}，自有命令：{command}，主菜单中的图块：{tile}"
@@ -1583,6 +1690,7 @@ file-menus:
     reloaded: "<green>已重新读取菜单：加载 {loaded} 个，跳过 {skipped} 个。"
 feature-off: "<red>此功能在本服务器上已关闭。"
 switches:
+  hub-item: "为玩家提供用于打开共享菜单的指南针"
   pickers: "选择菜单：插件让玩家选择其他玩家（标签、搜索、头颅）或世界中的位置、方块、墙面、容器或实体的通用菜单"
   world-pick: "世界选择：插件让玩家看着位置、方块、墙面、容器或实体并左键点击来选择（也需要开启玩家选择）"
   known-players: "已知玩家：记录所有来过的玩家（名字、最后上线时间），让菜单也能按名字找到离线玩家。需要重启"
@@ -1622,6 +1730,7 @@ switches:
   screens: "Vystorm 界面；关闭时每个菜单显示其对话框或箱子"
   file-menus: "来自 plugins/vystorm_core/menus 文件的界面菜单"
 switch-names:
+  hub-item: "菜单指南针"
   pickers: "玩家选择"
   world-pick: "世界选择"
   known-players: "已知玩家"
@@ -1661,6 +1770,12 @@ switch-names:
   screens: "界面"
   file-menus: "文件菜单"
 config-broken-not-saved: "<red>{file} 有 YAML 错误（{problem}）。没有保存任何内容，你的文件保持原样。请修复错误后重新加载。"
+looks:
+  family: "<gray>{family} · 已预留 {used} 个状态 · 剩余 {free} 个"
+  owner: "<gray>{plugin} · 当前使用 {claims} 个外观"
+  layer: "<gray>方块外观 · 已处理 {chunks} 个区块 · 已写入 {cells} 个方块 · {errors} 个错误"
+  idle: "<gray>方块外观层当前空闲。"
+  unsupported: "<gray>此服务器不支持方块外观。"
 packets:
   usage: "<gray>/vadmin packets [sets|view]（不加参数：概览；sets：列出所有集合；view：数据包视图的详情）"
   status: "<gold>客户端方块</gold><gray>：{sets} 个集合 · {viewers} 名玩家 · {cells} 个格子 · 每名玩家每刻最多 {budget} 个格子，所有玩家合计 {total} 个"
@@ -2197,3 +2312,33 @@ game-rules:
       desc: "两个水源之间可以生成新的水源。"
 area-flags:
   denied: "{feature} 在此区域已关闭。"
+
+qol:
+  reminders-snoozed: "登录时的邮件和公告提醒已暂停 24 小时。"
+  snooze-day: "推迟 24 小时"
+  craft-waiting: "待领取：{count} × {item}。腾出背包空间后再次打开存储终端即可领取。"
+  transfer-empty: "未转移任何物品，请检查库存和目标位置的剩余空间。"
+  transfer-pending: "正在转移物品…"
+  merge-downloads: "合并后原发送方仍会提供资源包。若要只下载一次，请禁用原发送方的推送，并保留资源包文件作为合并源。"
+  visit-locked: "此世界保护方块和物品栏，退出服务器即可结束访问。"
+  offline-snapshot: "{player} · 存档存在：{snapshot} · 世界：{world} · 时间：{time}。检查标记和手持物品需要玩家在线。"
+  reset-display: "重置显示设置"
+  decline-count: "可选资源包已被拒绝 {count} 次"
+  chest-choice: "在设置中启用箱子菜单可跳过可选资源包。关闭此项即可重新尝试下载。"
+  chest: "使用箱子菜单"
+  profile-name: "请输入 1 至 40 个小写英文字母、数字、下划线或连字符。"
+  profile-exists: "配置方案 {name} 已存在，请更换名称。"
+  select-all: "选择所有分区"
+  poll-notices: "接收投票通知"
+  trade-receive: "接收交易聊天消息"
+  resume: "表单已暂停，请在十分钟内点击继续。"
+  players: "玩家"
+  polls: "投票"
+  delete-read: "删除 {count} 条已读消息？"
+  confirm-command: "{question} — 输入 {command} 确认"
+  usage: "用法：{command}"
+  cancel-poll: "取消投票？"
+  no-poll: "当前没有进行中的投票。"
+  seconds: "时长（秒）"
+  question: "问题"
+  answer: "选项 {number}"

@@ -45,6 +45,7 @@ class PackStackTest {
 
     private static Player player() {
         Player player = mock(Player.class);
+        when(player.getPersistentDataContainer()).thenReturn(mock(org.bukkit.persistence.PersistentDataContainer.class));
         when(player.getUniqueId()).thenReturn(UUID.randomUUID());
         when(player.getName()).thenReturn("Tester");
         when(player.isOnline()).thenReturn(true);
@@ -54,6 +55,8 @@ class PackStackTest {
     /** Core plugin mock whose logger records every line. */
     private static Plugin core(List<LogRecord> log) {
         Plugin core = mock(Plugin.class);
+        when(core.namespace()).thenReturn("vystorm_core");
+        when(core.getConfig()).thenReturn(new org.bukkit.configuration.file.YamlConfiguration());
         Logger logger = Logger.getAnonymousLogger();
         logger.setUseParentHandlers(false);
         logger.addHandler(new Handler() {
@@ -173,6 +176,8 @@ class PackStackTest {
             assertEquals("ignored", ResourcePacks.removedByOther(player, true));
             ResourcePacks.publish(build("A"), 1);
             ResourcePacks.status(player, ResourcePacks.packId(), Status.DECLINED);
+            assertEquals(1, ResourcePacks.declines);
+            assertTrue(log.stream().noneMatch(r -> r.getLevel().equals(java.util.logging.Level.WARNING) && r.getMessage().contains("DECLINED")));
             assertEquals("ignored", ResourcePacks.removedByOther(player, true));
             verify(scheduler, never()).runTaskLater(any(Plugin.class), any(Runnable.class), anyLong());
         });
@@ -240,6 +245,8 @@ class PackStackTest {
     @Test
     void givenIncludeAndModuleWithSamePath_whenBuilt_thenModuleWinsAndConflictListed() throws Exception {
         Plugin core = mock(Plugin.class);
+        when(core.namespace()).thenReturn("vystorm_core");
+        when(core.getConfig()).thenReturn(new org.bukkit.configuration.file.YamlConfiguration());
         AssetRegistry registry = new AssetRegistry();
         registry.register(core, "vystorm_screens", List.of("vystorm_screens"), Map.of("assets/minecraft/shaders/core/text.vsh", "core".getBytes(StandardCharsets.UTF_8)), 0);
         PackInclude.Result include = new PackInclude.Result(Map.of("assets/minecraft/shaders/core/text.vsh", "owner".getBytes(StandardCharsets.UTF_8),

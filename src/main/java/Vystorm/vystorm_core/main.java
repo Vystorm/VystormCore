@@ -104,6 +104,7 @@ public void onEnable() {
                 // Localized root aliases follow on the first tick (server fully started, every plugin's own labels exist).
                 CoreCommands.start(this);
                 polls = new PollService(this);
+                polls.registerMenu(api);
         });
         listener.register(this);
         startupGuis.register(api);
@@ -121,7 +122,10 @@ public void onEnable() {
         start("Player picker", () -> Vystorm.vystorm_core.picker.Pickers.start(this));
         start("Placeholders", () -> Vystorm.vystorm_core._advancedMethods.placeholderHandler.internal.PlaceholderRuntime.start(this, api));
         // Screen menus from plugins/vystorm_core/menus (0.65.0); a broken file is skipped, never a reason to stop.
+        start("Quests", () -> Vystorm.vystorm_core.quest.internal.QuestRuntime.start(this, api));
         start("File menus", () -> Vystorm.vystorm_core.menus.internal.FileMenuService.start(this, api));
+        // Blockbench models on mobs (0.75.0): display entities riding the mob
+        start("Mob models", () -> { Vystorm.vystorm_core.model.Models.start(this, null); Vystorm.vystorm_core.model.Models.useBackend(getConfig().getString("models.backend", "own")); });
         // Nach /reload oder Plugman: Daten bereits eingeloggter Spieler laden.
         for (Player player : getServer().getOnlinePlayers()) {
             try { api.player().loadPlayer(player.getUniqueId()); }
@@ -134,6 +138,15 @@ public void onEnable() {
         RuntimeContextHub.get().register(this, new WorldEnvironmentContextProvider());
         RuntimeActionHub.get().register(this, new PlayerActivityActionHandler(playerActivity));
         ResourcePacks.initialize();
+        var packLang = Vystorm.vystorm_core.lang.Localization.get().core();
+        api.settings().register(this, Vystorm.vystorm_core._uiMethods.settings.SettingsSection.player("pack-menus", packLang.ref("qol.chest"), packLang.ref("qol.chest-choice"),
+                java.util.List.of(Vystorm.vystorm_core._uiMethods.settings.Setting.toggle("chest-menus", packLang.ref("qol.chest"), packLang.ref("qol.chest-choice"),
+                        p -> Vystorm.vystorm_core._uiMethods.settings.PlayerPrefs.bool(this, p, "chest-menus", false), (p, value) -> {
+                            Vystorm.vystorm_core._uiMethods.settings.PlayerPrefs.setBool(this, p, "chest-menus", value);
+                            if (!value) ResourcePacks.ensurePack(p);
+                            return null;
+                        }))));
+        start("Menu hub", () -> Vystorm.vystorm_core.hub.internal.HubItemListener.start(this, api));
         // Vystorm Screens (0.57.0): a failure here must never take the rest of Core down.
         try { ScreenShader.register(this); startScreens(); }
         catch (RuntimeException | LinkageError screensFailed) { getLogger().log(Level.SEVERE, "Vystorm Screens could not start; menus fall back to the classic ones", screensFailed); }
@@ -147,6 +160,7 @@ public void onEnable() {
         start("Client blocks", () -> Vystorm.vystorm_core.packet.ClientBlocks.initialize(this));
         // Packet view (0.73.0): only a listener here; self-test and handlers once a plugin registers a layer
         start("Packet view", () -> Vystorm.vystorm_core.packet.PacketView.initialize(this));
+        start("Item display lifecycle", () -> Vystorm.vystorm_core.display.internal.ItemDisplays.start(this));
         mythicItemDrops = MythicItemDrops.start(this);
         RegionService.get();
         start("Managed worlds", () -> WorldsPlatform.start(this));
@@ -202,12 +216,26 @@ static boolean mapWidgetsDrawable(org.bukkit.entity.Player player) {
 private void startScreens() {
     ScreenRuntime runtime = new ScreenRuntime(this,
             new ScreenEntities.Bukkit(this), System::currentTimeMillis,
-            p -> ResourcePacks.hasRequiredAssets(p, AssetRequirement.of(ScreenShader.MODULE)),
+            p -> ResourcePacks.hasRequiredAssets(p, AssetRequirement.of(ScreenShader.MODULE))
+                    && !Vystorm.vystorm_core._uiMethods.settings.PlayerPrefs.bool(this, p, "chest-menus", false),
             p -> PlayerPrefs.bool(this, p, "screen.classic", false),
             task -> getServer().getScheduler().runTaskLater(this, task, 2L));
     runtime.useMaps(new ScreenMapFrames.Packets());
+    // 0.76.0: shader packs replace Core's pointer shader and the pointer moves against the mouse; such players are
+    // noticed by their clicks (or choose with /screen pointer) and get a pointer the server moves
+    runtime.followPointer(
+            p -> false, // 0.79.2: owner: the server-moved pointer did not work with shader packs; detection mirrors the axes instead
+            p -> "auto".equals(PlayerPrefs.text(this, p, "screen.pointer", "auto")),
+            p -> {
+                PlayerPrefs.setText(this, p, "screen.pointer", "mirror");
+                Vystorm.vystorm_core.lang.Localization.get().core().send(p, "screen.pointer.detected");
+            });
     // 0.66.2: the wheel notches of one tick become one Scroll and one relayout
+    // 0.79.0: owner: with a shader pack the server-moved pointer stood still; read the shader glyph mirrored instead
+    runtime.mirrorPointer(p -> { String m = PlayerPrefs.text(this, p, "screen.pointer", "auto"); return "mirror".equals(m) || "follow".equals(m); }); // "follow" was stored by the 0.76 detection
     runtime.coalesceWheel(task -> getServer().getScheduler().runTask(this, task));
+    // 0.77.0: parked (PINNED) players raise no PlayerMoveEvent: hand changed rotations to the hover once per tick
+    getServer().getScheduler().runTaskTimer(this, runtime::followRotations, 1L, 1L);
     // 0.74.0: no hotbar, hearts, XP bar or held item over PINNED screens (the client alone is told "spectator")
     runtime.hideHudWhen(() -> getConfig().getBoolean("screens.hide-hud", true),
             task -> { if (isEnabled()) getServer().getScheduler().runTask(this, task); });
@@ -247,8 +275,12 @@ private void startScreens() {
     catch (ReflectiveOperationException | LinkageError noInput) { }
     for (World world : getServer().getWorlds()) runtime.sweep(world.getEntities());
     ScreenDemo.register(this);
-    getServer().getPluginManager().registerEvents(new InventoryScreens(this), this);
+    InventoryScreens inventories = new InventoryScreens(this);
+    getServer().getPluginManager().registerEvents(inventories, this);
+    InventoryScreens.install(inventories);
     HudRuntime.install(this, main::packApplied);
+    Vystorm.vystorm_core.screen.internal.DockRuntime.install(this, main::packApplied);   // 0.82.0 HUD dock
+    Vystorm.vystorm_core.screen.internal.DockRuntime.get().hideWhile(p -> ScreenRuntime.get().session(p).isPresent());
     getServer().getPluginManager().registerEvents(new MenuShortcut(System::currentTimeMillis,
             () -> getConfig().getBoolean("menu.sneak-click-shortcut", false),
             p -> ScreenRuntime.get().session(p).isPresent() || Vystorm.vystorm_core.picker.internal.WorldPickRuntime.picking(p)), this);
@@ -257,8 +289,12 @@ private void startScreens() {
 @Override
 @SuppressWarnings("deprecation")
 public void onDisable() {
+     Vystorm.vystorm_core.quest.internal.QuestRuntime.stop();
+     try { Vystorm.vystorm_core.hub.internal.HubItemListener.stop(); }
+     catch (RuntimeException | LinkageError failure) { DebugMessages.high("[Hub] Closing inventories failed", failure); }
      try { Vystorm.vystorm_core.picker.Pickers.shutdown(); } catch (RuntimeException | LinkageError ignored) { }
-     try { ScreenRuntime.uninstall(); } catch (RuntimeException | LinkageError ignored) { }
+     try { InventoryScreens.shutdown(); ScreenRuntime.uninstall(); } catch (RuntimeException | LinkageError ignored) { }
+     try { Vystorm.vystorm_core.model.Models.shutdown(); } catch (RuntimeException | LinkageError ignored) { }
         try { TraceLifecycle.stop(); } catch (RuntimeException | LinkageError ignored) { }
         try { Vystorm.vystorm_core.survey.WorldSurvey.shutdown(); }
         catch (RuntimeException | LinkageError failure) { DebugMessages.high("[main] World survey stop failed", failure); }
@@ -276,10 +312,12 @@ public void onDisable() {
         catch (RuntimeException | LinkageError failure) { DebugMessages.high("[main] Known players not saved", failure); }
         CoreMetrics.stop();
         WorldEvents.get().close();
+     Vystorm.vystorm_core.display.internal.ItemDisplays.shutdown();
      ClientBiomes.shutdown();
      ClientChunks.shutdown();
      Visuals.shutdown();
      try { Vystorm.vystorm_core.packet.ClientBlocks.shutdown(); } catch (RuntimeException | LinkageError ignored) { }
+     Vystorm.vystorm_core.packet.internal.looks.LookRuntime.shutdown();
      try { Vystorm.vystorm_core.packet.PacketView.shutdown(); } catch (RuntimeException | LinkageError ignored) { }
      LicensedModules.shutdown();
      if (mythicItemDrops != null) mythicItemDrops.close();
@@ -351,8 +389,10 @@ private void registerOwnConfig() {
                                 // a switch changed: the players get their command list again (completion follows at once)
                                 if (!switchesBefore.equals(Vystorm.vystorm_core.lifecycle.CoreSwitches.off())) CoreCommands.refresh();
                                 applyStartSwitches();
+                                Vystorm.vystorm_core.hub.internal.HubItemListener.reload(this,api);
                                 Vystorm.vystorm_core._advancedMethods.placeholderHandler.internal.PlaceholderRuntime.configure(this);
                                 Vystorm.vystorm_core.menus.FileMenus.reload();
+                                Vystorm.vystorm_core.model.Models.useBackend(getConfig().getString("models.backend", "own"));
                                 Vystorm.vystorm_core.survey.WorldSurvey.configure(this, getConfig());
                                 Vystorm.vystorm_core._coreMethods.eventRegulator.EventStages.shared().configure(getConfig().getConfigurationSection("event-order")); });
                 for (String lootFile : LootTableConfig.CORE_FILES)
@@ -389,7 +429,7 @@ private void applyStartSwitches() {
                 if (updates) start("Update check", () -> Vystorm.vystorm_core.lifecycle.UpdateChecker.start(this));
                 else Vystorm.vystorm_core.lifecycle.UpdateChecker.stop();
         }
-        boolean reviews = getConfig().getBoolean("review-reminder.enabled", true);
+        boolean reviews = getConfig().getBoolean("review-reminder.enabled", false);
         if (reviews != Vystorm.vystorm_core.lifecycle.ReviewReminder.running()) {
                 if (reviews) start("Review reminder", () -> Vystorm.vystorm_core.lifecycle.ReviewReminder.start(this));
                 else Vystorm.vystorm_core.lifecycle.ReviewReminder.stop();
@@ -407,6 +447,13 @@ private void declareSwitches() {
                 if (declared) ConfigEditor.feature(this, path, label, description);
                 else ConfigEditor.label(this, path, label, description);
         });
+        ConfigEditor.activation(this, "pack-public-address", SettingPolicy.Activation.RESTART);
+        ConfigEditor.label(this, "http.mode", lang.ref("pack.hosting-label"), lang.ref("pack.hosting-description"));
+        var hostingModes = new java.util.LinkedHashMap<String, String>();
+        for (String mode : java.util.List.of("game-port", "own-port", "off")) hostingModes.put(mode, mode);
+        ConfigEditor.choices(this, "http.mode", hostingModes);
+        ConfigEditor.activation(this, "http.mode", SettingPolicy.Activation.RESTART);
+        ConfigEditor.register(this, "resource-pack.yml", null, false);
         ConfigEditor.activation(this, "metrics", SettingPolicy.Activation.RESTART);
 }
 

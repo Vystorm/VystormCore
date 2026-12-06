@@ -96,6 +96,10 @@ public final class ResourcePacks {
     private static volatile List<AssetRegistry.Module> builtModules = List.of();
     private static volatile Published published;
     private static volatile List<String> conflicts = List.of();
+    private static volatile String activeMode = "off";
+    private static String requestedMode = "game-port";
+    private static PaperPackListener gameListener;
+    private static int gamePort;
     private static volatile HttpServer http;
     private static volatile Listener listener;
 
@@ -118,6 +122,14 @@ public final class ResourcePacks {
         for (String module : requirement.modules()) if (!ASSETS.hasModule(module)) return false;
         return true;
     }
+
+    /**
+     * Whether Core sends its resource pack to players ({@code resource-pack.yml enabled}). When it does not, features that
+     * check a player's pack treat everyone as having it (the owner ships the pack another way).
+     *
+     * @since 0.82.0
+     */
+    public static boolean sendsPack() { Settings s = settings; return s != null && s.enabled(); }
 
     /** Sendet das Pack falls nötig; das Ergebnis endet in LOADED, DECLINED oder FAILED. Server-Thread. */
     public static CompletionStage<PackState> ensurePack(Player player) {
@@ -167,14 +179,49 @@ public final class ResourcePacks {
 
     public static Optional<String> url() {
         Published current = published;
-        return url(settings, current == null ? null : current.sha1(), serverIp());
+        return url(endpoint(null), current == null ? null : current.sha1(), serverIp());
+    }
+
+    private static Settings endpoint(Player player) {
+        return endpoint(settings, activeMode, gamePort, player);
+    }
+
+    static Settings endpoint(Settings s, String transport, int port, Player player) {
+        if (s == null || transport.equals("own-port") || transport.equals("external")) return s;
+        String address = s.publicHost();
+        boolean game = transport.equals("game-port");
+        int usePort = port;
+        if (game && player != null) {
+            try {
+                InetSocketAddress virtual = player.getVirtualHost();
+                if (virtual != null) address = handshakeHost(virtual.getHostString(), address);
+                // the port the player connected to (port forwarding or a proxy in front may differ from the bound port)
+                if (virtual != null && virtual.getPort() > 0 && virtual.getPort() <= 65535) usePort = virtual.getPort();
+            } catch (RuntimeException | LinkageError unavailable) { /* use the configured address */ }
+        }
+        return new Settings(s.enabled(), s.sendOnJoin(), s.required(), s.prompt(), s.packFormat(), s.publicUrl(),
+                game, s.bind(), usePort, address);
+    }
+
+    static String handshakeHost(String name, String fallback) {
+        if (name == null || name.isBlank()) return fallback;
+        try {
+            String host = bracketIpv6(name);
+            var uri = java.net.URI.create("http://" + host);
+            if (host.equalsIgnoreCase(uri.getHost()) && !isWildcard(host)) return host;
+        } catch (IllegalArgumentException invalid) { /* invalid virtual host */ }
+        return fallback;
+    }
+
+    private static String bracketIpv6(String host) {
+        return host.indexOf(':') >= 0 && !host.startsWith("[") ? "[" + host + "]" : host;
     }
 
     static Optional<String> url(Settings s, String sha1, String serverIp) {
         if (s == null || sha1 == null) return Optional.empty();
         if (!s.publicUrl().isBlank()) return Optional.of(s.publicUrl());
         if (!s.httpEnabled()) return Optional.empty();
-        return Optional.of("http://" + host(s, serverIp) + ":" + s.port() + "/vystorm-pack-" + sha1 + ".zip");
+        return Optional.of("http://" + bracketIpv6(host(s, serverIp)) + ":" + s.port() + "/vystorm-pack-" + sha1 + ".zip");
     }
 
     /** Öffentlicher Host: {@code http.public-host}, sonst {@code server-ip} (außer Wildcard), sonst {@code localhost}. */
@@ -190,7 +237,7 @@ public final class ResourcePacks {
     static boolean unreachableForRemoteClients(Settings s, String serverIp) {
         if (s == null || !s.enabled() || !s.publicUrl().isBlank() || !s.httpEnabled()) return false;
         String host = host(s, serverIp).toLowerCase(Locale.ROOT);
-        return host.equals("localhost") || host.startsWith("127.") || host.equals("::1");
+        return host.equals("localhost") || host.startsWith("127.") || host.equals("::1") || host.equals("[::1]") || isWildcard(host);
     }
 
     private static String serverIp() {
@@ -198,10 +245,17 @@ public final class ResourcePacks {
     }
 
     private static boolean send(Player player) {
-        Settings s = settings;
+        if (gameListener != null && knownHub()) fallback(main.getPlugin(), "proxy hub detected");
+        Settings s = endpoint(player);
         Published current = published;
         if (s == null || !s.enabled() || current == null) return false;
-        Optional<String> url = url(s, current.sha1(), serverIp());
+        String serverIp = serverIp();
+        if (!s.required() && Vystorm.vystorm_core._uiMethods.settings.PlayerPrefs.bool(main.getPlugin(), player, "chest-menus", false)) return false;
+        if (unreachableForRemoteClients(s, serverIp)) {
+            var address = player.getAddress();
+            if (address == null || address.getAddress() == null || !address.getAddress().isLoopbackAddress()) return false;
+        }
+        Optional<String> url = url(s, current.sha1(), serverIp);
         if (url.isEmpty()) return false;
         SENT_HASH.put(player.getUniqueId(), current.sha1());
         setState(player, PackState.DOWNLOADING);
@@ -525,7 +579,7 @@ public final class ResourcePacks {
         for (String conflict : conflicts) log.warning("[ResourcePacks] Asset conflict " + conflict);
         if (changed) log.info("[ResourcePacks] Pack " + built.sha1().substring(0, 10) + " with " + built.files() + " files from "
                 + ASSETS.modules().size() + " modules" + url().map(u -> " at " + u).orElse(" (no URL configured)")
-                + (servesItself(settings) && http == null ? "; the built-in HTTP server is not running, so clients cannot download it from there" : ""));
+                + (servesItself(settings) && !requestedMode.equals("off") && gameListener == null && http == null ? "; the built-in HTTP server is not running, so clients cannot download it from there" : ""));
         if (!changed) return true;
         Settings s = settings;
         for (Player player : Bukkit.getOnlinePlayers()) {
@@ -568,7 +622,12 @@ public final class ResourcePacks {
         YamlConfiguration yaml = loadSettingsYaml(new File(core.getDataFolder(), "resource-pack.yml").toPath(), core.getLogger());
         Settings raw = new Settings(yaml.getBoolean("enabled"), yaml.getBoolean("send-on-join"), yaml.getBoolean("required"), yaml.getString("prompt", ""),
                 yaml.getInt("pack-format"), yaml.getString("public-url", ""), yaml.getBoolean("http.enabled"), yaml.getString("http.bind", "0.0.0.0"),
-                yaml.getInt("http.port"), yaml.getString("http.public-host", ""));
+                yaml.getInt("http.port"), yaml.getString("http.public-host", "").isBlank() ? core.getConfig().getString("pack-public-address", "") : yaml.getString("http.public-host"));
+        requestedMode = requestedMode(yaml);
+        if (!List.of("game-port", "own-port", "off").contains(requestedMode)) {
+            core.getLogger().warning("[ResourcePacks] Unknown http.mode '" + requestedMode + "', using own-port");
+            requestedMode = "own-port";
+        }
         exclusive = yaml.getBoolean("exclusive", false);
         long maxMb = Math.max(1, Math.min(1024, yaml.getLong("merge.max-size-mb", 100)));
         String policyValue = yaml.getString("merge.policy", "ask");
@@ -601,6 +660,7 @@ public final class ResourcePacks {
         yaml.addDefault("pack-format", DEFAULT_PACK_FORMAT);
         yaml.addDefault("public-url", "");
         yaml.addDefault("http.enabled", true);
+        yaml.addDefault("http.mode", "game-port");
         yaml.addDefault("http.bind", "0.0.0.0");
         yaml.addDefault("http.port", DEFAULT_PORT);
         yaml.addDefault("http.public-host", "");
@@ -655,6 +715,17 @@ public final class ResourcePacks {
         }
         String bind = s.bind() == null || s.bind().isBlank() ? "0.0.0.0" : s.bind().trim();
         String publicHost = s.publicHost() == null ? "" : s.publicHost().trim();
+        if (!publicHost.isEmpty()) {
+            try {
+                var address = java.net.URI.create("http://" + publicHost);
+                if (address.getHost() == null || address.getPort() != -1 || address.getUserInfo() != null
+                        || !address.getRawPath().isEmpty() || address.getQuery() != null || address.getFragment() != null)
+                    throw new IllegalArgumentException();
+            } catch (IllegalArgumentException invalid) {
+                problems.add("The public pack hostname must be a hostname without a port or path; using server-ip");
+                publicHost = "";
+            }
+        }
         String prompt = s.prompt() == null ? "" : s.prompt();
         return new Settings(s.enabled(), s.sendOnJoin(), s.required(), prompt, format, publicUrl, s.httpEnabled(), bind, port, publicHost);
     }
@@ -665,7 +736,85 @@ public final class ResourcePacks {
         return path.equals("/vystorm-pack-" + current.sha1() + ".zip") ? current.zip() : null;
     }
 
+    static String requestedMode(YamlConfiguration yaml) {
+        // Bukkit's YAML reader also accepts an unquoted "off" as boolean false.
+        if (Boolean.FALSE.equals(yaml.get("http.mode"))) return "off";
+        return yaml.getString("http.mode", "game-port").trim().toLowerCase(Locale.ROOT);
+    }
+
+    static String mode(String requested, boolean enabled, String publicUrl, boolean proxy) {
+        if (!publicUrl.isBlank()) return "external";
+        if (!enabled || requested.equals("off")) return "off";
+        return proxy && requested.equals("game-port") ? "own-port" : requested;
+    }
+
+    private static boolean knownHub() {
+        var network = Vystorm.vystorm_core.network.paper.PaperNetwork.network();
+        return network.connected() || !network.serverName().isBlank();
+    }
+
+    private static boolean proxyConfigured(Plugin core) {
+        var config = core.getConfig();
+        String networkMode = config.getString("network.enabled", "auto").trim().toLowerCase(Locale.ROOT);
+        if (knownHub() || List.of("true", "on", "yes").contains(networkMode)
+                || !config.getString("network.hub.host", "").isBlank()) return true;
+        var root = core.getDataFolder().getAbsoluteFile().getParentFile().getParentFile();
+        return proxyFlag(new File(root, "spigot.yml"), "settings.bungeecord")
+                || proxyFlag(new File(root, "config/paper-global.yml"), "proxies.velocity.enabled", "proxies.proxy-protocol");
+    }
+
+    private static boolean proxyFlag(File file, String... paths) {
+        if (!file.isFile()) return false;
+        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
+        for (String path : paths) if (yaml.getBoolean(path)) return true;
+        return false;
+    }
+
     private static void startHttp(Plugin core) {
+        Settings s = settings;
+        boolean proxy = servesItself(s) && requestedMode.equals("game-port") && proxyConfigured(core);
+        activeMode = s.enabled() ? mode(requestedMode, s.httpEnabled(), s.publicUrl(), proxy) : "off";
+        if (proxy) core.getLogger().info("[ResourcePacks] Proxy owns the public game port; using own-port");
+        if (activeMode.equals("game-port")) {
+            try {
+                gamePort = Bukkit.getPort();
+                gameListener = new PaperPackListener(gamePort, path -> serve(published, path), reason -> {
+                    if (core.isEnabled()) Bukkit.getScheduler().runTask(core, () -> {
+                        if (gameListener == null) return;
+                        fallback(core, reason);
+                        if (http != null) {
+                            for (Player player : Bukkit.getOnlinePlayers())
+                                if (state(player) == PackState.DOWNLOADING) send(player);
+                        }
+                    });
+                });
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
+                fallback(core, unavailable.toString());
+                return;
+            }
+        } else if (activeMode.equals("own-port")) startOwnHttp(core);
+        logMode(core);
+    }
+
+    private static void fallback(Plugin core, String reason) {
+        if (gameListener != null) gameListener.close();
+        gameListener = null;
+        if (reason != null && (reason.contains("ClassNotFoundException") || reason.contains("NoClassDefFoundError")))
+            // expected on Spigot and other servers without the Paper network hook: not a problem, just the other transport
+            core.getLogger().info("[ResourcePacks] This server has no Paper network hook; the pack is hosted on its own HTTP port");
+        else core.getLogger().warning("[ResourcePacks] Game-port hosting unavailable (" + reason + "); trying own-port");
+        activeMode = "own-port";
+        startOwnHttp(core);
+        logMode(core);
+    }
+
+    private static void logMode(Plugin core) {
+        String address = activeMode.equals("game-port") ? "http://<join-host>:" + gamePort + "/vystorm-pack-<sha1>.zip"
+                : url(endpoint(null), "<sha1>", serverIp()).orElse("(no URL)");
+        core.getLogger().info("[ResourcePacks] Pack hosting " + activeMode + " " + address);
+    }
+
+    private static void startOwnHttp(Plugin core) {
         Settings s = settings;
         if (!s.enabled() || !s.httpEnabled() || !s.publicUrl().isBlank()) return;
         try {
@@ -675,10 +824,14 @@ public final class ResourcePacks {
                 try (exchange) {
                     String method = exchange.getRequestMethod();
                     if (!"GET".equals(method) && !"HEAD".equals(method)) { exchange.sendResponseHeaders(405, -1);return; }
-                    byte[] body = serve(published, exchange.getRequestURI().getPath());
+                    byte[] body = serve(published, exchange.getRequestURI().toASCIIString());
                     if (body == null) { exchange.sendResponseHeaders(404, -1);return; }
                     exchange.getResponseHeaders().add("Content-Type", "application/zip");
-                    if ("HEAD".equals(method)) { exchange.sendResponseHeaders(200, -1);return; }
+                    if ("HEAD".equals(method)) {
+                        exchange.getResponseHeaders().set("Content-Length", Integer.toString(body.length));
+                        exchange.sendResponseHeaders(200, -1);
+                        return;
+                    }
                     exchange.sendResponseHeaders(200, body.length);
                     try (OutputStream out = exchange.getResponseBody()) { out.write(body); }
                 }
@@ -689,6 +842,8 @@ public final class ResourcePacks {
             core.getLogger().warning("[ResourcePacks] HTTP server on port " + s.port() + " could not start (" + failure.getMessage()
                     + "); set http.port or public-url in resource-pack.yml");
             http = null;
+            activeMode = "off";
+            return;
         }
         if (unreachableForRemoteClients(s, serverIp()))
             core.getLogger().warning("[ResourcePacks] The pack URL points to '" + host(s, serverIp()) + "' and cannot be reached by remote players."
@@ -759,7 +914,12 @@ public final class ResourcePacks {
         if (packId != null && !packId.equals(PACK_ID)) return false;
         PackState state = map(status);
         setState(player, state);
-        if (state == PackState.FAILED || state == PackState.DECLINED) notifyProblem(player, status);
+        if (status == PlayerResourcePackStatusEvent.Status.DECLINED && settings != null && !settings.required()) {
+            declines++;
+            var lang = Vystorm.vystorm_core.lang.Localization.get().core();
+            Vystorm.vystorm_core.compat.PlatformCompat.sendMessage(player, lang.component(player, "qol.chest-choice")
+                    .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/vsettings vystorm_core:pack-menus")));
+        } else if (state == PackState.FAILED || state == PackState.DECLINED) notifyProblem(player, status);
         return true;
     }
 
@@ -779,8 +939,18 @@ public final class ResourcePacks {
                 + ". This player gets chest menus instead of screens and no HUD window until the pack loads.";
     }
 
+    static int declines;
+    private static final java.util.Map<String, Long> lastWarning = new java.util.HashMap<>();
+
     private static void notifyProblem(Player player, PlayerResourcePackStatusEvent.Status status) {
-        logger().warning(problemLine(player.getName(), status.name(), url().orElse("")));
+        Published current = published;
+        String url = url(endpoint(player), current == null ? null : current.sha1(), serverIp()).orElse("");
+        String cause = status.name() + "|" + url;
+        long now = System.currentTimeMillis();
+        if (now - lastWarning.getOrDefault(cause, 0L) >= 60_000) {
+            lastWarning.put(cause, now);
+            logger().warning(problemLine(player.getName(), status.name(), url));
+        }
         Settings s = settings;
         if (s == null || s.required()) return; // required: der Client wird ohnehin getrennt
         var lang = Vystorm.vystorm_core.lang.Localization.get().core();
@@ -794,6 +964,12 @@ public final class ResourcePacks {
      * Core-intern (wird in {@code onDisable} aufgerufen); registrierte Assets bleiben erhalten.
      */
     public static synchronized void shutdown() {
+        declines = 0;
+        lastWarning.clear();
+        if (gameListener != null) gameListener.close();
+        gameListener = null;
+        activeMode = "off";
+        requestedMode = "game-port";
         HttpServer server = http;
         http = null;
         if (server != null) server.stop(0);
@@ -822,7 +998,7 @@ public final class ResourcePacks {
     }
 
     /** Nur für Tests: setzt Einstellungen ohne Dateizugriff. */
-    static void configureForTest(Settings s) { settings = s; }
+    static void configureForTest(Settings s) { settings = s; activeMode = "own-port"; }
 
     /** Nur für Tests: {@code exclusive} ohne Dateizugriff. */
     static void exclusiveForTest(boolean on) { exclusive = on; }

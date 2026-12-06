@@ -69,6 +69,26 @@ class FileMenuServiceTest {
     }
 
     @Test
+    void givenAuthoredPages_whenBuildingChest_thenKeepVisibleLabelsAndOnlyTheCurrentPagesActions() throws Exception {
+        file("pages.json", menu("pages", """
+                "pages":2,"widgets":[
+                    {"type":"label","id":"guide","text":"Instructions"},
+                    {"type":"button","id":"first","when":{"page":1}},
+                    {"type":"button","id":"second","when":{"page":2},"click":{"actions":[{"message":"Page {page}/{pages}"}]}},
+                    {"type":"label","id":"hidden","when":{"permission":"admin"}}
+                ]"""));
+        assertEquals(1, service.reload(), service.errors().toString());
+        var menu = service.menu("pages");
+        for (int page : List.of(1, 2)) assertEquals(List.of("guide", page == 1 ? "first" : "second"),
+                FileMenuService.chestEntries(menu, page, String::isEmpty).stream().map(MenuFile.Widget::id).toList());
+        var viewer = player("Reader");
+        service.click(viewer, menu, menu.widget("second"), false, 2, () -> {});
+        var message = ArgumentCaptor.forClass(net.kyori.adventure.text.Component.class);
+        verify(viewer).sendMessage(message.capture());
+        assertEquals("Page 2/2", net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(message.getValue()));
+    }
+
+    @Test
     void givenGoodAndBrokenFiles_whenLoaded_thenTheBrokenOneIsSkippedAndTheOthersRegistered() throws Exception {
         file("main.json", FileMenuLayoutTest.resource("main.json"));
         file("locks-general.json", FileMenuLayoutTest.resource("locks-general.json"));

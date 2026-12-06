@@ -76,6 +76,38 @@ class ApiCompatibilityTest {
         assertTrue(newAbstract.isEmpty(), "Neue abstrakte Methoden in bestehenden Interfaces (default nötig):\n" + String.join("\n", newAbstract));
     }
 
+    @Test
+    void inventoryScreenFallbackRemainsAnOverridableManagerDefault() throws Exception {
+        assertTrue(Vystorm.vystorm_core.screen.ScreensInterface.class
+                .getMethod("keepAsChest", org.bukkit.inventory.Inventory.class).isDefault());
+    }
+
+    @Test
+    void givenTerminalManager_whenOverridden_thenUseReplacement() throws Exception {
+        var owner = org.mockito.Mockito.mock(org.bukkit.plugin.Plugin.class);
+        var player = org.mockito.Mockito.mock(org.bukkit.entity.Player.class);
+        var actions = org.mockito.Mockito.mock(Vystorm.vystorm_core.screen.StorageTerminal.Actions.class);
+        var spec = new Vystorm.vystorm_core.screen.StorageTerminal(actions);
+        var type = Vystorm.vystorm_core.screen.ScreensInterface.class;
+        assertTrue(type.getMethod("openTerminal",org.bukkit.plugin.Plugin.class,org.bukkit.entity.Player.class,spec.getClass()).isDefault());
+        assertTrue(type.getMethod("refreshTerminal",org.bukkit.plugin.Plugin.class,org.bukkit.entity.Player.class).isDefault());
+        assertTrue(type.getMethod("terminalGrid",org.bukkit.plugin.Plugin.class,org.bukkit.entity.Player.class).isDefault());
+        assertEquals(java.util.Optional.of("0.78.0"),Vystorm.vystorm_core.CoreApi.since(Vystorm.vystorm_core.CoreApi.Capability.STORAGE_TERMINAL));
+        var defaults = Vystorm.vystorm_core.screen.ScreensInterface.DEFAULT;
+        assertTrue(defaults.terminalGrid(owner,player).isEmpty());
+        defaults.openTerminal(owner,player,spec);
+        org.mockito.Mockito.verify(actions).chest(player);
+        try (var core = org.mockito.Mockito.mockStatic(Vystorm.vystorm_core.main.class)) {
+            var api = new Vystorm.vystorm_core.API("test");
+            var gui = org.mockito.Mockito.mock(Vystorm.vystorm_core._uiMethods.autoGui.GuiInteface.class);
+            var replacement = org.mockito.Mockito.mock(type);
+            org.mockito.Mockito.when(gui.screens()).thenReturn(replacement);
+            api.overrideGuiHandler(gui);
+            api.gui().screens().openTerminal(owner,player,spec);
+            org.mockito.Mockito.verify(replacement).openTerminal(owner,player,spec);
+        }
+    }
+
     private static List<String> currentClassNames() throws IOException {
         Set<String> names = new TreeSet<>();
         // The public native-dialog API now lives in the optional adapter source set, the proxy entry classes

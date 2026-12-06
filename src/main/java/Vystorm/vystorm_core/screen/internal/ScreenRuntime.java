@@ -1,5 +1,7 @@
 package Vystorm.vystorm_core.screen.internal;
 
+import static Vystorm.vystorm_core.screen.internal.ScreenLayoutDiff.hasBox;
+
 import Vystorm.vystorm_core.compat.PlatformCompat;
 import Vystorm.vystorm_core.screen.ScreenInput;
 import Vystorm.vystorm_core.screen.ScreenLayout;
@@ -60,16 +62,17 @@ public final class ScreenRuntime {
 
     private static ScreenRuntime instance;
 
-    /** Width of a line in the default Minecraft font, in text pixels (estimate: 6 px per glyph, narrow glyphs less). */
+    /** Advance of one character in the default Minecraft font (glyph width + 1), including the symbol glyphs of labels. */
+    static int glyphAdvance(char ch) {
+        if (ch == '\u2026' || ch >= '\u2010' && ch <= '\u2027') return 7;   // ellipsis and typographic dashes
+        if (ch >= '\u2000' && ch < '\u2E80') return 9;                         // symbol glyphs from the unifont fallback
+        return HudGlyphs.advance(ch);
+    }
+
+    /** Width of a line in the default Minecraft font, in text pixels: the real advance of every glyph plus the 2 px padding. */
     public static int textWidth(String text) {
         int px = 2; // background padding
-        for (int i = 0; i < text.length(); i++) {
-            char ch = text.charAt(i);
-            if ("il!.,:;'|`".indexOf(ch) >= 0) px += 2;
-            else if (ch == 'I' || ch == 't' || ch == ' ') px += 4;
-            else if (ch == 'f' || ch == 'k' || ch == '(' || ch == ')') px += 5;
-            else px += 6;
-        }
+        for (int i = 0; i < text.length(); i++) px += glyphAdvance(text.charAt(i));
         return px;
     }
 
@@ -79,9 +82,195 @@ public final class ScreenRuntime {
      * START-aligned bold title ran left over the page icon.
      */
     public static int textWidth(net.kyori.adventure.text.Component text) {
+        String plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(text);
+        return textWidth(plain) + boldAdvance(text);
+    }
+
+    private static int labelAdvance(String plain, boolean terminal) {
+        return textWidth(plain);
+    }
+
+    private static double preferredScale(double height) {
+        return Math.max(.05, height / LINE * .8);
+    }
+
+    /** Natural centred label width in panel units, including the text display's padding. */
+    public static double naturalLabelWidth(Component label, double height, double pixelStep) {
+        double preferred = preferredScale(height);
+        double scale = pixelStep > 0 ? Math.max(TerminalLayout.textScale(preferred, Double.POSITIVE_INFINITY, pixelStep), minimumScale(preferred, pixelStep)) : preferred;
+        return textWidth(label) * PIXEL * scale;
+    }
+
+    /** Width of a plain text in panel units at line height {@code height}, at the scale the runtime draws it (snapped, above the floor). */
+    public static double naturalTextWidth(String text, double height, double pixelStep) {
+        double preferred = preferredScale(height);
+        double scale = pixelStep > 0 ? Math.max(TerminalLayout.textScale(preferred, Double.POSITIVE_INFINITY, pixelStep), minimumScale(preferred, pixelStep)) : preferred;
+        return textWidth(text) * PIXEL * scale;
+    }
+
+    static double fittedScale(ScreenWidget widget, double limit, double pixelStep, boolean hub, boolean sidebar) {
+        double height = widget.textHeight() > 0 ? widget.textHeight() : Math.min(widget.height(), TEXT_MAX);
+        double preferred = preferredScale(height);
+        boolean fixed = isFixedText(widget, hub, sidebar);
+        double ceiling = fixed ? Double.POSITIVE_INFINITY : limit;
+        if (pixelStep <= 0) return fixed ? Math.min(preferred, ceiling) : Math.max(Math.min(preferred, ceiling), minimumScale(preferred, pixelStep));
+        double snapped = TerminalLayout.textScale(preferred, ceiling, pixelStep);
+        // A whole framebuffer pixel can exceed the requested font size on small-window profiles.
+        // Keep the entire label when a modest reduction from its intended size suffices.
+        if (!fixed && snapped > limit && limit >= preferred * .85) return limit;
+        return fixed ? snapped : Math.max(snapped, minimumScale(preferred, pixelStep));
+    }
+
+    /** Smallest share of the intended text size a label may be shrunk to; longer text is ellipsized instead. */
+    static final double MIN_TEXT_SHARE = 0.7;
+
+    private static boolean isFixedText(ScreenWidget widget, boolean hub, boolean sidebar) {
+        return widget.textHeight() > 0 && (sidebar && widget.id().startsWith("equipment-") ||
+                hub && (widget.kind() == ScreenWidget.Kind.BUTTON || widget.id().endsWith("-name")));
+    }
+
+    /** The readable floor for text intended at {@code preferred}: text that does not fit at it is ellipsized. */
+    static double minimumScale(double preferred, double pixelStep) {
+        double floor = preferred * MIN_TEXT_SHARE;
+        if (pixelStep <= 0) return floor;
+        // One framebuffer pixel per font texel is crisp but unreadable on a small window: keep two steps if the label was meant for them.
+        double intended = TerminalLayout.textScale(preferred, Double.POSITIVE_INFINITY, pixelStep);
+        return Math.max(TerminalLayout.textScale(floor, Double.POSITIVE_INFINITY, pixelStep), Math.min(intended, 2 * pixelStep * 1.02));
+    }
+
+    /**
+     * Centred labels that sit in one row (same top, height and text size, e.g. the icon labels of a menu grid or filter
+     * chips) share the smallest scale any of them needs, never below {@link #minimumScale}; the longest labels are then
+     * ellipsized instead of being drawn in another size than their neighbours.
+     */
+    static double rowScale(ScreenWidget widget, java.util.Collection<ScreenWidget> all, boolean terminal, double pixelStep,
+                           boolean hub, boolean sidebar) {
+        double scale = fittedScale(widget, fitLimit(widget, all, pixelStep, hub, sidebar), pixelStep, hub, sidebar);
+        if (widget.align() != ScreenWidget.Align.CENTER || isFixedText(widget, hub, sidebar)) return scale;
+        for (ScreenWidget other : all) {
+            if (other == widget || other.align() != ScreenWidget.Align.CENTER || other.kind() != widget.kind()
+                    || other.text() == null || Math.abs(other.v() - widget.v()) > 1e-6
+                    || Math.abs(other.height() - widget.height()) > 1e-6
+                    || Math.abs(other.textHeight() - widget.textHeight()) > 1e-6 || isFixedText(other, hub, sidebar)) continue;
+            scale = Math.min(scale, fittedScale(other, fitLimit(other, all, pixelStep, hub, sidebar), pixelStep, hub, sidebar));
+        }
+        return scale;
+    }
+
+    /** Right-aligned values up to this many characters are never ellipsized; the labels left of them yield room. */
+    static final int SHORT_VALUE_CHARS = 12;
+
+    private static Component textOf(ScreenWidget widget) {
+        return widget.text() instanceof Component c ? c : Component.text(String.valueOf(widget.text()));
+    }
+
+    static boolean shortValue(ScreenWidget w) {
+        if (w.align() != ScreenWidget.Align.END || w.text() == null) return false;
+        String plain = InventoryScreenLayout.plain(textOf(w));
+        return !plain.isEmpty() && plain.length() <= SHORT_VALUE_CHARS && plain.indexOf('\n') < 0;
+    }
+
+    private static double padOf(ScreenWidget w) {
+        return w.align() == ScreenWidget.Align.CENTER ? 0 : Math.min(0.02, w.width() * 0.05);
+    }
+
+    /** Width of the widest line of a text, in text pixels (padding and bold included). */
+    static int blockAdvance(Component text) {
+        int widest = 0;
+        for (String line : InventoryScreenLayout.plain(text).split("\n", -1)) widest = Math.max(widest, textWidth(line));
+        return widest + boldAdvance(text);
+    }
+
+    /** The best split of a caption into two lines at a space (the widest line as narrow as possible), or null. */
+    static String[] splitInTwo(String plain) {
+        if (plain.indexOf('\n') >= 0) return null;
+        String[] best = null;
+        int bestWidth = Integer.MAX_VALUE;
+        for (int i = plain.indexOf(' '); i >= 0; i = plain.indexOf(' ', i + 1)) {
+            String a = plain.substring(0, i).stripTrailing(), b = plain.substring(i + 1).stripLeading();
+            if (a.isEmpty() || b.isEmpty()) continue;
+            int w = Math.max(textWidth(a), textWidth(b));
+            if (w < bestWidth) { bestWidth = w; best = new String[] {a, b}; }
+        }
+        return best;
+    }
+
+    /** A centred caption may take a second line when its box is tall enough (a menu tile: caption under the icon). */
+    static boolean canWrap(ScreenWidget w) {
+        if (w.align() != ScreenWidget.Align.CENTER || w.kind() != ScreenWidget.Kind.BUTTON && w.kind() != ScreenWidget.Kind.LABEL) return false;
+        double height = w.textHeight() > 0 ? w.textHeight() : Math.min(w.height(), TEXT_MAX);
+        return w.height() >= 3 * 9 * PIXEL * preferredScale(height);
+    }
+
+    /** Room for the text of a widget: its box, less what right-aligned values of the same row need beyond their own box. */
+    static double availableWidth(ScreenWidget w, java.util.Collection<ScreenWidget> all, double pixelStep, boolean hub, boolean sidebar) {
+        double available = w.width() - 2 * padOf(w);
+        if (shortValue(w) || w.align() == ScreenWidget.Align.END) return available;
+        double right = w.u() + w.width();
+        for (ScreenWidget other : all) {
+            if (other == w || !shortValue(other) || other.u() < w.u() || other.v() >= w.v() + w.height() || w.v() >= other.v() + other.height()) continue;
+            double scale = fittedScale(other, Double.POSITIVE_INFINITY, pixelStep, hub, sidebar);
+            double need = blockAdvance(textOf(other)) * PIXEL * scale + 2 * padOf(other);
+            double left = other.u() + other.width() - need;
+            if (left < right) available = Math.min(available, available - (right - left));
+        }
+        return Math.max(0, available);
+    }
+
+    /** Largest scale at which the whole text fits its widget (a short value never limits itself; a wrappable caption may use two lines). */
+    static double fitLimit(ScreenWidget widget, java.util.Collection<ScreenWidget> all, double pixelStep, boolean hub, boolean sidebar) {
+        if (shortValue(widget)) return Double.POSITIVE_INFINITY;
+        Component text = textOf(widget);
+        String plain = InventoryScreenLayout.plain(text);
+        double advance = blockAdvance(text);
+        if (canWrap(widget)) {
+            String[] two = splitInTwo(plain);
+            if (two != null) advance = Math.min(advance, Math.max(textWidth(two[0]), textWidth(two[1])));
+        }
+        double width = advance * PIXEL;
+        return width <= 0 ? Double.POSITIVE_INFINITY : availableWidth(widget, all, pixelStep, hub, sidebar) / width;
+    }
+
+    private static Component ellipsize(Component text, int maxWidth, boolean terminal) {
+        Component marker = Component.text("…").style(text.style());
+        int remaining = maxWidth - labelAdvance("…", terminal) - boldAdvance(marker);
+        if (remaining < 0) return Component.empty();
+        return Component.empty().append(fittingPrefix(text, false, terminal, new int[] {remaining})).append(marker);
+    }
+
+    /** Keep styled runs intact and stop the whole prefix at the first glyph that exceeds the budget. */
+    private static Component fittingPrefix(Component node, boolean inheritedBold, boolean terminal, int[] remaining) {
+        var decoration = node.decoration(net.kyori.adventure.text.format.TextDecoration.BOLD);
+        boolean bold = decoration == net.kyori.adventure.text.format.TextDecoration.State.NOT_SET ? inheritedBold
+                : decoration == net.kyori.adventure.text.format.TextDecoration.State.TRUE;
+        Component prefix = node.children(List.of());
+        if (prefix instanceof net.kyori.adventure.text.TextComponent run) {
+            String content = run.content();
+            int end = 0;
+            while (end < content.length()) {
+                int next = content.offsetByCodePoints(end, 1);
+                String glyph = content.substring(end, next);
+                remaining[0] -= labelAdvance(glyph, terminal) - 2;
+                if (bold && !glyph.equals(" ") && !glyph.equals("\n")) remaining[0] -= glyph.length();
+                if (remaining[0] < 0) return run.content(content.substring(0, end));
+                end = next;
+            }
+        } else {
+            // A client-translated component can only be kept or dropped as a whole.
+            remaining[0] -= labelAdvance(InventoryScreenLayout.plain(prefix), terminal) - 2;
+            if (remaining[0] < 0) return Component.empty();
+        }
+        for (Component child : node.children()) {
+            prefix = prefix.append(fittingPrefix(child, bold, terminal, remaining));
+            if (remaining[0] < 0) break;
+        }
+        return prefix;
+    }
+
+    private static int boldAdvance(Component text) {
         int[] bold = {0};
         countBold(text, false, bold);
-        return textWidth(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(text)) + bold[0];
+        return bold[0];
     }
 
     private static void countBold(net.kyori.adventure.text.Component c, boolean inherited, int[] out) {
@@ -125,6 +314,35 @@ public final class ScreenRuntime {
         this.tag = ScreenEntities.tag(core);
         this.hiding = new HandHiding(line -> { try { core.getLogger().warning("[Screens] " + line); } catch (RuntimeException noLog) { } });
         this.hud.onClick(this::onAttackKey);
+    }
+
+    // ---- 0.76.0: pointer for clients whose shader pack replaced Core's pointer shader ------------------------------
+    private Predicate<Player> pointerFollows = p -> false;
+    private Predicate<Player> pointerMirrors = p -> false;
+    private Predicate<Player> pointerDetects = p -> false;
+    private java.util.function.Consumer<Player> pointerDetected = p -> { };
+
+    /**
+     * 0.76.0: {@code follows}: this player gets a pointer that the server moves with the head (it works without Core's
+     * shader, a little behind the mouse). {@code detects}: clicks of this player are watched for the mirrored pointer of
+     * a shader pack ({@link ScreenPointerFlip}); when it is noticed the open screen switches at once and
+     * {@code detected} runs (save the choice, tell the player).
+     */
+    public void followPointer(Predicate<Player> follows, Predicate<Player> detects, java.util.function.Consumer<Player> detected) {
+        this.pointerFollows = follows == null ? p -> false : follows;
+        this.pointerDetects = detects == null ? p -> false : detects;
+        this.pointerDetected = detected == null ? p -> { } : detected;
+    }
+
+    /**
+     * 0.79.0: {@code mirrors}: this player keeps the shader pointer glyph, but clicks and hover are read at the point
+     * where the glyph really stands without Core's shader (both directions inverted). Owner wish for shader packs that
+     * leave the glyph world-fixed: the server-moved pointer stood still for him.
+     */
+    public void mirrorPointer(Predicate<Player> mirrors) { this.pointerMirrors = mirrors == null ? p -> false : mirrors; }
+
+    private static boolean ask(Predicate<Player> rule, Player player) {
+        try { return rule.test(player); } catch (RuntimeException | LinkageError failed) { return false; }
     }
 
     /** 0.74.0: the vanilla HUD off PINNED screens (see {@link ScreenHud}); off until {@link #hideHudWhen}. */
@@ -196,6 +414,9 @@ public final class ScreenRuntime {
             try { later.accept(() -> hud.again(player)); } catch (RuntimeException | LinkageError schedulerGone) { }
         }
     }
+
+    /** Configured pinned presentation, including the default before Core starts. */
+    public static boolean hideHudEnabled() { return instance == null || instance.hud.enabled(); }
 
     public static ScreenRuntime get() {
         if (instance == null) throw new IllegalStateException("Vystorm Screens are not running (Core disabled?)");
@@ -520,9 +741,7 @@ public final class ScreenRuntime {
         }
         // 0.65.1: every screen draws with the pack's font; without the pack (declined, failed, not sent) it is broken
         // boxes in the world, so the player gets the classic menu (chest, dialog) instead
-        boolean usable;
-        try { usable = packUsable.test(player); } catch (RuntimeException failed) { usable = true; }
-        if (!usable) {
+        if (!usablePack(player)) {
             runFallback(spec, player);
             return ScreenOpenResult.refused(REFUSED_PACK);
         }
@@ -542,6 +761,12 @@ public final class ScreenRuntime {
             return ScreenOpenResult.refused("screen.refused.unsupported");
         }
         return ScreenOpenResult.opened(mode);
+    }
+
+    boolean classic(Player player) { return classic.test(player); }
+
+    boolean usablePack(Player player) {
+        try { return packUsable.test(player); } catch (RuntimeException failed) { return true; }
     }
 
     /** Lang key why this player may not open a screen now, or null. */
@@ -591,7 +816,16 @@ public final class ScreenRuntime {
 
     public Optional<ScreenSession> session(Player player) { return Optional.ofNullable(sessions.get(player.getUniqueId())); }
 
+    /** A real container is already being replaced. A return teleport here would close its successor. */
+    void closeRemovedContainer(Player player, ScreenSession expected) {
+        if (sessions.get(player.getUniqueId()) == expected) close(player,ScreenInput.Reason.PLUGIN,false);
+    }
+
     public void close(Player player, ScreenInput.Reason reason) {
+        close(player,reason,reason != ScreenInput.Reason.QUIT && reason != ScreenInput.Reason.DEATH);
+    }
+
+    private void close(Player player, ScreenInput.Reason reason, boolean returnPlayer) {
         UUID id = player.getUniqueId();
         Session session = sessions.remove(id);
         if (reason == ScreenInput.Reason.QUIT) lastRefusalNotice.remove(id);
@@ -610,7 +844,7 @@ public final class ScreenRuntime {
             if (clicking.contains(id) || (clicked != null && now - clicked <= CLICK_CLOSES_MILLIS)) guards.put(id, new Guard(now, now + GUARD_MILLIS));
             if (reason == ScreenInput.Reason.QUIT) { lastLeftClick.remove(id); lastClick.remove(id); guards.remove(id); }
         } finally {
-            session.finish(reason);
+            session.finish(reason,returnPlayer);
             // 0.71.1: quit and kick run before the player file is saved: Core's changes must not be saved with it
             if (reason == ScreenInput.Reason.QUIT) hiding.release(player);
         }
@@ -646,6 +880,23 @@ public final class ScreenRuntime {
     void onDamage(Player player) {
         lastDamage.put(player.getUniqueId(), clock.getAsLong());
         close(player, ScreenInput.Reason.DAMAGE);
+    }
+
+    /**
+     * 0.77.0: called once per tick by its own timer (not the tick queue: a delay-0 task scheduled from a running task
+     * runs again in the same heartbeat). A screen parks the player on a client-side display, and those rotation
+     * packets raise no PlayerMoveEvent, so without this the highlight, hint line and carried item only moved on clicks.
+     */
+    public void followRotations() {
+        if (sessions.isEmpty()) return;
+        for (Session session : List.copyOf(sessions.values())) {
+            if (!session.open || !session.built) continue;
+            Location at = session.player.getLocation();
+            if (at.getYaw() == session.followYaw && at.getPitch() == session.followPitch) continue;
+            session.followYaw = at.getYaw();
+            session.followPitch = at.getPitch();
+            onRotate(session.player, session.followYaw, session.followPitch);
+        }
     }
 
     void onRotate(Player player, float yaw, float pitch) {
@@ -854,6 +1105,7 @@ public final class ScreenRuntime {
         Location eye;
         /** Blocks shown as air to the viewer while an opaque backdrop is open (restored on close). */
         final List<Location> hidden = new java.util.ArrayList<>();
+        BlackRoom blackRoom;
         final float anchorYaw, anchorPitch;
         final Map<String, ScreenWidget> widgets = new LinkedHashMap<>();
         final Map<String, TextDisplay> displays = new LinkedHashMap<>();
@@ -877,7 +1129,15 @@ public final class ScreenRuntime {
         Interaction interaction;
         TextDisplay pointer, background, backdrop;
         String hovered;
+        double pixelStep;
+        boolean terminal;
+        boolean hub, equipmentSidebar;
         double lastU, lastV;
+        /** 0.76.0: the pointer is a screen-fixed display the server moves (no shader needed); the detector of misses. */
+        boolean follow;
+        /** 0.79.0: read the pointer at its unshaded (mirrored) position. */
+        boolean mirrored;
+        final ScreenPointerFlip flip = new ScreenPointerFlip();
         long lastRight = Long.MIN_VALUE / 2, lastLeft = Long.MIN_VALUE / 2;
         boolean closing, open = true;
         /** Wheel notches waiting for the next tick, whether that tick's task is queued, the client's last hotbar slot. */
@@ -885,6 +1145,8 @@ public final class ScreenRuntime {
         boolean scrollQueued;
         /** True once the screen is drawn ({@link #buildVisuals}); the click box exists before that. */
         boolean built;
+        /** Rotation last handed to the hover by {@link ScreenRuntime#followRotations()} (0.77.0). */
+        float followYaw = Float.NaN, followPitch = Float.NaN;
 
         /** True while this screen holds the player's hidden hand (the state before is kept per player in {@link HandHiding}). */
         boolean handHidden;
@@ -967,15 +1229,42 @@ public final class ScreenRuntime {
             this.anchorPitch = Math.max(-60f, Math.min(60f, eye.getPitch()));
             this.layout = withBack(player, origin, spec.layout());
             this.holesAsked = holesWanted(player);
-            for (ScreenWidget widget : layout.widgets()) widgets.put(widget.id(), widget);
+            indexWidgets(layout);
+        }
+
+        private void indexWidgets(ScreenLayout current) {
+            for (ScreenWidget widget : current.widgets()) {
+                // ItemStack is mutable and providers may reuse it between renders.
+                if (widget.icon() instanceof org.bukkit.inventory.ItemStack stack) {
+                    widget = new ScreenWidget(widget.id(), widget.kind(), widget.u(), widget.v(), widget.width(), widget.height(),
+                            widget.text(), widget.enabled(), stack.clone(), widget.textHeight(), widget.fill(), widget.align(),
+                            widget.selected(), widget.highlight());
+                }
+                widgets.put(widget.id(), widget);
+            }
+            boolean inventory = spec.id().startsWith("inventory:");
+            terminal = inventory && widgets.containsKey("terminal-base");
+            hub = inventory && widgets.containsKey("hub-base");
+            equipmentSidebar = inventory && widgets.containsKey("equipment-0-frame");
         }
 
         void build() {
-            mount = entities.mount(player, saved);
+            // The black room is centred on the block of the eye: seat the viewer on that block's centre, so every wall is
+            // as far away as the room allows and cannot cut the panel corners.
+            Location seat = saved;
+            if (mode == ScreenSpec.Mode.PINNED && spec.backdrop() == ScreenSpec.Backdrop.BLACK && spec.backdrop().opacity() >= 255) {
+                seat = saved.clone();
+                seat.setX(saved.getBlockX() + 0.5);
+                seat.setZ(saved.getBlockZ() + 0.5);
+            }
+            mount = entities.mount(player, seat);
             if (mount != null) mount.addPassenger(player);
             // 0.74.0: at once, not with the visuals: a screen that replaces another one takes the hidden HUD over in the
             // same tick, so the HUD does not flash between two screens
-            if (mode == ScreenSpec.Mode.PINNED) hud.hide(player, this);
+            if (mode == ScreenSpec.Mode.PINNED) {
+                boolean hidden = hud.hide(player, this);
+                pixelStep = ScreenProfiles.terminalPixelStep(core, player, hidden);
+            }
             // 0.65.0: the click box is spawned at once, not with the visuals two ticks later. When this screen replaces
             // another one, the old box goes and the new one comes in the same tick, so the mouse button that is still
             // down from the click never finds the world behind the screens. The player is inside the box either way
@@ -1003,7 +1292,11 @@ public final class ScreenRuntime {
             background = entities.text(player, panelLocation(), d -> placeBackground(d));
             spawnBackgroundParts();
             spawnWidgets();
-            if (mode == ScreenSpec.Mode.PINNED) pointer = entities.text(player, pointerLocation(), this::placePointer);
+            if (mode == ScreenSpec.Mode.PINNED) {
+                follow = ask(pointerFollows, player);
+                mirrored = !follow && ask(pointerMirrors, player);
+                pointer = spawnPointer();
+            }
             // 0.66.2: no draw() pass here: every widget is complete in its spawn, a second pass only wrote the same values
             built = true;
         }
@@ -1072,7 +1365,12 @@ public final class ScreenRuntime {
             List<ScreenWidget> list = List.copyOf(widgets.values());
             List<double[]> rects = new java.util.ArrayList<>(list.size());
             List<Boolean> boxed = new java.util.ArrayList<>(list.size());
-            for (ScreenWidget w : list) { rects.add(new double[] { w.u(), w.v(), w.width(), w.height() }); boxed.add(hasBox(w)); }
+            for (ScreenWidget w : list) {
+                // A carried stack may overlap every slot as the pointer moves.
+                rects.add(carriedIcon(w) ? new double[] {0, 0, layout.width(), layout.height()}
+                        : new double[] {w.u(), w.v(), w.width(), w.height()});
+                boxed.add(hasBox(w));
+            }
             int[][] layers = ScreenGeometry.layers(rects, boxed);
             layerOf.clear();
             for (int i = 0; i < list.size(); i++) layerOf.put(list.get(i).id(), layers[i]);
@@ -1252,20 +1550,73 @@ public final class ScreenRuntime {
             d.setTransformation(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(s, s, s), new Quaternionf()));
         }
 
+        /** The shader pointer (world-fixed glyph) or, for {@link #follow}, the screen-fixed one the server moves. */
+        private TextDisplay spawnPointer() {
+            if (follow) return entities.text(player, panelLocation(), this::placeFollowPointer);
+            return entities.text(player, pointerLocation(), this::placePointer);
+        }
+
+        /**
+         * 0.76.0: a pointer without Core's shader: a CENTER billboard at the eye like the panel, in plain white (the
+         * shader leaves it alone), turned by half a turn so it looks like the shader's mirrored glyph, at the click point.
+         */
+        private void placeFollowPointer(TextDisplay d) {
+            d.setBillboard(Display.Billboard.CENTER);
+            d.setSeeThrough(true);
+            d.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
+            Component glyph = Component.text(ScreenShader.POINTER).font(Key.key(ScreenShader.FONT)).color(TextColor.color(0xFFFFFF));
+            PlatformCompat.text(d, glyph);
+            Optional<double[]> p = point(player.getLocation().getYaw(), player.getLocation().getPitch());
+            d.setTransformation(followTransform(p.map(q -> q[0]).orElse(lastU), p.map(q -> q[1]).orElse(lastV)));
+        }
+
+        private Transformation followTransform(double u, double v) {
+            float s = 0.12f;
+            return new Transformation(
+                    new Vector3f((float) (u + ScreenGeometry.TIP_RIGHT), (float) (v + ScreenGeometry.TIP_UP), (float) -PINNED_DISTANCE),
+                    new Quaternionf().rotateZ((float) Math.PI), new Vector3f(s, s, s), new Quaternionf());
+        }
+
+        /**
+         * Moves the following pointer to the last point at once. No interpolation: the client starts one only when the
+         * interpolation start field changes, and setting the same delay again sends nothing (measured on 26.3: with
+         * duration 1 the pointer stayed where it was spawned).
+         */
+        private void moveFollowPointer() {
+            if (!follow || pointer == null) return;
+            try {
+                pointer.setTransformation(followTransform(lastU, lastV));
+            } catch (RuntimeException | LinkageError gone) { }
+        }
+
+        /** Compare both projections of this click before switching the open screen. */
+        private void watchMirrored(ScreenWidget hit, float yaw, float pitch, Optional<double[]> real) {
+            if (!open || mode != ScreenSpec.Mode.PINNED || follow || mirrored || pointer == null || real.isEmpty() || !ask(pointerDetects, player)) return;
+            var mirror = ScreenGeometry.unshadedPoint(anchorYaw, anchorPitch, yaw, pitch, PINNED_DISTANCE);
+            if (mirror.isEmpty() || !flip.click(layout, widgets.values(), real.get()[0], real.get()[1],
+                    mirror.get()[0], mirror.get()[1], hit != null && hit.clickable() ? hit.id() : null)) return;
+            // 0.79.0 (owner): keep the shader glyph and read it mirrored; the server-moved pointer stood still for him
+            mirrored = true;
+            hover(point(yaw, pitch));
+            try { pointerDetected.accept(player); } catch (RuntimeException | LinkageError failed) { }
+        }
+
         // -- drawing --
 
         /** In drawing order: a widget's box first, then its text or icon, so later widgets lie on top. */
         private void spawnWidgets() {
             computeLayers();
-            for (ScreenWidget widget : widgets.values()) {
-                if (hasBox(widget)) {
-                    boxes.put(widget.id(), entities.text(player, panelLocation(), d -> placeBox(d, widget)));
-                    if (holes && widget.kind() == ScreenWidget.Kind.FILL) spawnBoxParts(widget);
-                }
-                if (widget.kind() == ScreenWidget.Kind.ICON) icons.put(widget.id(), spawnIcon(widget));
-                else if (widget.kind() == ScreenWidget.Kind.MAP && showMap(widget)) continue;
-                else if (widget.kind() != ScreenWidget.Kind.FILL) displays.put(widget.id(), entities.text(player, panelLocation(), d -> placeContent(d, widget)));
+            for (ScreenWidget widget : widgets.values()) spawnWidget(widget);
+        }
+
+        private void spawnWidget(ScreenWidget widget) {
+            if (hasBox(widget)) {
+                boxes.put(widget.id(), entities.text(player, panelLocation(), d -> placeBox(d, widget)));
+                if (holes && widget.kind() == ScreenWidget.Kind.FILL) spawnBoxParts(widget);
             }
+            if (widget.kind() == ScreenWidget.Kind.ICON) icons.put(widget.id(), spawnIcon(widget));
+            else if (widget.kind() == ScreenWidget.Kind.MAP && showMap(widget)) return;
+            else if (widget.kind() != ScreenWidget.Kind.FILL) displays.put(widget.id(), entities.text(player, panelLocation(), d -> placeContent(d, widget)));
         }
 
         // -- maps (since 0.59.0) --
@@ -1361,11 +1712,6 @@ public final class ScreenRuntime {
             senders.clear();
         }
 
-        private static boolean hasBox(ScreenWidget widget) {
-            return widget.kind() == ScreenWidget.Kind.FILL || widget.kind() == ScreenWidget.Kind.MAP || widget.kind() == ScreenWidget.Kind.BUTTON
-                    || widget.kind() == ScreenWidget.Kind.INPUT || (widget.restingFill() >>> 24) > 0 || widget.selected();
-        }
-
         private void placeBox(TextDisplay d, ScreenWidget widget) {
             common(d);
             drawBox(d, widget);
@@ -1411,17 +1757,37 @@ public final class ScreenRuntime {
          * Icons are texture sprites drawn as text (26.x {@code object} components), so they share the see-through text
          * layer and the backdrop cannot hide them. Servers whose API lacks object components get an item display.
          */
-        private Display spawnIcon(ScreenWidget widget) {
-            Object icon = widget.icon();
-            String material = icon instanceof org.bukkit.inventory.ItemStack stack ? stack.getType().name() : String.valueOf(icon);
+        private ScreenWidget atPointer(ScreenWidget icon) {
+            return ScreenWidget.icon(icon.id(), layout.width() / 2 + lastU, layout.height() / 2 - lastV,
+                    icon.width(), icon.height(), icon.icon());
+        }
+
+        private boolean carriedIcon(ScreenWidget widget) {
+            return InventoryScreenLayout.CARRIED.equals(widget.id()) && spec.id().startsWith("inventory:");
+        }
+
+        private Display spawnIcon(ScreenWidget requested) {
+            ScreenWidget widget = carriedIcon(requested) ? atPointer(requested) : requested;
+            if (ownModel(widget.icon())) return entities.item(player, panelLocation(), d -> placeIcon(d, widget));   // a sprite glyph only knows vanilla items
             try {
-                // 0.71.0: a player head has no flat sprite (it was drawn as paper): a player object glyph instead
-                ScreenHeads.Head head = ScreenHeads.of(icon);
-                Component glyph = head != null ? SpriteGlyphs.head(head) : spriteGlyph(ScreenSprites.of(material));
+                Component glyph = iconGlyph(widget);
                 return entities.text(player, panelLocation(), d -> placeSpriteIcon(d, widget, glyph));
             } catch (LinkageError olderApi) {
                 return entities.item(player, panelLocation(), d -> placeIcon(d, widget));
             }
+        }
+
+        /** An item with an own {@code item_model}: drawn as the real item (item display), not as a vanilla sprite. */
+        private static boolean ownModel(Object icon) {
+            return icon instanceof org.bukkit.inventory.ItemStack stack && stack.hasItemMeta()
+                    && Vystorm.vystorm_core.compat.ItemCompat.model(stack.getItemMeta()) != null;
+        }
+
+        private Component iconGlyph(ScreenWidget widget) {
+            Object icon = widget.icon();
+            String material = icon instanceof org.bukkit.inventory.ItemStack stack ? stack.getType().name() : String.valueOf(icon);
+            ScreenHeads.Head head = ScreenHeads.of(icon);
+            return head != null ? SpriteGlyphs.head(head) : spriteGlyph(ScreenSprites.of(material));
         }
 
         private static Component spriteGlyph(ScreenSprites.Sprite sprite) {
@@ -1433,6 +1799,10 @@ public final class ScreenRuntime {
             common(d);
             PlatformCompat.text(d, glyph);
             d.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
+            positionSprite(d, widget);
+        }
+
+        private void positionSprite(TextDisplay d, ScreenWidget widget) {
             boolean pinned = mode == ScreenSpec.Mode.PINNED;
             double k = pinned ? 1.0 : FLOATING_DISTANCE, size = Math.min(widget.width(), widget.height());
             float s = (float) (size / GLYPH * k);
@@ -1455,6 +1825,10 @@ public final class ScreenRuntime {
             Object icon = widget.icon();
             d.setItemStack(icon instanceof org.bukkit.inventory.ItemStack stack ? stack
                     : new org.bukkit.inventory.ItemStack(icon instanceof ScreenHeads.Head ? Material.PLAYER_HEAD : (Material) icon));
+            positionItem(d, widget);
+        }
+
+        private void positionItem(org.bukkit.entity.ItemDisplay d, ScreenWidget widget) {
             double x = widget.u() + widget.width() / 2 - layout.width() / 2;
             double y = layout.height() / 2 - (widget.v() + widget.height() / 2);
             boolean pinned = mode == ScreenSpec.Mode.PINNED;
@@ -1477,55 +1851,113 @@ public final class ScreenRuntime {
         private void content(TextDisplay d, ScreenWidget widget) {
             Component text = widget.text() instanceof Component c ? c : Component.text(String.valueOf(widget.text()));
             boolean lit = widget.selected() || (widget.id().equals(hovered) && widget.clickable());
-            if (lit && widget.litIsBright()) text = text.color(TextColor.color(0x252A33));
+            var hover = widgets.get(hovered);
+            if ((terminal || hub || equipmentSidebar) && hover != null && hover.litIsBright()
+                    && (lit || TerminalLayout.OVERLAY_SUFFIXES.stream().anyMatch(s -> widget.id().equals(hovered + s))))
+                text = TerminalLayout.hoverText(text);
+            else if (lit && widget.litIsBright()) text = hub ? TerminalLayout.hoverText(text)
+                    : text.color(TextColor.color(0x252A33));
             else if (!widget.enabled() && widget.kind() != ScreenWidget.Kind.LABEL) text = text.color(TextColor.color(0x8A919C));
-            PlatformCompat.text(d, text);
-            d.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
-            fit(d, widget, net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(text), textWidth(text));
+            fit(d, widget, text);
         }
 
-        /**
-         * Shrinks the text so its estimated width stays inside the widget box (never above the line height).
-         * {@code estimate}: the width in text pixels with bold glyphs counted (0.74.0).
-         */
-        private void fit(TextDisplay d, ScreenWidget widget, String plain, int estimate) {
-            double scale = Math.max(0.05, (widget.textHeight() > 0 ? widget.textHeight() : Math.min(widget.height(), TEXT_MAX)) / LINE * 0.8);
-            double width = estimate * PIXEL;
-            double pad = widget.align() == ScreenWidget.Align.CENTER ? 0 : Math.min(0.02, widget.width() * 0.05);
-            if (width > 0) scale = Math.min(scale, (widget.width() - 2 * pad) * 0.96 / width);
+        private void fit(TextDisplay d, ScreenWidget widget, Component text) {
+            double pad = padOf(widget);
+            double available = availableWidth(widget, widgets.values(), pixelStep, hub, equipmentSidebar);
+            String plain = InventoryScreenLayout.plain(text);
+            double scale = rowScale(widget, widgets.values(), terminal, pixelStep, hub, equipmentSidebar);
+            if (!shortValue(widget) && canWrap(widget) && blockAdvance(text) * PIXEL * scale > available) {
+                String[] two = splitInTwo(plain);
+                if (two != null) {
+                    text = Component.text(two[0] + "\n" + two[1]).style(text.style());
+                    plain = two[0] + "\n" + two[1];
+                }
+            }
+            double width = blockAdvance(text) * PIXEL;
+            if (!shortValue(widget) && width * scale > available) {
+                int room = (int) Math.floor(available / (scale * PIXEL));
+                if (plain.indexOf('\n') >= 0) {
+                    Component joined = Component.empty();
+                    String[] lines = plain.split("\n", -1);
+                    for (int i = 0; i < lines.length; i++) {
+                        Component line = Component.text(lines[i]).style(text.style());
+                        if (textWidth(lines[i]) > room) line = ellipsize(line, room, terminal);
+                        joined = joined.append(i == 0 ? line : Component.newline().append(line));
+                    }
+                    text = joined;
+                } else text = ellipsize(text, room, terminal);
+                plain = InventoryScreenLayout.plain(text);
+                width = blockAdvance(text) * PIXEL;
+            }
+            // TextDisplay centres its entire block even with LEFT/RIGHT line alignment. A blank ruler line gives
+            // that block a known advance independent of the client's glyph widths. The visible line stays at the bottom.
+            int ruler = 0;
+            if (terminal && (widget.id().equals("hint") || widget.id().equals("capacity-value"))) {
+                ruler = Math.max(1, plain.length() * 3);
+                d.setAlignment(widget.align() == ScreenWidget.Align.START ? TextDisplay.TextAlignment.LEFT : TextDisplay.TextAlignment.RIGHT);
+                d.setLineWidth(Math.max(1000, ruler * 4 + 8));
+            }
+            PlatformCompat.text(d, ruler == 0 ? text : Component.text(" ".repeat(ruler) + "\n").append(text));
+            d.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
+            int rulerWidth = ruler * 4;
             double x = widget.u() + widget.width() / 2 - layout.width() / 2;
-            double shown = width * scale;
+            double shown = (rulerWidth > 0 ? rulerWidth * PIXEL : width) * scale;
             if (widget.align() == ScreenWidget.Align.START) x = widget.u() + pad + shown / 2 - layout.width() / 2;
             else if (widget.align() == ScreenWidget.Align.END) x = widget.u() + widget.width() - pad - shown / 2 - layout.width() / 2;
             double bottom = layout.height() / 2 - (widget.v() + widget.height()) + textLift(widget);
             String[] lines = plain.split("\n", -1);
             int widest = 0;
             for (String line : lines) widest = Math.max(widest, textWidth(line) - 2); // textWidth adds 2 px background padding
-            d.setTransformation(transform(x, bottom, scale, widest, lines.length, contentLayer(widget)));
+            d.setTransformation(transform(x, bottom, scale, Math.max(widest, rulerWidth),
+                    lines.length + (rulerWidth > 0 ? 1 : 0), contentLayer(widget)));
         }
 
         // -- input --
 
         Optional<double[]> point(float yaw, float pitch) {
-            if (mode == ScreenSpec.Mode.PINNED) return ScreenGeometry.pinnedPoint(anchorYaw, anchorPitch, yaw, pitch, PINNED_DISTANCE);
+            if (mode == ScreenSpec.Mode.PINNED) return mirrored
+                    ? ScreenGeometry.unshadedPoint(anchorYaw, anchorPitch, yaw, pitch, PINNED_DISTANCE)
+                    : ScreenGeometry.pinnedPoint(anchorYaw, anchorPitch, yaw, pitch, PINNED_DISTANCE);
             return ScreenGeometry.floatingPoint(anchorYaw, anchorPitch, yaw, pitch, FLOATING_DISTANCE)
                     .map(p -> new double[] { p[0] / FLOATING_DISTANCE, p[1] / FLOATING_DISTANCE });
         }
 
         void hover(float yaw, float pitch) {
-            Optional<double[]> p = point(yaw, pitch);
+            hover(point(yaw, pitch));
+        }
+
+        private void hover(Optional<double[]> p) {
             String now = null;
             if (p.isPresent()) {
                 lastU = p.get()[0];
                 lastV = p.get()[1];
                 now = layout.hit(lastU, lastV).map(ScreenWidget::id).orElse(null);
+                moveFollowPointer();
+                ScreenWidget carried = widgets.get(InventoryScreenLayout.CARRIED);
+                if (carried != null && carriedIcon(carried)) {
+                    Display display = icons.get(carried.id());
+                    ScreenWidget moved = atPointer(carried);
+                    if (display instanceof TextDisplay text) positionSprite(text, moved);
+                    else if (display instanceof org.bukkit.entity.ItemDisplay item) positionItem(item, moved);
+                }
             }
             if (java.util.Objects.equals(now, hovered)) return;
             String before = hovered;
             hovered = now;
-            if (before != null && widgets.containsKey(before)) draw(widgets.get(before));
-            if (now != null) draw(widgets.get(now));
+            redrawHover(before);
+            redrawHover(now);
             deliver(new ScreenInput.Hover(now));
+        }
+
+        private void redrawHover(String id) {
+            if (id == null || !widgets.containsKey(id)) return;
+            draw(widgets.get(id));
+            if (terminal || hub || equipmentSidebar && id.startsWith("equipment-")) {
+                for (String suffix : TerminalLayout.OVERLAY_SUFFIXES) {
+                    ScreenWidget label = widgets.get(id + suffix);
+                    if (label != null) draw(label);
+                }
+            }
         }
 
         void click(boolean right) {
@@ -1544,8 +1976,13 @@ public final class ScreenRuntime {
             lastClick.put(clicker, now);
             boolean outermost = clicking.add(clicker);
             try {
-                hover(player.getLocation().getYaw(), player.getLocation().getPitch());
+                Location at = player.getLocation();
+                float yaw = at.getYaw(), pitch = at.getPitch();
+                var real = point(yaw, pitch);
+                ScreenLayout clickedLayout = layout;
+                hover(real);
                 ScreenWidget hit = hovered == null ? null : widgets.get(hovered);
+                if (layout == clickedLayout) watchMirrored(hit, yaw, pitch, real);
                 // Core's Back button: go to the parent screen; a screen with its own "back" of that id still gets the click
                 // when there is no parent
                 // 0.66.1: Back reopens the parent through plugin code: a handler run, not player input
@@ -1605,6 +2042,11 @@ public final class ScreenRuntime {
          */
         private void hideNearBlocks() {
             if (mode != ScreenSpec.Mode.PINNED || spec.backdrop().opacity() < 255 || eye.getWorld() == null) return;
+            if (spec.backdrop() == ScreenSpec.Backdrop.BLACK) {
+                blackRoom = new BlackRoom(eye);
+                if (blackRoom.show(player, maps)) return;
+                blackRoom = null;
+            }
             // The backdrop is a flat plane: towards the screen corners it lies farther away (1 / cos of the angle), up to
             // 3 blocks on ultrawide screens. Hide everything nearer than the plane at the corners of the player's view, plus
             // 0.7 for resource packs whose leaves reach half a block outside the block (Better Leaves).
@@ -1636,6 +2078,10 @@ public final class ScreenRuntime {
         }
 
         private void restoreBlocks() {
+            if (blackRoom != null) {
+                blackRoom.close(player);
+                blackRoom = null;
+            }
             if (player.isOnline()) for (Location at : hidden) player.sendBlockChange(at, at.getBlock().getBlockData());
             hidden.clear();
         }
@@ -1643,7 +2089,10 @@ public final class ScreenRuntime {
         void teardown(boolean returnPlayer) {
             showHand();
             closing = true;
-            restoreBlocks();
+            try { restoreBlocks(); }
+            catch (RuntimeException | LinkageError failure) {
+                core.getLogger().warning("[Screens] Restoring backdrop for " + player.getName() + " failed: " + failure);
+            }
             removeMaps();
             if (mount != null) mount.removePassenger(player);
             for (Entity e : allEntities()) {
@@ -1659,10 +2108,10 @@ public final class ScreenRuntime {
             }
         }
 
-        void finish(ScreenInput.Reason reason) {
+        void finish(ScreenInput.Reason reason, boolean returnPlayer) {
             if (!open) return;
             open = false;
-            try { teardown(reason != ScreenInput.Reason.QUIT && reason != ScreenInput.Reason.DEATH); }
+            try { teardown(returnPlayer); }
             catch (RuntimeException | LinkageError failure) {
                 core.getLogger().warning("[Screens] Closing " + spec.id() + " for " + player.getName() + " failed: " + failure);
             } finally { showHand(); }   // 0.71.1: also when the teleport back or a block restore failed
@@ -1684,14 +2133,20 @@ public final class ScreenRuntime {
             ScreenWidget widget = widgets.get(widgetId);
             if (widget == null || !open) return;
             ScreenWidget changed = widget.withText(text);
+            if (widget.equals(changed)) return;
             widgets.put(widgetId, changed);
-            draw(changed);
+            TextDisplay display = displays.get(widgetId);
+            if (display != null) content(display, changed);
         }
 
         @Override public void setLayout(ScreenLayout requested) {
             if (!open || requested == null) return;
             final ScreenLayout next = withBack(player, origin, requested);
-            // 0.66.2: new before old. The old set leaves the live maps at once (hover, clicks and draw() only ever see
+            if (layout.width() == next.width() && layout.height() == next.height()) {
+                reconcile(next);
+                return;
+            }
+            // Frame resize: new before old. The old set leaves the live maps at once (hover, clicks and draw() only ever see
             // the new set), but its entities are removed only after the new set and the pointer were shown, so the
             // client never has a frame with an empty panel body. Draw order on 26.2 (arrival order): the new set arrives
             // after the old one, so while both exist it lies on top; once the old set is gone the remaining order is
@@ -1710,15 +2165,16 @@ public final class ScreenRuntime {
             mapFrames.clear();
             senders.clear();
             widgets.clear();
-            boolean resized = layout == null || layout.width() != next.width() || layout.height() != next.height();
+            flip.reset();
             layout = next;
             mapPixels.keySet().removeIf(id -> next.widgets().stream().noneMatch(w -> w.id().equals(id) && w.kind() == ScreenWidget.Kind.MAP));
-            for (ScreenWidget widget : next.widgets()) widgets.put(widget.id(), widget);
+            indexWidgets(next);
+            if (mode == ScreenSpec.Mode.PINNED) pixelStep = ScreenProfiles.terminalPixelStep(core, player, hud.holds(player));
             hovered = null;
             if (built) {
                 boolean hadHoles = holes;
                 updateHoles();   // 0.74.0: the new layout may gain or lose its map
-                if ((resized || holes || hadHoles) && background != null && background.isValid()) placeBackground(background);
+                if (background != null && background.isValid()) placeBackground(background);
                 if (holes || hadHoles) { old.addAll(backgroundParts); backgroundParts.clear(); spawnBackgroundParts(); }   // C0: the maps may have moved
                 if (holes != hadHoles && backdrop != null && backdrop.isValid()) placeBackdrop(backdrop);
                 spawnWidgets();
@@ -1726,13 +2182,124 @@ public final class ScreenRuntime {
                 // old one goes with the old set (both draw the same glyph at the same place meanwhile)
                 if (pointer != null) {
                     old.add(pointer);
-                    pointer = entities.text(player, pointerLocation(), this::placePointer);
+                    pointer = spawnPointer();
                 }
             }
             for (Entity e : old) entities.remove(e);
             for (ScreenMapFrames.Handle handle : oldMaps) handle.remove();
             if (!built) return; // visuals not built yet: buildVisuals will spawn them
             hover(player.getLocation().getYaw(), player.getLocation().getPitch());
+        }
+
+        private void reconcile(ScreenLayout next) {
+            var previous = new LinkedHashMap<>(widgets);
+            boolean oldTerminal = terminal, oldHub = hub, oldSidebar = equipmentSidebar;
+            double oldStep = pixelStep;
+            boolean hadHoles = holes;
+            boolean pointerSeeThrough = mapFrames.isEmpty() || mapsBeforeText;
+            var oldRects = holes ? mapRects() : List.<double[]>of();
+            var oldLayers = new HashMap<>(layerOf);
+            layout = next;
+            flip.reset();
+            widgets.clear();
+            indexWidgets(next);
+            if (mode == ScreenSpec.Mode.PINNED) pixelStep = ScreenProfiles.terminalPixelStep(core, player, hud.holds(player));
+            mapPixels.keySet().removeIf(id -> !widgets.containsKey(id)
+                    || !java.util.Objects.equals(previous.get(id).mapGrid(), widgets.get(id).mapGrid()));
+            if (!built) return;
+            updateHoles();
+            boolean cutChanged = holes != hadHoles || holes && !java.util.Arrays.deepEquals(oldRects.toArray(), mapRects().toArray());
+            if (cutChanged) {
+                placeBackground(background);
+                syncParts(backgroundParts, holes ? backgroundPieces() : List.of(), this::placePiece);
+                if (holes != hadHoles && backdrop != null) placeBackdrop(backdrop);
+            }
+            boolean styleChanged = terminal != oldTerminal || hub != oldHub || equipmentSidebar != oldSidebar || pixelStep != oldStep;
+            boolean geometryChanged = ScreenLayoutDiff.geometryChanged(previous.values(), widgets.values());
+            if (geometryChanged) computeLayers();
+            for (ScreenWidget old : previous.values()) {
+                ScreenWidget current = widgets.get(old.id());
+                if (current == null || current.kind() != old.kind()) removeWidget(old.id());
+            }
+            for (ScreenWidget w : widgets.values()) {
+                ScreenWidget old = previous.get(w.id());
+                boolean layersChanged = !java.util.Arrays.equals(oldLayers.get(w.id()), layerOf.get(w.id()));
+                boolean cut = cutChanged && (w.kind() == ScreenWidget.Kind.FILL || w.kind() == ScreenWidget.Kind.MAP);
+                var change = ScreenLayoutDiff.change(old, w, layersChanged || cut || styleChanged);
+                switch (change) {
+                    case KEEP -> { }
+                    case ADD -> spawnWidget(w);
+                    case REDRAW, TEXT -> {
+                        if (change == ScreenLayoutDiff.Change.REDRAW) updateVisuals(w, old);
+                        TextDisplay display = displays.get(w.id());
+                        if (display != null) content(display, w);
+                    }
+                }
+            }
+            boolean seeThrough = mapFrames.isEmpty() || mapsBeforeText;
+            if (pointer != null && !follow && pointerSeeThrough != seeThrough) pointer.setSeeThrough(seeThrough);
+            if (!geometryChanged) return;
+            var location = player.getLocation();
+            var point = point(location.getYaw(), location.getPitch());
+            String hit = point.flatMap(p -> layout.hit(p[0], p[1])).map(ScreenWidget::id).orElse(null);
+            if (!java.util.Objects.equals(hit, hovered)) hover(point);
+        }
+
+        private void updateVisuals(ScreenWidget w, ScreenWidget old) {
+            String id = w.id();
+            TextDisplay box = boxes.get(id);
+            if (hasBox(w)) {
+                if (box == null) boxes.put(id, entities.text(player, panelLocation(), d -> placeBox(d, w)));
+                else drawBox(box, w);
+            } else remove(boxes.remove(id));
+            if (w.kind() == ScreenWidget.Kind.FILL && (holes || boxParts.containsKey(id))) {
+                var parts = boxParts.computeIfAbsent(id, unused -> new java.util.ArrayList<>());
+                syncParts(parts, boxPieces(w), (d, r) -> drawPiece(d, w, r, w.restingFill()));
+                if (parts.isEmpty()) boxParts.remove(id);
+            }
+            Display icon = icons.get(id);
+            if (icon != null) {
+                ScreenWidget positioned = carriedIcon(w) ? atPointer(w) : w;
+                if (icon instanceof TextDisplay text) placeSpriteIcon(text, positioned, iconGlyph(w));
+                else if (icon instanceof org.bukkit.entity.ItemDisplay item) placeIcon(item, positioned);
+            }
+            if (w.kind() == ScreenWidget.Kind.MAP && mapFrames.containsKey(id)) {
+                if (!w.mapGrid().equals(old.mapGrid())) {
+                    mapFrames.remove(id).remove();
+                    senders.remove(id);
+                    if (!showMap(w)) displays.put(id, entities.text(player, panelLocation(), d -> placeContent(d, w)));
+                } else {
+                    senders.get(id).stage(mapTiles(w));
+                    flushMaps();
+                }
+            }
+        }
+
+        /** Piece zero is the main display. Keep the remaining displays while a map cut moves. */
+        private void syncParts(List<TextDisplay> parts, List<double[]> pieces,
+                               java.util.function.BiConsumer<TextDisplay, double[]> place) {
+            int needed = Math.max(0, pieces.size() - 1);
+            while (parts.size() > needed) remove(parts.removeLast());
+            for (int i = 0; i < needed; i++) {
+                double[] rect = pieces.get(i + 1);
+                if (i < parts.size()) place.accept(parts.get(i), rect);
+                else parts.add(entities.text(player, panelLocation(), d -> { common(d); place.accept(d, rect); }));
+            }
+        }
+
+        private void remove(Entity display) {
+            if (display != null) entities.remove(display);
+        }
+
+        private void removeWidget(String id) {
+            remove(displays.remove(id));
+            remove(boxes.remove(id));
+            remove(icons.remove(id));
+            var parts = boxParts.remove(id);
+            if (parts != null) parts.forEach(this::remove);
+            var handle = mapFrames.remove(id);
+            if (handle != null) handle.remove();
+            senders.remove(id);
         }
 
         @Override public void setMap(String widgetId, byte[] colours) {
@@ -1781,6 +2348,8 @@ public final class ScreenRuntime {
             ScreenWidget widget = widgets.get(widgetId);
             if (widget == null || !open) return;
             ScreenWidget changed = widget.withEnabled(enabled);
+            if (widget.equals(changed)) return;
+            if (changed.clickable() != widget.clickable()) flip.reset();
             widgets.put(widgetId, changed);
             draw(changed);
         }

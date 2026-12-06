@@ -20,6 +20,15 @@ class VisitSnapshotStoreTest {
                 17.5, 18, 3.5f, 1.25f, 40, 60, 150, 2.5f, true, false, 0.05f, 0.25f, true, false, null);
     }
 
+    @Test void givenUnreadableOfflineSnapshotWhenInspectedThenOriginalIsUntouched() throws Exception {
+        VisitSnapshotStore store = new VisitSnapshotStore(dir);
+        UUID id = UUID.randomUUID();
+        var file = dir.resolve(id + ".yml");
+        Files.writeString(file, "broken: [");
+        assertTrue(store.load(id, false).isEmpty());
+        assertEquals("broken: [", Files.readString(file));
+    }
+
     @Test
     void givenSnapshot_whenSavedAndLoaded_thenEveryFieldRoundTrips() throws Exception {
         VisitSnapshotStore store = new VisitSnapshotStore(dir);

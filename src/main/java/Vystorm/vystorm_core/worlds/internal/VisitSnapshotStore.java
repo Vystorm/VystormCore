@@ -120,13 +120,17 @@ public final class VisitSnapshotStore {
     /** Gespeicherter Schnappschuss; fehlt er oder ist er unlesbar, leer (unlesbar → {@code .broken-<millis>}). */
     @SuppressWarnings("unchecked")
     public synchronized Optional<VisitSnapshot> load(UUID player) {
+        return load(player, true);
+    }
+
+    synchronized Optional<VisitSnapshot> load(UUID player, boolean repair) {
         Path path = file(player);
         if (!Files.isRegularFile(path)) return Optional.empty();
         YamlConfiguration yaml = new YamlConfiguration();
         try {
             yaml.loadFromString(Files.readString(path, StandardCharsets.UTF_8));
         } catch (IOException | InvalidConfigurationException broken) {
-            setAside(path, player);
+            if (repair) setAside(path, player);
             return Optional.empty();
         }
         int format = yaml.contains("format") ? yaml.getInt("format") : yaml.getInt("version", 0);
@@ -153,7 +157,7 @@ public final class VisitSnapshotStore {
                     yaml.getString("legacy-tool-key"), yaml.getInt("experience-level", -1),
                     yaml.getInt("experience-total", -1), (float) yaml.getDouble("experience-progress", -1)));
         } catch (RuntimeException broken) {
-            setAside(path, player);
+            if (repair) setAside(path, player);
             return Optional.empty();
         }
     }

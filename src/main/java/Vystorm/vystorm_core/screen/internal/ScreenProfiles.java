@@ -22,6 +22,29 @@ public final class ScreenProfiles {
                 PlayerPrefs.number(core, player, SCALE, d.scale()));
     }
 
+    // Older profiles only store an aspect ratio. Use the small-window reference until a resolution is supplied.
+    public static double terminalPixelStep(Plugin core, Player player, boolean hudHidden) {
+        ScreenProfile profile = ScreenProfile.DEFAULT;
+        double height = 504;
+        if (player.getPersistentDataContainer() != null) {
+            double fov = PlayerPrefs.number(core, player, FOV, profile.fov());
+            profile = profile.withFov((int) Math.round(fov));
+            double stored = PlayerPrefs.number(core, player, "screen.pixel-height", height);
+            if (Double.isFinite(stored) && stored >= 100) height = stored;
+        }
+        return profile.screenViewHeight(hudHidden) / height / ScreenRuntime.PIXEL;
+    }
+
+    static void rememberResolution(Player player, String resolution) {
+        if (resolution == null) return;
+        String[] parts = resolution.trim().split("\\s*[xX×*:]\\s*|\\s+");
+        if (parts.length < 2) return;
+        double height;
+        try { height = Double.parseDouble(parts[1]); } catch (NumberFormatException notANumber) { return; }
+        // The settings also accept aspect ratios such as 16:9.
+        if (Double.isFinite(height) && height >= 100) PlayerPrefs.setNumber(core(), player, "screen.pixel-height", height);
+    }
+
     public static void save(Player player, ScreenProfile profile) {
         Plugin core = core();
         PlayerPrefs.setNumber(core, player, ASPECT, profile.aspect());

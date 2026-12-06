@@ -87,8 +87,12 @@ public final class InventoryListLayout {
 
     /** The offset clamped to what the list allows. */
     public static int clamp(Spec spec, ScreenProfile profile, int offset) {
+        return clamp(spec, profile, offset, false);
+    }
+
+    static int clamp(Spec spec, ScreenProfile profile, int offset, boolean combined) {
         InventoryScreenLayout.Grid g = frame(profile);
-        int max = ScreenListLayout.maxOffset(rows(spec), listWidth(g), listHeight(g, spec), new ScreenListLayout.Sizes(g.scale()));
+        int max = ScreenListLayout.maxOffset(rows(spec), listWidth(g), listHeight(g, spec) - (combined ? 4 * playerTile(g) : 0), new ScreenListLayout.Sizes(g.scale()));
         return Math.max(0, Math.min(max, offset));
     }
 
@@ -98,7 +102,18 @@ public final class InventoryListLayout {
      */
     public static InventoryScreenLayout.Result layout(Component title, Spec spec, ScreenProfile profile, int offset, Component closeLabel,
                                                       Component chestLabel, Component chestHint, PositionText position, java.util.function.Function<Component, Component> idleHint) {
+        return layout(title, spec, profile, offset, closeLabel, chestLabel, chestHint, position, idleHint, List.of(), null);
+    }
+
+    private static double playerTile(InventoryScreenLayout.Grid g) {
+        return Math.min((g.width() - 2 * g.margin()) / 9, (g.height() - g.head() - g.foot()) * 0.10);
+    }
+
+    static InventoryScreenLayout.Result layout(Component title, Spec spec, ScreenProfile profile, int offset, Component closeLabel,
+            Component chestLabel, Component chestHint, PositionText position, java.util.function.Function<Component, Component> idleHint,
+            List<InventoryScreenLayout.Slot> player, Object cursor) {
         InventoryScreenLayout.Grid g = frame(profile);
+        double reserve = player.isEmpty() ? 0 : 4 * playerTile(g);
         ScreenListLayout.Sizes z = new ScreenListLayout.Sizes(g.scale());
         Map<String, Component> hints = new HashMap<>();
         List<String> ids = chestLabel == null ? List.of(InventoryScreenLayout.CLOSE) : List.of(InventoryScreenLayout.CHEST, InventoryScreenLayout.CLOSE);
@@ -107,7 +122,7 @@ public final class InventoryListLayout {
         List<ScreenWidget> out = new ArrayList<>(InventoryScreenLayout.header(g, title, ids, labels));
 
         List<ScreenListLayout.Row> rows = rows(spec);
-        double lw = listWidth(g), lh = listHeight(g, spec), top = g.head() + g.gap();
+        double lw = listWidth(g), lh = listHeight(g, spec) - reserve, top = g.head() + g.gap();
         int at = Math.max(0, Math.min(ScreenListLayout.maxOffset(rows, lw, lh, z), offset));
         ScreenListLayout.Window window = ScreenListLayout.window(rows, at, lw, lh, z);
         double v = top;
@@ -132,7 +147,7 @@ public final class InventoryListLayout {
         }
 
         if (!spec.buttons().isEmpty()) {   // the menu's own buttons (Back, Search, page arrows …) in one bar
-            double bh = 0.06 * g.scale(), y = g.height() - g.foot() - g.gap() - bh, gap = g.gap();
+            double bh = 0.06 * g.scale(), y = g.height() - g.foot() - reserve - g.gap() - bh, gap = g.gap();
             double[] widths = new double[spec.buttons().size()];
             double total = 0;
             for (int i = 0; i < widths.length; i++) {
@@ -151,7 +166,10 @@ public final class InventoryListLayout {
         }
         int[] pos = ScreenListLayout.position(rows, window);
         Component idle = idleHint.apply(position.of(pos[0], pos[1], pos[2]));
+        if (!player.isEmpty()) InventoryScreenLayout.playerRows(out, hints, player, g.width(),
+                g.height() - g.foot() - reserve, playerTile(g), g.gap());
         out.addAll(InventoryScreenLayout.footer(g, idle));
+        InventoryScreenLayout.carried(out, cursor, playerTile(g));
         return new InventoryScreenLayout.Result(new ScreenLayout(g.width(), g.height(), out), hints, idle);
     }
 

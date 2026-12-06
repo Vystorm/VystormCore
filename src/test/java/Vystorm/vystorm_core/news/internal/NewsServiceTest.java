@@ -75,6 +75,21 @@ class NewsServiceTest {
         return captor.getAllValues().stream().map(c -> PlainTextComponentSerializer.plainText().serialize(c)).toList();
     }
 
+    @Test void givenJoinMutedWhenLiveEnabledThenNewPostsAreAnnounced() {
+        Vystorm.vystorm_core._uiMethods.settings.PlayerPrefs.setBool(core, optedOut, "news-live", true);
+        service.publish(null, "Admin", "Correction", "Saturday");
+        assertFalse(service.notifies(optedOut));
+        assertTrue(messages(optedOut).stream().anyMatch(m -> m.contains("Correction")));
+    }
+
+    @Test void givenOverlongCommandWhenValidatedThenReportLimitAndExcess() {
+        assertTrue(NewsService.validLength(reader, new String[]{"x".repeat(64), "y".repeat(1000)}));
+        assertFalse(NewsService.validLength(reader, new String[]{"x".repeat(67), ""}));
+        assertFalse(NewsService.validLength(reader, new String[]{"Fine", "y".repeat(1011)}));
+        assertTrue(messages(reader).stream().anyMatch(m -> m.contains("64") && m.contains("3")));
+        assertTrue(messages(reader).stream().anyMatch(m -> m.contains("1000") && m.contains("11")));
+    }
+
     @Test void givenNewPost_whenPublishing_thenOnlyReadersWhoWantNoticesAreToldAndTheAuthorHasReadIt() {
         Player author = player("Admin", true);
         News.Post post = service.publish(author, "Admin", "Summer event", "Friday 8 pm").orElseThrow();
@@ -90,7 +105,10 @@ class NewsServiceTest {
         service.publish(null, "Shop", "One", "");
         service.publish(null, "Shop", "Two", "");
         assertEquals(2, service.unread(reader).size());
-        service.markRead(reader);
+        service.markRead(reader, service.unread(reader).subList(0, 1));
+        assertEquals(1, service.unread(reader).size());
+        // Simulate read progress written by a server running the previous release.
+        Vystorm.vystorm_core._uiMethods.settings.PlayerPrefs.setNumber(core, reader, NewsService.PREF_READ, board.latestId());
         assertEquals(0, service.unread(reader).size());
         News.Post three = service.publish(null, "Shop", "Three", "").orElseThrow();
         assertEquals(List.of(three), service.unread(reader));
@@ -118,7 +136,7 @@ class NewsServiceTest {
 
     @Test void givenReadPost_whenWriterCorrectsIt_thenNoAnnouncementOrUnreadChange() {
         News.Post post = board.post("Original", "Title", "Text", System.currentTimeMillis(), 20, 30);
-        service.markRead(reader);
+        service.markRead(reader, List.of(post));
         when(guest.hasPermission(News.WRITE_PERMISSION)).thenReturn(true);
         service.edit(guest, post.id(), "Correction", "Updated");
         assertEquals("Correction", board.get(post.id()).orElseThrow().title());
@@ -154,6 +172,10 @@ class NewsServiceTest {
             NewsService.adminCommand(console, new String[]{"news", "edit", "1"});
             NewsService.adminCommand(console, new String[]{"news", "edit", "1", "|", "Missing title"});
             assertEquals("New title", board.get(post.id()).orElseThrow().title());
+            NewsService.adminCommand(console, new String[]{"news", "delete", "2", "confirm"});
+            assertTrue(board.get(1).isPresent());
+            NewsService.adminCommand(console, new String[]{"news", "delete", "1"});
+            assertTrue(board.get(1).isEmpty());
             assertEquals(1, board.latestId());
         } finally { active.set(null, null); }
     }

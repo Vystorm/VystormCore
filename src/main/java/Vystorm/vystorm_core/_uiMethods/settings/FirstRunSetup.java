@@ -35,7 +35,7 @@ import org.bukkit.plugin.Plugin;
  */
 @org.jetbrains.annotations.ApiStatus.Internal
 public final class FirstRunSetup implements Listener {
-    private static final int PREVIEW_LINES = 20, VALUE = 40;
+    private static final int PREVIEW_LINES = 8, VALUE = 40;
     private static SetupState state;
     private static Plugin core;
     private static final Map<String, SetupDefinition> definitions = new HashMap<>();
@@ -101,7 +101,7 @@ public final class FirstRunSetup implements Listener {
         Player p = event.getPlayer();
         Bukkit.getScheduler().runTaskLater(core, () -> {
             if (!p.isOnline()) return;
-            List<Plugin> open = available(p, true);
+            List<Plugin> open = available(p, true).stream().filter(target -> state.promptDue(target.getName(), System.currentTimeMillis())).toList();
             if (open.isEmpty()) return;
             boolean one = open.size() == 1;
             Component line = one ? lang().component(p, "setup-flow.hint-one", "plugin", open.getFirst().getName()) : lang().component(p, "setup-flow.hint-many", "count", open.size());
@@ -138,9 +138,13 @@ public final class FirstRunSetup implements Listener {
         SetupDefinition d = definition(plugin);
         if (d == null) return;
         List<DialogButton> buttons = new ArrayList<>(Arrays.asList(
-                new DialogButton(lang().component(p, "setup-flow.recommended"), (v, r) -> preview(v, plugin, d.recommended())),
-                new DialogButton(lang().component(p, "setup-flow.questions"), (v, r) -> question(v, plugin, d, 0, new LinkedHashMap<>())),
-                new DialogButton(lang().component(p, "setup-flow.later"), (v, r) -> lang().send(v, "setup-flow.later-note", "plugin", plugin.getName())),
+                new DialogButton(lang().component(p, "setup-flow.recommended"), (v, r) -> preview(v, plugin, d, recommended(d), 0)),
+                new DialogButton(lang().component(p, "setup-flow.questions"), (v, r) -> question(v, plugin, d, 0, new LinkedHashMap<>(), false)),
+                new DialogButton(lang().component(p, "setup-flow.later"), (v, r) -> {
+                    try { state.snooze(plugin.getName(), System.currentTimeMillis() + java.time.Duration.ofDays(1).toMillis()); }
+                    catch (IOException failure) { core.getLogger().warning("Setup snooze: " + failure); }
+                    lang().send(v, "setup-flow.later-note", "plugin", plugin.getName());
+                }),
                 new DialogButton(lang().component(p, "setup-flow.skip"), (v, r) -> finish(v, plugin, SetupState.Status.SKIPPED, "setup-flow.skipped"))));
         List<Component> body = new ArrayList<>();
         if (!d.intro().isEmpty()) body.add(Component.text(SetupDefinition.text(d.intro(), language(p))));
@@ -148,8 +152,14 @@ public final class FirstRunSetup implements Listener {
         show(p, plugin, lang().component(p, "setup-flow.intro-title", "plugin", plugin.getName()), body, List.of(), buttons, 2);
     }
 
-    private static void question(Player p, Plugin plugin, SetupDefinition d, int index, Map<String, String> answers) {
-        if (index >= d.questions().size()) { preview(p, plugin, d.changes(answers)); return; }
+    private static Map<String, String> recommended(SetupDefinition d) {
+        Map<String, String> answers = new LinkedHashMap<>();
+        for (var q : d.questions()) if (q.recommended() != null) answers.put(q.id(), q.recommended());
+        return answers;
+    }
+
+    private static void question(Player p, Plugin plugin, SetupDefinition d, int index, Map<String, String> answers, boolean editing) {
+        if (index >= d.questions().size()) { preview(p, plugin, d, answers, 0); return; }
         SetupDefinition.Question q = d.questions().get(index);
         String language = language(p);
         Component title = lang().component(p, "setup-flow.question-title", "plugin", plugin.getName(), "index", index + 1, "total", d.questions().size());
@@ -159,35 +169,46 @@ public final class FirstRunSetup implements Listener {
         if (q.type() == SetupDefinition.Type.CHOICE) {
             for (var option : q.options()) {
                 Component label = Component.text(SetupDefinition.text(option.label(), language));
+                if (option.id().equals(answers.get(q.id()))) label = label.append(Component.text(" ✓"));
                 if (option.id().equals(q.recommended())) label = label.append(Component.text(" ★"));
-                buttons.add(new DialogButton(label, (v, r) -> { answers.put(q.id(), option.id()); question(v, plugin, d, index + 1, answers); }));
+                buttons.add(new DialogButton(label, (v, r) -> { answers.put(q.id(), option.id()); question(v, plugin, d, editing ? d.questions().size() : index + 1, answers, editing); }));
             }
         } else {
             Object current = ConfigEditor.service().value(plugin, q.target().file(), q.target().path());
             String shown = current instanceof Number n ? ConfigEditorService.plainNumber(n.doubleValue()) : current == null ? "" : String.valueOf(current);
-            inputs.add(DialogInput.text("value", Component.text(SetupDefinition.text(q.text(), language))).initial(shown).maxLength(256).build());
+            inputs.add(DialogInput.text("value", Component.text(SetupDefinition.text(q.text(), language))).initial(answers.getOrDefault(q.id(), shown)).maxLength(256).build());
             buttons.add(new DialogButton(lang().component(p, "setup-flow.next"), (v, r) -> {
                 String text = r.getText("value");
-                if (q.type() == SetupDefinition.Type.NUMBER && q.number(text) == null) { lang().send(v, "setup-flow.invalid"); question(v, plugin, d, index, answers); return; }
+                if (q.type() == SetupDefinition.Type.NUMBER && q.number(text) == null) { lang().send(v, "setup-flow.invalid"); question(v, plugin, d, index, answers, editing); return; }
                 answers.put(q.id(), text);
-                question(v, plugin, d, index + 1, answers);
+                question(v, plugin, d, editing ? d.questions().size() : index + 1, answers, editing);
             }));
         }
-        buttons.add(new DialogButton(lang().component(p, "setup-flow.keep"), (v, r) -> { answers.remove(q.id()); question(v, plugin, d, index + 1, answers); }));
+        buttons.add(new DialogButton(lang().component(p, "setup-flow.keep"), (v, r) -> { answers.remove(q.id()); question(v, plugin, d, editing ? d.questions().size() : index + 1, answers, editing); }));
         show(p, plugin, title, body, inputs, buttons, 2);
     }
 
-    private static void preview(Player p, Plugin plugin, Map<SetupDefinition.Target, Object> changes) {
+    static void preview(Player p, Plugin plugin, SetupDefinition d, Map<String, String> answers, int page) {
+        var changes = d.changes(answers);
+        List<DialogButton> details = new ArrayList<>();
         Map<SetupDefinition.Target, Object> effective = new LinkedHashMap<>();
         List<Component> body = new ArrayList<>();
         for (var e : changes.entrySet()) {
             Object before = ConfigEditor.service().value(plugin, e.getKey().file(), e.getKey().path());
             if (ConfigHistory.same(before, e.getValue())) continue;
             effective.put(e.getKey(), e.getValue());
-            if (effective.size() <= PREVIEW_LINES) body.add(lang().component(p, "setup-flow.preview-line", "target", e.getKey().path(), "before", ConfigHistory.show(before, VALUE), "after", ConfigHistory.show(e.getValue(), VALUE)));
+            int index = effective.size() - 1;
+            if (index / PREVIEW_LINES != page) continue;
+            var target = e.getKey();
+            String path = target.file() + " · " + target.path();
+            Component line = lang().component(p, "setup-flow.preview-line", "target", path, "before", ConfigHistory.show(before, VALUE), "after", ConfigHistory.show(e.getValue(), VALUE));
+            details.add(new DialogButton(line, (v, r) -> show(v, plugin, Component.text(path),
+                    List.of(Component.text(Objects.toString(before, "—")), Component.text("→"), Component.text(Objects.toString(e.getValue(), "—"))),
+                    List.of(), List.of(new DialogButton(lang().component(v, "setup-flow.back"), (viewer, response) -> preview(viewer, plugin, d, answers, page))), 1)));
         }
-        if (effective.size() > PREVIEW_LINES) body.add(lang().component(p, "setup-flow.preview-more", "count", effective.size() - PREVIEW_LINES));
-        List<DialogButton> buttons = new ArrayList<>();
+        List<DialogButton> buttons = new ArrayList<>(details);
+        if (page > 0) buttons.add(new DialogButton(lang().component(p, "common.previous"), (v, r) -> preview(v, plugin, d, answers, page - 1)));
+        if ((page + 1) * PREVIEW_LINES < effective.size()) buttons.add(new DialogButton(lang().component(p, "common.next"), (v, r) -> preview(v, plugin, d, answers, page + 1)));
         if (effective.isEmpty()) {
             body.add(lang().component(p, "setup-flow.unchanged"));
             buttons.add(new DialogButton(lang().component(p, "setup-flow.finish"), (v, r) -> finish(v, plugin, SetupState.Status.DONE, "setup-flow.done")));
@@ -197,7 +218,15 @@ public final class FirstRunSetup implements Listener {
                 if (ConfigEditor.service().applyBatch(v, plugin.getName(), effective)) finish(v, plugin, SetupState.Status.DONE, "setup-flow.done");
             }));
         }
-        buttons.add(new DialogButton(lang().component(p, "setup-flow.back"), (v, r) -> intro(v, plugin)));
+        buttons.add(new DialogButton(lang().component(p, "setup-flow.back"), (v, r) -> {
+            List<DialogButton> choices = new ArrayList<>();
+            for (int i = 0; i < d.questions().size(); i++) {
+                int index = i;
+                choices.add(new DialogButton(Component.text(SetupDefinition.text(d.questions().get(i).text(), language(v))),
+                        (viewer, response) -> question(viewer, plugin, d, index, answers, true)));
+            }
+            show(v, plugin, lang().component(v, "setup-flow.questions"), List.of(), List.of(), choices, 1);
+        }));
         show(p, plugin, lang().component(p, "setup-flow.preview-title", "plugin", plugin.getName()), body, List.of(), buttons, 2);
     }
 

@@ -1,6 +1,10 @@
 package Vystorm.vystorm_core.screen.internal;
 
+import Vystorm.vystorm_core.hub.internal.HubRegistry;
+import Vystorm.vystorm_core.hub.internal.HubScreen;
+import Vystorm.vystorm_core.hub.internal.SidebarView;
 import Vystorm.vystorm_core.compat.PlatformCompat;
+import Vystorm.vystorm_core.compat.InventoryCompat;
 import Vystorm.vystorm_core.lang.Localization;
 import Vystorm.vystorm_core.screen.ScreenInput;
 import Vystorm.vystorm_core.screen.ScreenProfile;
@@ -22,8 +26,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.inventory.ClickType;
-import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
@@ -42,15 +44,109 @@ import org.bukkit.plugin.java.JavaPlugin;
  * packet is kept from the client ({@link ScreenPackets}) and the same inventory is shown as a screen instead. So for the
  * plugin the menu is really open: {@code getOpenInventory()} checks pass and closing sends the normal close event. A
  * click on a tile is handed to the plugin as an {@link InventoryClickEvent} on the open view; when it opens the next
- * menu, the screen follows. Menus where items really move (the plugin does not cancel the click) switch to the real
- * chest. Plugins in {@code screens.inventories-exclude} keep their chests. Server thread only.
+ * menu, the screen follows. Combined screens apply uncancelled moves to the live inventories and Bukkit cursor. Plugins in {@code screens.inventories-exclude} keep their chests. Server thread only.
  */
 public final class InventoryScreens implements Listener {
-    private static final Set<InventoryType> TYPES = Set.of(InventoryType.CHEST, InventoryType.HOPPER, InventoryType.DISPENSER,
-            InventoryType.DROPPER, InventoryType.BARREL, InventoryType.SHULKER_BOX);
+    private static InventoryScreens active;
+    public static InventoryScreens active() { return active; }
+    public static void install(InventoryScreens service) { active = service; }
+    public static void shutdown() {
+        InventoryScreens service = active;
+        active = null;
+        if (service == null) return;
+        service.prompts.clear();
+        for (TerminalSession session : List.copyOf(service.terminals.values())) session.close();
+    }
 
+    public static void releaseOwner(Plugin owner) {
+        if (active == null) return;
+        active.prompts.values().removeIf(t -> t.owner == owner);
+        for (TerminalSession session : List.copyOf(active.terminals.values())) if (session.owner == owner) session.close();
+    }
+
+    public java.util.Optional<Inventory> terminalGrid(Plugin owner, Player player) {
+        TerminalSession session = current(player);
+        return session != null && session.owner == owner && session.live() ? java.util.Optional.of(session.grid) : java.util.Optional.empty();
+    }
+    public void refreshTerminal(Plugin owner,Player player) {
+        TerminalSession session = current(player);
+        if (session != null && session.owner == owner) session.guarded(session::refresh);
+    }
+
+    private static boolean container(InventoryType type) {
+        return switch (type) {
+            case CHEST, HOPPER, DISPENSER, DROPPER, BARREL, SHULKER_BOX -> true;
+            default -> false;
+        };
+    }
+
+    private final Map<UUID, TerminalSession> terminals = new HashMap<>();
+    private final Map<UUID, TerminalSession> prompts = new HashMap<>();
     private final Plugin core;
-    private final ScreenPackets packets = new ScreenPackets();
+
+    TerminalSession current(Player player) { return terminals.get(player.getUniqueId()); }
+
+    void release(TerminalSession session) {
+        if (terminals.remove(session.player.getUniqueId(),session)) packets.show(session.player);
+    }
+
+    void prompt(TerminalSession session) { prompts.put(session.player.getUniqueId(),session); }
+    void cancelPrompt(TerminalSession session) { prompts.remove(session.player.getUniqueId(),session); }
+    boolean takeReturn(TerminalSession session) {
+        return prompts.remove(session.player.getUniqueId(),session) && session.owner.isEnabled() && session.player.isOnline();
+    }
+    boolean resumePrompt(TerminalSession session) {
+        return takeReturn(session) && (session.live() || current(session.player) == null && ScreenRuntime.get().session(session.player).isEmpty());
+    }
+
+    public void openTerminal(Plugin owner, Player player, Vystorm.vystorm_core.screen.StorageTerminal spec) {
+        openTerminal(owner,player,spec,new TerminalSession.Navigation());
+    }
+
+    void openTerminal(Plugin owner, Player player, Vystorm.vystorm_core.screen.StorageTerminal spec, TerminalSession.Navigation nav) {
+        prompts.remove(player.getUniqueId());
+        TerminalSession previous = current(player);
+        if (previous != null) previous.close();
+        Mirror mirror = mirrors.get(player.getUniqueId());
+        if (mirror != null) leave(mirror,false);
+        if (!owner.isEnabled() || !player.isOnline()) return;
+        ScreenRuntime runtime = ScreenRuntime.get();
+        runtime.session(player).ifPresent(ScreenSession::close);
+        var config = core.getConfig();
+        String name = owner.getName();
+        if (!enabled() || !config.getBoolean("screens.enabled",true) || !config.getBoolean("screens.player-inventory",true)
+                || runtime.classic(player) || !runtime.usablePack(player)
+                || runtime.refusal(player) != null
+                || config.getStringList("screens.inventories-exclude").stream().anyMatch(name::equalsIgnoreCase)
+                || ScreenRuntime.listed(config.getStringList("screens.off"),name,List.of("inventory:"+name,"inventory"))
+                || !packets.hide(player)) {
+            spec.actions().chest(player);
+            return;
+        }
+        TerminalSession next;
+        try {
+            next = new TerminalSession(this,owner,player,spec,nav);
+        } catch (RuntimeException | LinkageError failure) {
+            packets.show(player);
+            Vystorm.vystorm_core.lifecycle.ProviderFailures.report("StorageTerminal",name,"create",failure);
+            spec.actions().chest(player);
+            return;
+        }
+        register(next);
+        try {
+            next.view = player.openInventory(next.grid);
+            if (next.view == null) next.chest();
+            else next.start();
+        } catch (RuntimeException | LinkageError failure) {
+            Vystorm.vystorm_core.lifecycle.ProviderFailures.report("StorageTerminal",name,"start",failure);
+            next.chest();
+        }
+    }
+
+    void register(TerminalSession session) {
+        terminals.put(session.player.getUniqueId(),session);
+    }
+    private final ScreenPackets packets;
     private final Map<UUID, Mirror> mirrors = new HashMap<>();
     /** Players whose next open is the real chest (fallback), so it is not caught again. */
     private final Set<UUID> passThrough = new HashSet<>();
@@ -63,15 +159,50 @@ public final class InventoryScreens implements Listener {
         InventoryScreenLayout.Result result;
         int hash;
         boolean leaving;
+        boolean combo;
+        HubScreen hub;
+        int hubRevision;
+        SidebarView sidebar = SidebarView.EMPTY;
+        Inventory renderedTop;
         /** List view (0.66.0): first shown row and the key of the page it belongs to. */
         int offset;
         String listKey;
         Mirror(Player player) { this.player = player; }
     }
 
-    public InventoryScreens(Plugin core) {
+    InventoryScreens(Plugin core, ScreenPackets packets) {
         this.core = core;
+        this.packets = packets;
+    }
+
+    public InventoryScreens(Plugin core) {
+        this(core,new ScreenPackets());
+        var stages = Vystorm.vystorm_core._coreMethods.eventRegulator.EventStages.shared();
+        var protect = Vystorm.vystorm_core._coreMethods.eventRegulator.EventStage.PROTECT;
+        stages.handle(core, org.bukkit.event.entity.PlayerDeathEvent.class,
+                Vystorm.vystorm_core._coreMethods.eventRegulator.EventStage.FINISH, e -> {
+            TerminalSession session = current(e.getEntity());
+            if (session != null) {
+                if (!e.getKeepInventory()) TerminalCraftPanel.drain(session.grid,TerminalCraftPanel.cells(3),e.getDrops()::add);
+                ScreenRuntime.get().close(e.getEntity(),ScreenInput.Reason.DEATH);
+                session.close();
+            }
+        });
+        stages.handle(core, InventoryClickEvent.class, protect, e -> {
+            TerminalSession terminal = terminals.get(e.getWhoClicked().getUniqueId());
+            if (terminal != null && e.getInventory() == terminal.grid && e != terminal.synthetic) e.setCancelled(true);
+        });
+        stages.handle(core, org.bukkit.event.inventory.InventoryDragEvent.class, protect, e -> {
+            TerminalSession terminal = terminals.get(e.getWhoClicked().getUniqueId());
+            if (terminal != null && e.getInventory() == terminal.grid) e.setCancelled(true);
+        });
         Bukkit.getScheduler().runTaskTimer(core, this::tick, 10L, 10L);
+    }
+
+    /** @deprecated Inventory defaults come from the bundled config. Existing configurations require no migration. */
+    @Deprecated
+    public static boolean upgradeDefaults(org.bukkit.configuration.file.FileConfiguration config) {
+        return false;
     }
 
     private boolean enabled() { return core.getConfig().getBoolean("screens.inventories", true); }
@@ -79,21 +210,36 @@ public final class InventoryScreens implements Listener {
     /** Inventories that always open as the real chest (0.61.0); weak, so closed menus are forgotten. */
     private static final java.util.Set<Inventory> REAL = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
 
-    /** A plugin's menu that needs item transfer: never shown as a screen. Call before opening it. */
+    /** A menu requiring its native container UI. Call before opening it. */
     public static void keepAsChest(Inventory inventory) { if (inventory != null) synchronized (REAL) { REAL.add(inventory); } }
 
     static boolean keptAsChest(Inventory inventory) { synchronized (REAL) { return REAL.contains(inventory); } }
+
+    private static final Set<Inventory> NO_SIDEBAR = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    public static void hideSidebar(Inventory inventory) { NO_SIDEBAR.add(java.util.Objects.requireNonNull(inventory)); }
+
+    static SidebarView sidebar(Inventory inventory, Player p) {
+        return NO_SIDEBAR.contains(inventory) ? SidebarView.EMPTY : SidebarView.read(HubRegistry.INSTANCE,p);
+    }
 
     private static InventoryListLayout.Spec list(Inventory inventory) { return InventoryListLayout.of(inventory); }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onOpen(InventoryOpenEvent event) {
-        if (!(event.getPlayer() instanceof Player player) || !enabled()) return;
+        if (!(event.getPlayer() instanceof Player player)) return;
+        prompts.remove(player.getUniqueId());
+        TerminalSession terminal = current(player);
+        if (terminal != null) {
+            if (terminal.grid == event.getInventory()) return;
+            terminal.physicalClose();
+        }
+        if (!enabled()) return;
         if (passThrough.remove(player.getUniqueId())) return;
-        Inventory top = event.getView().getTopInventory();
+        Inventory top = event.getInventory();
         Mirror current = mirrors.get(player.getUniqueId());
-        boolean menu = TYPES.contains(top.getType()) && !inWorld(top.getHolder());   // asked once: a chest copies its block state per call
-        if (menu && keptAsChest(top)) menu = false;   // the plugin asked for the real chest (items are moved in it)
+        boolean menu = container(top.getType()) && !inWorld(top.getHolder());   // asked once: a chest copies its block state per call
+        if (menu && keptAsChest(top)) menu = false;
         Plugin owner = menu ? opener() : null;
         if (owner == null || !mirrorable(owner)) {
             if (current != null) leave(current, false);   // something else opens (a real chest): the screen gives way
@@ -108,6 +254,7 @@ public final class InventoryScreens implements Listener {
         if (!packets.hide(player)) return;   // no packet hook: the chest opens normally
         Mirror mirror = new Mirror(player);
         mirror.top = top;
+        mirror.combo = core.getConfig().getBoolean("screens.player-inventory", true);
         mirror.owner = owner;
         mirrors.put(player.getUniqueId(), mirror);
         // the screen opens one tick later, after the server finished opening the menu
@@ -122,17 +269,19 @@ public final class InventoryScreens implements Listener {
     private void start(Mirror mirror) {
         Player player = mirror.player;
         if (!player.isOnline() || mirrors.get(player.getUniqueId()) != mirror || !isOpen(mirror)) { forget(mirror); return; }
+        mirror.renderedTop = mirror.top;
         mirror.result = layout(mirror);
-        mirror.hash = hash(mirror.top);
-        ScreenSpec spec = ScreenSpec.builder("inventory:" + mirror.owner.getName(), mirror.result.layout())
+        mirror.hash = hash(mirror);
+        ScreenSpec.Builder builder = ScreenSpec.builder("inventory:" + mirror.owner.getName(), mirror.result.layout())
                 .backdrop(ScreenSpec.Backdrop.BLACK)
-                .onInput((session, input) -> { mirror.screen = session; handle(mirror, input); })
-                .build();
+                .onInput((session, input) -> { mirror.screen = session; handle(mirror, input); });
+        if (mirror.combo) builder.claim(ScreenInput.Key.SNEAK);
+        ScreenSpec spec = builder.build();
         // 0.71.1: quiet: when the screen is refused the player keeps the chest that is already open, nothing to explain
         if (!ScreenRuntime.get().open(core, player, spec, null, false).opened()) {
             forget(mirror);
             reopenReal(player, mirror.top);   // no screen possible: show the real chest
-        }
+        } else mirror.screen = ScreenRuntime.get().session(player).orElse(null);
     }
 
     /** The first plugin on the call stack that opened the inventory (not the server, not this class). */
@@ -153,6 +302,8 @@ public final class InventoryScreens implements Listener {
     private boolean mirrorable(Plugin owner) {
         List<String> exclude = core.getConfig().getStringList("screens.inventories-exclude");
         if (exclude.stream().anyMatch(name -> name.equalsIgnoreCase(owner.getName()))) return false;
+        if (ScreenRuntime.listed(core.getConfig().getStringList("screens.off"), owner.getName(),
+                List.of("inventory:" + owner.getName(), "inventory"))) return false;
         if (owner == core) return true;
         var description = owner.getDescription();
         return description.getDepend().stream().anyMatch(d -> d.equalsIgnoreCase(core.getName()))
@@ -165,51 +316,71 @@ public final class InventoryScreens implements Listener {
                 if (InventoryScreenLayout.CLOSE.equals(click.widgetId())) { mirror.screen.close(); return; }
                 // 0.61.0: the player asks for the real chest (to put items in, shift-click, drop)
                 if (InventoryScreenLayout.CHEST.equals(click.widgetId())) { if (isOpen(mirror)) leave(mirror, true); else mirror.screen.close(); return; }
+                if (!isOpen(mirror) || mirror.renderedTop != mirror.top) return;
+                if (click.widgetId() != null && click.widgetId().startsWith("equipment-")) {
+                    int index = Integer.parseInt(click.widgetId().substring("equipment-".length()));
+                    mirror.sidebar.click(HubRegistry.INSTANCE,mirror.player,index,
+                            click.right() ? org.bukkit.event.inventory.ClickType.RIGHT : org.bukkit.event.inventory.ClickType.LEFT);
+                    if (isOpen(mirror)) refresh(mirror,true);
+                    return;
+                }
+                if (mirror.hub != null && mirror.hubRevision != mirror.hub.revision()) { refresh(mirror,true); return; }
+                if (mirror.hub != null && "dock-pin".equals(click.widgetId())) { mirror.hub.clickDockPin(); return; }
+                if (mirror.hub != null && click.widgetId() != null && click.widgetId().startsWith("hub-body-")) {
+                    mirror.hub.clickBody(Integer.parseInt(click.widgetId().substring(9)),click.right());
+                    return;
+                }
                 int slot = InventoryScreenLayout.slotOf(click.widgetId());
                 if (slot >= 0) click(mirror, slot, click.right());
             }
             case ScreenInput.Scroll scroll -> {
                 InventoryListLayout.Spec spec = list(mirror.top);
                 if (spec == null || mirror.screen == null) return;
-                int next = InventoryListLayout.clamp(spec, Screens.of(core).profile(mirror.player), mirror.offset + scroll.delta() * 3);
+                int next = InventoryListLayout.clamp(spec, Screens.of(core).profile(mirror.player), mirror.offset + scroll.delta() * 3, mirror.combo);
                 if (next != mirror.offset) { mirror.offset = next; refresh(mirror, true); }
             }
             case ScreenInput.Hover hover -> {
                 if (mirror.result == null || mirror.screen == null) return;
                 Component hint = hover.widgetId() == null ? null : mirror.result.hints().get(hover.widgetId());
-                mirror.screen.setText(InventoryScreenLayout.HINT, hint != null ? hint : mirror.result.hint());
+                mirror.screen.setText(InventoryScreenLayout.HINT, hint != null ? cursorHint(mirror, hint) : mirror.result.hint());
             }
             case ScreenInput.Closed closed -> {
                 boolean wasLeaving = mirror.leaving;
                 forget(mirror);
                 // the player left the screen: close the menu on the server too (the plugin gets its close event)
-                if (!wasLeaving && mirror.player.isOnline() && isOpen(mirror)) mirror.player.closeInventory();
+                if (!wasLeaving) closeContainer(mirror.player, mirror.top);
             }
             default -> { }
         }
     }
 
-    /** Hands the click to the plugin like a real chest click; an uncancelled click means items move: use the real chest. */
-    private void click(Mirror mirror, int slot, boolean right) {
+    private void click(Mirror mirror, int raw, boolean right) {
         if (!isOpen(mirror)) { mirror.screen.close(); return; }
-        InventoryView view = mirror.player.getOpenInventory();
-        ItemStack item = mirror.top.getItem(slot);
-        InventoryAction action = item == null || item.getType().isAir() ? InventoryAction.NOTHING
-                : right ? InventoryAction.PICKUP_HALF : InventoryAction.PICKUP_ALL;
-        InventoryClickEvent event = new InventoryClickEvent(view, InventoryType.SlotType.CONTAINER, slot, right ? ClickType.RIGHT : ClickType.LEFT, action);
-        Inventory before = mirror.top;
-        Bukkit.getPluginManager().callEvent(event);
-        if (mirror.screen == null || !mirror.screen.isOpen()) return;
-        if (!event.isCancelled() && action != InventoryAction.NOTHING && mirror.top == before && isOpen(mirror)) {
+        if (mirror.renderedTop != mirror.top) return;
+        Player player = mirror.player;
+        Inventory top = mirror.top;
+        InventoryView view = player.getOpenInventory();
+        if (ContainerClick.dispatch(player, view, top, raw, right, mirror.combo,
+                Bukkit.getPluginManager()::callEvent, () -> mirror.screen != null && mirror.screen.isOpen()
+                        && mirror.top == top && player.getOpenInventory() == view && isOpen(mirror))) {
             leave(mirror, true);
             return;
         }
-        // the plugin may have closed the menu or opened the next one; look again next tick
         Bukkit.getScheduler().runTask(core, () -> {
             if (mirror.screen == null || !mirror.screen.isOpen()) return;
             if (!isOpen(mirror)) mirror.screen.close();
-            else refresh(mirror, false);
+            else refresh(mirror, true);
         });
+    }
+
+    private static ItemStack snapshot(ItemStack stack) {
+        return ContainerClick.empty(stack) ? null : stack.clone();
+    }
+
+    private Component cursorHint(Mirror mirror, Component hint) {
+        ItemStack cursor = mirror.player.getItemOnCursor();
+        if (!mirror.combo || ContainerClick.empty(cursor)) return hint;
+        return slot(-1, cursor).name().append(Component.text(" ×" + cursor.getAmount() + "  |  ")).append(hint);
     }
 
     /** Leaves the screen; {@code realChest}: show the menu as the real chest instead. */
@@ -229,6 +400,7 @@ public final class InventoryScreens implements Listener {
      * it again, the menu is in {@link ChestHandOver}: a managed menu keeps its session through that close.
      */
     private void reopenReal(Player player, Inventory top) {
+        if (InventoryCompat.menuHolder(top) instanceof HubScreen hub) hub.screen(false);
         packets.show(player);
         passThrough.add(player.getUniqueId());
         ChestHandOver.begin(top);
@@ -239,13 +411,17 @@ public final class InventoryScreens implements Listener {
     }
 
     private void forget(Mirror mirror) {
-        if (mirrors.get(mirror.player.getUniqueId()) == mirror) mirrors.remove(mirror.player.getUniqueId());
-        packets.show(mirror.player);
+        if (mirrors.remove(mirror.player.getUniqueId(), mirror)) packets.show(mirror.player);
     }
 
     /** The plugin closed its menu (for example before teleporting the player): close the screen too. */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onClose(InventoryCloseEvent event) {
+        TerminalSession terminal = terminals.get(event.getPlayer().getUniqueId());
+        if (terminal != null && terminal.grid == event.getInventory()) {
+            terminal.physicalClose();
+            return;
+        }
         Mirror mirror = mirrors.get(event.getPlayer().getUniqueId());
         if (mirror == null || mirror.leaving) return;
         Bukkit.getScheduler().runTask(core, () -> {
@@ -259,64 +435,100 @@ public final class InventoryScreens implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
+        prompts.remove(event.getPlayer().getUniqueId());
+        TerminalSession terminal = current(event.getPlayer());
+        if (terminal != null) terminal.close();
         Mirror mirror = mirrors.remove(event.getPlayer().getUniqueId());
         if (mirror != null) packets.show(event.getPlayer());
         passThrough.remove(event.getPlayer().getUniqueId());
     }
 
+    /** Bukkit settles its own cursor on container close, including overflow and disconnects. Never replay a copy. */
+    static void closeContainer(Player player, Inventory top) {
+        if (player.isOnline() && InventoryCompat.top(player.getOpenInventory()) == top) player.closeInventory();
+    }
+
     private boolean isOpen(Mirror mirror) {
-        try { return mirror.player.getOpenInventory().getTopInventory() == mirror.top; } catch (RuntimeException failure) { return false; }
+        try { return InventoryCompat.top(mirror.player.getOpenInventory()) == mirror.top; } catch (RuntimeException failure) { return false; }
     }
 
     private static boolean openMenu(Player player) {
-        try { return TYPES.contains(player.getOpenInventory().getTopInventory().getType()); } catch (RuntimeException failure) { return false; }
+        try { return container(InventoryCompat.top(player.getOpenInventory()).getType()); } catch (RuntimeException failure) { return false; }
     }
 
     /** Menus that change their items over time (timers, live prices) are redrawn twice a second when something changed. */
     private void tick() {
+        for (TerminalSession terminal : List.copyOf(terminals.values())) terminal.guarded(terminal::poll);
         for (Mirror mirror : new ArrayList<>(mirrors.values())) {
             if (mirror.screen == null || !mirror.screen.isOpen()) continue;
-            if (hash(mirror.top) != mirror.hash) refresh(mirror, false);
+            if (hash(mirror) != mirror.hash || (mirror.hub != null ? mirror.hub.revision() != mirror.hubRevision
+                    : !mirror.sidebar.equals(sidebar(mirror.top,mirror.player)))) refresh(mirror,true);
         }
     }
 
     private void refresh(Mirror mirror, boolean always) {
-        int now = hash(mirror.top);
+        int now = hash(mirror);
         if (!always && now == mirror.hash && mirror.result != null) return;
         mirror.hash = now;
+        mirror.renderedTop = mirror.top;
         mirror.result = layout(mirror);
         if (mirror.screen != null && mirror.screen.isOpen()) mirror.screen.setLayout(mirror.result.layout());
     }
 
-    private static int hash(Inventory top) { return Arrays.hashCode(top.getContents()); }
+    private int hash(Mirror mirror) {
+        int hash = Arrays.hashCode(mirror.top.getContents());
+        if (!mirror.combo) return hash;
+        return 31 * (31 * hash + Arrays.hashCode(mirror.player.getInventory().getStorageContents()))
+                + java.util.Objects.hashCode(mirror.player.getItemOnCursor());
+    }
 
     private InventoryScreenLayout.Result layout(Mirror mirror) {
         Player player = mirror.player;
+        mirror.hub = InventoryCompat.menuHolder(mirror.top) instanceof HubScreen hub ? hub : null;
+        mirror.combo = mirror.hub != null || core.getConfig().getBoolean("screens.player-inventory",true);
+        mirror.sidebar = mirror.hub == null ? sidebar(mirror.top,player) : SidebarView.EMPTY;
+        var profile = Screens.of(core).profile(player);
+        return InventoryScreenLayout.withSidebar(body(mirror, profile),mirror.sidebar,profile);
+    }
+
+    private InventoryScreenLayout.Result body(Mirror mirror, ScreenProfile profile) {
+        Player player = mirror.player;
+        List<InventoryScreenLayout.Slot> bottom = new ArrayList<>();
+        if (mirror.combo) for (int i = 0; i < 36; i++)
+            bottom.add(slot(mirror.top.getSize() + i, player.getInventory().getItem(ContainerClick.playerSlot(i))));
+        ItemStack cursor = mirror.combo ? snapshot(player.getItemOnCursor()) : null;
+        if (mirror.hub != null) {
+            mirror.hub.screen(true);
+            mirror.hubRevision = mirror.hub.revision();
+            return HubInventoryLayout.draw(mirror.hub,player,profile,bottom,cursor);
+        }
         InventoryListLayout.Spec spec = list(mirror.top);
         if (spec != null) {
             var lang = Localization.get().core();
-            ScreenProfile profile = Screens.of(core).profile(player);
             if (!spec.key().equals(mirror.listKey)) { mirror.offset = 0; mirror.listKey = spec.key(); }   // another page: from the top
-            mirror.offset = InventoryListLayout.clamp(spec, profile, mirror.offset);
+            mirror.offset = InventoryListLayout.clamp(spec, profile, mirror.offset, mirror.combo);
             return InventoryListLayout.layout(title(player), spec, profile, mirror.offset, lang.component(player, "menu.screen.close"),
                     lang.component(player, "screen.inventory.chest"), lang.component(player, "screen.inventory.chest-hint"),
                     (from, to, total) -> lang.component(player, "screen.list.position", "from", from, "to", to, "total", total),
-                    position -> lang.component(player, "screen.inventory.list-hint", "position", net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(position)));
+                    position -> cursorHint(mirror, lang.component(player, "screen.inventory.list-hint", "position", net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(position))), bottom, cursor);
         }
         mirror.listKey = null;
         ItemStack[] contents = mirror.top.getContents();
         List<InventoryScreenLayout.Slot> slots = new ArrayList<>();
         for (int i = 0; i < contents.length; i++) slots.add(slot(i, contents[i]));
         int columns = switch (mirror.top.getType()) { case HOPPER -> 5; case DISPENSER, DROPPER -> 3; default -> 9; };
-        ScreenProfile profile = Screens.of(core).profile(player);
         var lang = Localization.get().core();
+        if (mirror.combo) return InventoryScreenLayout.combo(title(player), slots, columns, bottom, profile,
+                lang.component(player, "menu.screen.close"), cursorHint(mirror, lang.component(player, "screen.inventory.combo-hint")),
+                lang.component(player, "screen.inventory.chest"), lang.component(player, "screen.inventory.chest-hint"), cursor);
         return InventoryScreenLayout.layout(title(player), slots, columns, profile, lang.component(player, "menu.screen.close"),
                 lang.component(player, "screen.inventory.hint"), lang.component(player, "screen.inventory.chest"), lang.component(player, "screen.inventory.chest-hint"));
     }
 
     private static Component title(Player player) {
-        InventoryView view = player.getOpenInventory();
-        try { return view.title(); } catch (LinkageError olderApi) { return Component.text(view.getTitle()); }
+        // InventoryView changed from a class to an interface. Resolve the common Paper method on the running API.
+        try { return (Component) InventoryView.class.getMethod("title").invoke(player.getOpenInventory()); }
+        catch (ReflectiveOperationException unavailable) { return Component.translatable("container.chest"); }
     }
 
     static InventoryScreenLayout.Slot slot(int index, ItemStack item) {

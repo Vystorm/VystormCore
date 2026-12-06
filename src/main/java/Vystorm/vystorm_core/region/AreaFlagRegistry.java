@@ -103,7 +103,14 @@ final class AreaFlagRegistry implements AreaFlags {
     }
 
     boolean allowed(AreaFlag flag, Player player, Location at) {
-        if (at == null || at.getWorld() == null) return true;
+        return answer(flag, player, at).orElse(true);
+    }
+
+    /** Only an explicit answer: a deny of any resolver, else an allow of one, else the first region that sets it. */
+    Optional<Boolean> explicit(AreaFlag flag, Location at) { return answer(flag, null, at); }
+
+    private Optional<Boolean> answer(AreaFlag flag, Player player, Location at) {
+        if (at == null || at.getWorld() == null) return Optional.empty();
         boolean allow = false;
         for (Entry e : resolvers) {
             Boolean answer;
@@ -114,17 +121,17 @@ final class AreaFlagRegistry implements AreaFlags {
                 continue;
             }
             if (answer == null) continue;
-            if (!answer) return false;
+            if (!answer) return Optional.of(false);
             allow = true;
         }
-        if (allow) return true;
+        if (allow) return Optional.of(true);
         Set<String> skip = resolverOwners;
         for (Region region : regions.at(at)) {
             if (skip.contains(region.owner())) continue;
             Boolean value = region.flags().get(flag.key());
-            if (value != null) return value;
+            if (value != null) return Optional.of(value);
         }
-        return true;
+        return Optional.empty();
     }
 
     void tell(Player player, AreaFlag flag) {

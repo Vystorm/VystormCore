@@ -9,7 +9,8 @@ import org.bukkit.plugin.Plugin;
  * The HUD corner window (since 0.59.0, capability {@code hud-window}): one small panel per player at the top right of
  * the screen, for example the current skill with level and XP. It is built from boss bar titles in the GUI layer and
  * placed by the Core resource pack, so it works with shader packs; without the pack the rows show as plain boss bar
- * titles at the top centre. One window per player: the last {@link #show} wins. Server thread only.
+ * titles at the top centre. One window per player: the last {@link #show} wins. Since 0.82.0 the window is the top
+ * tile of the right {@link Dock}, so tiles docked by other plugins stay visible beside it. Server thread only.
  *
  * <pre>{@code
  * Huds.of(this).show(player, HudCard.of(Material.IRON_PICKAXE, "Mining", "Lv 42", 0.63, "340 / 540 XP")

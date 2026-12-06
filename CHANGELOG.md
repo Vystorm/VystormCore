@@ -1,3 +1,100 @@
+## 0.82.0 - 2026-12-06
+
+- Block looks for slabs, stairs and walls: a plugin claims a look by shape (api.packages().blockLooks().claimShaped) and every orientation of its real slab, stair or wall shows its own texture, with the client physics of a real slab, stair or wall. Each shaped look takes one rarely used carrier block type (petrified oak and waxed cut copper slabs, waxed cut copper stairs, end stone brick, red nether brick and prismarine walls); real copper and petrified slabs and stairs keep their normal look. Core writes the blockstates and models into its pack.
+
+- Players without Core's resource pack see a vanilla block instead of the reserved carrier: the plugin's fallback for that look (for example granite) or the real block. When a player loads the pack, his chunks are sent again with the custom looks.
+
+- New stone-sound family for full block looks (the infested stone blocks, shown as plain stone when real), so custom stone no longer sounds like wood. /vadmin looks lists the shape carriers.
+
+- HUD dock: plugins can offer live tiles (quests, chat, skills ...) that players pin to a bar at the right edge of the screen (or the left) from the hub menu. Every hub tab with a tile shows a pin/X at its top right, and the new HUD tab lists all tiles with their side. Tiles stack, can be several slots high, stay where they are after a restart, and update only when something changed. A target view at the top left shows the head or a stand-in figure, health and armour of a mob (for plugins such as Vystorm Mobs). The HUD card of other plugins now sits on top of the right dock instead of replacing it. Needs the Core resource pack, like the other HUD windows. The dock hides while a Core screen is open, and tiles no longer keep empty rows at their end.
+
+- Screens can make menu text blink in two reserved colours, so a plugin can draw attention to a tab (used by chat tabs with unread messages).
+
+## 0.81.0 - 2026-12-06
+
+- Plugins can hide the hub compass for one player while they need the whole hotbar, for example in a build mode or a set-up bar (api.gui().hub().item().suppress / release). The compass comes back when the last plugin releases it, when the player rejoins or when the plugin is disabled.
+
+## 0.80.1 - 2026-12-06
+
+- Black shader screens surround each viewer with a private 5×5×5 froglight shell lined with black maps. The 3×3×3 interior stays clear during screen updates, and closing the screen restores the current world blocks.
+
+- Sleeping players get the platform dialog for wake-up choices so the bed camera and sleep overlay no longer obscure the controls. Shader dialogs also fit their controls within the configured view at low FOV and large UI scales.
+
+## 0.80.0 - 2026-12-05
+
+- Panel buttons, footer links and status badges show their full labels when space permits. Screen labels can shrink slightly before adding an ellipsis.
+
+- The V compass opens a hub with Inventory, Menus and Settings even with Core alone. Players can use their inventory, armour and offhand in the shader screen or chest. Plugins can still add tabs and supply equipment slots.
+
+- Live menus keep their displays and map frames while timers, progress bars and other widgets update. Hub and file-menu chests write only changed slots.
+
+- Players can download Core's resource pack from the hostname and port they use to join a direct Paper server. Proxy backends and servers without the channel hook use the configured pack HTTP port. An explicit public URL still takes priority.
+
+- Quests support branching stages, saved deadlines, optional conditions, stage rewards and restart recovery.
+- Plugins can offer quests, track objectives and award shared or personal progress through Core. Player journals survive restarts.
+
+## 0.79.2 — 2026-12-04
+
+- Screens with a shader pack: the pointer is always read with both axes mirrored when a pack is detected. The older server-moved pointer mode is gone; `/screen pointer follow` and a stored "follow" choice now mean the mirrored mode.
+- Keep failed news drafts available, publish corrections as updates and report overlong command submissions.
+- Prioritize unread mail, retain readable message fallbacks and retry inbox writes. Separate live alerts from join reminders.
+- Remember active polls and final counts. Add personal trade and poll notification settings.
+- Show all first-run changes, keep answers when navigating back and snooze setup and pack questions for a day.
+- Improve pack offers, update summaries, profile capture, visit diagnostics, display controls and storage-terminal feedback.
+- Add a Simplified Chinese guide and offline installation instructions. New installations can opt in to review reminders.
+
+## 0.79.1 — 2026-12-03
+
+- Inbox and news keep unread badges for unseen pages. Deleting read mail shows a count first, and deleting news requires confirmation.
+- Open Players and Polls from the main menu. Player actions and server destinations support paging, and servers can be searched by name.
+- File-menu chests show instructions and keep each action on its authored page. Search, Inbox, News and Profile now link back to the main menu.
+- Use `/vmenu help` for clickable destinations and the Polls button in `/vadmin` to create a poll or confirm cancellation.
+- Core startup preserves existing config text, including malformed YAML and inventory exclusions matching the old default. Fresh installs mirror DeepInventory menus by default.
+
+## 0.79.0 — 2026-12-02
+
+- Add per-viewer client attribute overrides (`client-attributes`). Plugins can adjust client mining prediction while the server keeps its own attribute values and modifiers.
+- Block look sources can check the real carrier state for chunk, section and single-block updates so replacing a carrier also removes its custom appearance.
+
+- Plugins can show packet-only item displays to individual viewers, use exact vanilla block states as fixed looks, and supply custom pick-block items on Paper and Spigot.
+
+- Add `/menu hub [tab]`, the personal menu compass, plugin tabs and a shared equipment sidebar for inventory screens and storage terminals (`menu-hub`).
+- Let the selected hub tab handle player-inventory clicks in both views, resolve tab labels per viewer and refresh one player's open tab in place (`menu-hub-input`).
+
+- When a shader pack moves the screen pointer the wrong way, Core now keeps the pointer and inverts the controls in both directions instead of switching to the server-moved pointer. Players can pick this with `/screen pointer mirror` and return with `/screen pointer shader`.
+
+- Plugins can give real blocks custom models through the Core resource pack. Core remembers each plugin's reserved looks across restarts. Anti-xray masks still take priority. Server owners can run `/vadmin looks` to see reservations, remaining capacity and packet-layer activity.
+
+## 0.78.0 — 2026-12-02
+
+- Pinned screen labels now snap to framebuffer pixels using the hidden-HUD field of view. Narrow labels end in an ellipsis so glyph columns stay legible in small windows.
+
+- Automatic shader-pointer detection now compares how close both pointer positions are to clickable controls, so repeated near misses on small scroll arrows no longer switch the pointer to follow mode.
+
+- Vystorm Screens now shows material textures for 376 items that used to appear as white squares. Slabs and stairs show their building material, beds show their colored pillow end, and copper chests show their stage of weathering.
+- Plugins can open a searchable storage terminal with real player slots, provider-defined transfers, and an optional fold-out crafting grid. A native chest callback handles classic mode and unavailable screens.
+
+## 0.77.0 — 2026-12-02
+
+- Mirrored chest menus now show your inventory and hotbar. Left or right click to pick up and place items, or hold sneak and click to transfer a stack. The Chest button opens the original menu.
+- DeepInventory chest menus participate by default. Custom exclusion lists are preserved. Set `screens.player-inventory` to false for the previous menu-only layout.
+
+## 0.76.0 — 2026-12-02
+
+- New for plugin authors: a situation map as a menu element (`Ui.map(id, MapView)`, capability `panel-map`). On Vystorm Screens it shows the world around a point from above, north up: the terrain of loaded chunks shaded like a vanilla map, markers in four shapes and any colour with their distance beside them, markers outside the map as arrows at its edge, and an arrow for the player's facing. Hovering the map lists the markers. Chest and dialog menus, spectators, the client mod, the web page, floating screens and Paper 1.20.6 show the same map as text lines instead: label, distance and direction ("Boss – 145 m north-east"), nearest first, in the player's language. See "Situation map (0.76.0)" in docs/API.md.
+- The map never loads chunks: unloaded chunks stay dark, and Core reads at most 12 chunk columns every 2 ticks while a map is open, nearest first.
+- Plugins move the markers with `Panels.refresh(..)`: on Vystorm Screens a page with a map now follows refreshes (at most 4 times a second), and when only the map changed, only the changed map pixels are sent. Pages without a map behave as before.
+- `/screen demo panelmap` (admins) opens a test page with a map around you and three test markers; it refreshes every second for a minute. Spectators get it as a dialog with the text lines. Texts in all seven languages.
+- Fixed for players with a shader pack (Iris, OptiFine shaders): the mouse pointer of screens moved the wrong way, because a shader pack replaces the shader that moves Core's pointer. Core now notices it: when a player clicks empty space twice where the wrong-way pointer would sit on a button, the pointer of that player switches at once to one the server moves with the player's view, which works with every shader pack (a little behind the mouse). The player is told in chat, and the choice is kept.
+- New: `/screen pointer auto|follow|shader` lets each player choose the pointer: `auto` (default, switches by itself as above), `follow` (moved by the server) or `shader` (Core's shader pointer, the smoothest).
+
+## 0.75.0 — 2026-12-02 (released together with 0.76.0)
+
+- New for plugin authors: own item and armor looks. A plugin registers a look with an item texture and, for armor, the worn textures (`api.items().looks().register(plugin, LookSpec)`), and gives it to any item stack (`apply(item, "bloodmoon:blood_helmet")`). Core puts the files into its resource pack under the plugin's name. Players and mobs wearing the item show the look. On Minecraft 1.21.4 and newer the item and the worn armor get their own textures; on older servers armor shows as dyed leather with an optional armor trim instead (Core's resource pack is made for 1.21.4 and newer clients only, so it changes no vanilla items there). Capability `item-looks`; see "Item and armor looks (0.75.0)" in docs/API.md.
+- New for plugin authors: Blockbench models on mobs. A plugin loads `.bbmodel` files (`api.mobs().models().load(..)`, or a whole folder so server owners can add their own) and puts a model on any mob (`apply(mob, "bloodmoon:herald", ModelOptions.DEFAULTS)`). The mob stays the real mob for pathing, fighting and drops and becomes invisible; the model's bones follow it and play its animations: plugins start them by name, get a callback on a chosen frame (the hit of an attack), and Core plays `idle`, `walk`, `attack`, `hurt` and `death` by itself when the model has them. Parts of a big model can be hit too (`hit_*` bones). Bones far from players update less often, bones out of view not at all. Players without Core's resource pack see the plain vanilla mob instead. After a chunk load or a restart the model is put back on the mob and leftover bones are removed. Models are shown on Minecraft 1.21.4 and newer; on 1.20.6 to 1.21.3 every player sees the plain vanilla mob, while animations and frame callbacks still run, so a plugin's fight logic works the same. Capability `mob-models`; see "Mob models (0.75.0)" in docs/API.md.
+- New switch `models.backend` in `config.yml` (default `own`): `modelengine` or `bettermodel` hand the same models to ModelEngine or BetterModel when that plugin is installed (Core copies the `.bbmodel` into its model folder and reloads it), `auto` uses whichever of the two is installed. Without the plugin, or when its version does not fit, Core shows the models itself and says so once in the console. The bridges have not been tried with a real ModelEngine or BetterModel yet.
+- New for plugin authors: `AreaFlag.explicit(location)` gives only an answer an admin really set for a place (allowed, denied, or nothing), for features that should run only where they were switched on, such as a boss arena. `allowed(..)` still treats "nothing set" as allowed.
+
 ## 0.74.0 — 2026-11-29
 
 - New for plugin authors: area flags. A plugin registers each feature that acts at a place (`api.area().flags().register(plugin, "boost-rails", AreaFlag.Kind.WORLD, name, description)`) and asks it where the feature acts (`flag.allowed(location)`, `flag.allowed(player, location)`). A protection plugin such as Vystorm Protect lists these flags per plugin in its menu, and an admin allows or denies each one per area like any other flag. Without a protection plugin nothing changes: every flag is allowed everywhere. A flag can only switch a feature off in an area; the plugin's own switch in its config still comes first. Capability `area-flags`; see "Area flags (0.74.0)" in docs/API.md.

@@ -62,6 +62,9 @@ public interface ResourcePacksInterface {
     /** See {@link ResourcePacks#hasRequiredAssets}. */
     default boolean hasRequiredAssets(Player player, AssetRequirement requirement) { return ResourcePacks.hasRequiredAssets(player, requirement); }
 
+    /** See {@link ResourcePacks#sendsPack}. @since 0.82.0 */
+    default boolean sendsPack() { return ResourcePacks.sendsPack(); }
+
     /** See {@link ResourcePacks#ensurePack}. */
     default CompletionStage<PackState> ensurePack(Player player) { return ResourcePacks.ensurePack(player); }
 

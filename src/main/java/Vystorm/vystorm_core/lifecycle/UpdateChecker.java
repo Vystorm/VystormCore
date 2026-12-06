@@ -38,11 +38,30 @@ public final class UpdateChecker implements Listener {
     private static volatile UpdateChecker instance;
     private final JavaPlugin core;
     private final Map<String, Result> results = new ConcurrentHashMap<>();
-    private final Set<UUID> told = ConcurrentHashMap.newKeySet();
+    private final Map<String, String> logged = new ConcurrentHashMap<>();
     private volatile long checked;
     private BukkitTask task;
 
-    private UpdateChecker(JavaPlugin core) { this.core = core; }
+    private final java.nio.file.Path historyFile;
+    private final boolean historyWritable;
+
+    private UpdateChecker(JavaPlugin core) {
+        this.core = core;
+        historyFile = core.getDataFolder().toPath().resolve("announced-updates.yml");
+        var data = Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFiles.readYaml(historyFile, core.getLogger());
+        historyWritable = data != null;
+        if (data != null) for (var entry : data.getMapList("releases")) {
+            if (entry.get("plugin") instanceof String plugin && entry.get("version") instanceof String version) logged.put(plugin, version);
+        }
+    }
+
+    private void saveHistory() {
+        if (!historyWritable) return;
+        var data = new org.bukkit.configuration.file.YamlConfiguration();
+        data.set("releases", logged.entrySet().stream().map(e -> Map.of("plugin", e.getKey(), "version", e.getValue())).toList());
+        try { Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFiles.write(historyFile, data); }
+        catch (java.io.IOException failure) { core.getLogger().warning("Could not save update announcement history: " + failure); }
+    }
 
     public static UpdateChecker get() { return instance; }
 
@@ -96,9 +115,11 @@ public final class UpdateChecker implements Listener {
     }
 
     /** Runs off the main thread: one small request per installed plugin. */
-    public void check() {
+    public synchronized void check() {
         HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
-        for (var target : targets().entrySet()) {
+        var targets = targets();
+        results.keySet().retainAll(targets.keySet());
+        for (var target : targets.entrySet()) {
             if (!core.isEnabled()) return;
             Plugin plugin = core.getServer().getPluginManager().getPlugin(target.getKey());
             if (plugin == null) continue;
@@ -109,7 +130,7 @@ public final class UpdateChecker implements Listener {
                         .timeout(Duration.ofSeconds(10)).header("User-Agent", "VystormCore-UpdateCheck").GET().build();
                 HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
                 String body = response.body() == null ? "" : response.body().trim();
-                if (response.statusCode() == 200 && SAFE.matcher(body).matches()) latest = body;
+                if (response.statusCode() == 200 && SAFE.matcher(body).matches() && numbers(body).length > 0) latest = body;
             } catch (java.io.IOException failure) {
                 Vystorm.vystorm_core._parsersDebuggerEtc.debugger.DebugMessages.low("[UpdateChecker] " + target.getKey() + ": " + failure.getMessage());
             } catch (InterruptedException interrupted) {
@@ -119,10 +140,15 @@ public final class UpdateChecker implements Listener {
             results.put(plugin.getName(), new Result(plugin.getName(), target.getValue(), installed, latest));
         }
         checked = System.currentTimeMillis();
-        told.clear();
-        List<Result> updates = updates();
-        if (!updates.isEmpty())
+        List<Result> updates = unseen(updates(), logged);
+        if (!updates.isEmpty()) {
+            saveHistory();
             core.getLogger().info("Updates available: " + String.join(", ", updates.stream().map(r -> r.plugin() + " " + r.latest() + " (installed " + r.installed() + ")").toList()));
+        }
+    }
+
+    static List<Result> unseen(List<Result> available, Map<String, String> previous) {
+        return available.stream().filter(r -> !r.latest().equals(previous.put(r.plugin(), r.latest()))).toList();
     }
 
     public List<Result> results() { return results.values().stream().sorted(Comparator.comparing(Result::plugin, String.CASE_INSENSITIVE_ORDER)).toList(); }
@@ -174,7 +200,7 @@ public final class UpdateChecker implements Listener {
         }
         if (checked == 0) { lang.send(sender, "updates.not-yet"); return; }
         List<Result> all = results();
-        List<Result> silenced = ignoredUpdates();
+        List<Result> silenced = all.stream().filter(r -> r.newer() && ignored(r)).toList();
         for (Result result : all) {
             String key = result.latest() == null ? "updates.line-unknown" : result.newer() ? "updates.line-newer" : "updates.line-current";
             net.kyori.adventure.text.Component line = lang.component(sender, key, "plugin", result.plugin(), "installed", result.installed(),
@@ -185,8 +211,10 @@ public final class UpdateChecker implements Listener {
             if (silenced.contains(result)) line = line.append(net.kyori.adventure.text.Component.space()).append(lang.component(sender, "updates.ignored"));
             Vystorm.vystorm_core.compat.PlatformCompat.sendMessage(sender, line);
         }
-        List<Result> updates = updates();
-        lang.send(sender, updates.isEmpty() ? "updates.all-current" : "updates.summary", "count", updates.size());
+        long available = all.stream().filter(Result::newer).count() - silenced.size();
+        long unknown = all.stream().filter(r -> r.latest() == null).count();
+        lang.send(sender, "updates.counts", "current", all.size() - unknown - silenced.size() - available,
+                "unknown", unknown, "available", available, "ignored", silenced.size());
         lang.send(sender, "updates.last-check", "minutes", minutesAgo(checked, System.currentTimeMillis()));
     }
 
@@ -195,8 +223,14 @@ public final class UpdateChecker implements Listener {
         Player player = event.getPlayer();
         if (!player.hasPermission("vystorm_core.admin") || !core.getConfig().getBoolean("update-check.notify-on-join", true)) return;
         core.getServer().getScheduler().runTaskLater(core, () -> {
-            List<Result> updates = updates();
-            if (updates.isEmpty() || !player.isOnline() || !told.add(player.getUniqueId())) return;
+            if (!player.isOnline()) return;
+            List<Result> updates = updates().stream().filter(r -> {
+                String key = "update-" + UUID.nameUUIDFromBytes(r.plugin().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                if (r.latest().equals(Vystorm.vystorm_core._uiMethods.settings.PlayerPrefs.text(core, player, key, ""))) return false;
+                Vystorm.vystorm_core._uiMethods.settings.PlayerPrefs.setText(core, player, key, r.latest());
+                return true;
+            }).toList();
+            if (updates.isEmpty()) return;
             var lang = Vystorm.vystorm_core.lang.Localization.get().core();
             // The whole notice is clickable and opens the full list with the download links.
             Vystorm.vystorm_core.compat.PlatformCompat.sendMessage(player, lang.component(player, "updates.join", "count", updates.size(),

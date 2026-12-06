@@ -4,6 +4,15 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
 class UpdateCheckerTest {
+    @Test void givenUnchangedReleaseWhenCheckedAgainThenOnlyNewVersionIsAnnounced() {
+        var seen = new java.util.HashMap<String, String>();
+        var first = new UpdateChecker.Result("Core", 1, "1", "2");
+        var second = new UpdateChecker.Result("Core", 1, "1", "3");
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of(first), UpdateChecker.unseen(java.util.List.of(first), seen));
+        org.junit.jupiter.api.Assertions.assertTrue(UpdateChecker.unseen(java.util.List.of(first), seen).isEmpty());
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of(second), UpdateChecker.unseen(java.util.List.of(second), seen));
+    }
+
     @Test void comparesNumericVersionsAndIgnoresSuffixes() {
         assertTrue(UpdateChecker.newer("1.29.1-26.2", "1.30.0-26.2"));
         assertTrue(UpdateChecker.newer("0.39.1-Vystorm-Core-26.2", "0.40.0"));

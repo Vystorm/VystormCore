@@ -28,6 +28,32 @@ chat:
   menu-hover: 'Нажмите: открытое меню'
   settings-hover: 'Click: открытые настройки'
   teleported: <gray>Телепортировано в {world} {x} {y} {z}.
+hub:
+  inventory-tab: "Инвентарь"
+  menu-tab: "Меню"
+  settings-tab: "Настройки"
+  dock-tab: "HUD"
+  dock-pin: "+ HUD"
+  dock-unpin: "✕ HUD"
+  dock-side-right: "Справа"
+  dock-side-left: "Слева"
+  dock-armor: "Броня"
+  gear:
+    head: "Шлем"
+    chest: "Нагрудник"
+    legs: "Поножи"
+    feet: "Ботинки"
+    off_hand: "Вторая рука"
+  heading: "<gold>Vystorm</gold> » {tab}"
+  title: "Меню Vystorm"
+  hint: "Выберите вкладку или ячейку снаряжения."
+  toggle: "Показывать компас меню"
+  slot: "Ячейка панели"
+  overflow: "Инвентарь заполнен. Предмет из ячейки меню лежит у ваших ног."
+  menu: "Меню"
+  equipment: "Снаряжение"
+  inventory: "Ваш инвентарь"
+
 menu:
   screen:
     search: "Поиск"
@@ -436,6 +462,8 @@ web:
     settings-unavailable: Настройки не доступны через Интернет на этом сервере.
     settings-not-found: Раздел настроек не найден или не разрешен.
 pack:
+  hosting-label: "Раздача набора ресурсов"
+  hosting-description: "Раздавать набор через игровой порт, отдельный порт HTTP или только по внешнему URL."
   admin:
     sources: "<gray>Другие паки сервера, найденные Core (<white>{count}</white>), merge.policy <white>{on}</white>:"
     merge-on: "включено"
@@ -486,12 +514,12 @@ pack:
     button-details: "<yellow>[Подробнее]"
     hover-merge: "Поместить файлы этого пака в пак Vystorm"
     hover-leave: "Оставить отдельным паком"
-    hover-later: "Больше не спрашивать до следующего перезапуска; ничего не объединяется"
+    hover-later: "Отложить на 24 часа"
     hover-check: "Скачать один раз и посмотреть, какие файлы совпадают (ничего не объединяется)"
     hover-details: "Открыть меню ресурспаков"
     answered-merge: "<green>{name}: объединить. Core сейчас читает пак и затем отправит новый пак Vystorm игрокам онлайн."
     answered-leave: "<green>{name}: остаётся отдельным паком."
-    answered-later: "<gray>{name}: Core спросит снова после следующего перезапуска. До этого ничего не объединяется."
+    answered-later: "Core снова спросит о {name} через 24 часа."
     merge-failed: "<red>{name} нельзя объединить: {reason}. Пак Vystorm отправляется без него."
     policy-wins: "<yellow>Ваш ответ сохранён, но merge.policy: {policy} в resource-pack.yml решает за все паки, пока он задан."
     checking: "<gray>{name} читается один раз для сравнения файлов (ничего не объединяется)..."
@@ -706,6 +734,20 @@ panel:
     'yes': Да
     'no': Нет
     slow-down: Слишком быстро — попробуйте еще раз.
+  map:
+    marker: "{label} — {distance} м {direction}"
+    marker-here: "{label} — здесь"
+    more: "… и ещё {count}"
+    empty: "На карте нет меток."
+    direction:
+      "n": "к северу"
+      "ne": "к северо-востоку"
+      "e": "к востоку"
+      "se": "к юго-востоку"
+      "s": "к югу"
+      "sw": "к юго-западу"
+      "w": "к западу"
+      "nw": "к северо-западу"
 worlds:
   visit:
     command-blocked: <red>Эта команда здесь не допускается.
@@ -892,6 +934,7 @@ review:
   many: '<gold>[Vystorm] <gray>Спасибо за использование Vystorm! Вам нравятся плагины? Короткий обзор очень помогает:'
   link: <aqua><u>[⭐ {plugin}]</u></aqua>
 updates:
+  counts: "Актуальные {current} · Неизвестные {unknown} · Доступные {available} · Скрытые {ignored}"
   checking: <gray>Проверка SpigotMC на наличие обновлений
   not-yet: <gray>Проверка обновлений еще не закончена. Использовать /vadmin updates check.
   disabled: <gray>Проверка обновления отключена (обновление-check.enabled в Core config.yml).
@@ -960,6 +1003,9 @@ profile:
   unknown: "<red>Игрок {player} здесь не играл."
   player-menu: "Профиль {player}"
 inbox:
+  live: "Сообщать о письмах во время игры"
+  expiry: "Не прочитано · истекает {date}"
+  retention: "Лимит почты: {limit} сообщений"
   menu-title: "📬 Почта"
   title: "📬 Почта"
   menu-title-unread: "📬 Почта ({count} новых)"
@@ -979,6 +1025,10 @@ inbox:
     join: "Сообщать о новых сообщениях при входе"
     join-hint: "Короткая кликабельная строка в чате, если есть непрочитанные сообщения."
 news:
+  publish-update: "Опубликовать обновление"
+  live: "Сообщать о новостях во время игры"
+  too-long: "{field}: лимит {limit} символов превышен на {excess}."
+  write-failed: "Не удалось сохранить новость. Попробуйте позже."
   edit-button: 'Редактировать #{id}'
   edit-title: Редактировать новости
   edit-hint: Исправьте этот пост. Автор, дата и статус чтения остаются неизменными; новое объявление не отправляется.
@@ -1140,6 +1190,11 @@ commands:
         args:
           state: "on|off"
         description: "Classic screens on/off (for shader packs)"
+      pointer:
+        name: "pointer"
+        args:
+          mode: "auto|follow|shader"
+        description: "Mouse pointer of screens: auto, follow (for shader packs) or shader"
       close:
         name: "close"
         description: "Close your open screen"
@@ -1152,6 +1207,9 @@ commands:
   vpoll:
     description: Серверные опросы
     sub:
+      form:
+        name: "form"
+        description: "Открыть форму опроса"
       start:
         name: start
         args:
@@ -1168,6 +1226,8 @@ commands:
         name: close
         description: Завершить опрос и опубликовать результаты
       cancel:
+        args:
+          id: POLL-ID
         name: cancel
         description: Отменить без публикации результатов
       results:
@@ -1258,6 +1318,7 @@ language-select:
   others-no-permission: <red>Вы не можете изменить язык других игроков.
   player-offline: <red>{player} не в сети.
 poll:
+  write-failed: "Не удалось сохранить изменение опроса. Попробуйте позже."
   question: <yellow>{question} <gray>({seconds}). Нажмите на ответ, вы можете изменить свой голос.
   option: <aqua>[{number}] {option}
   voted: '<green>Ваш голос: {option}'
@@ -1384,6 +1445,28 @@ setup-flow:
   done: "<green>{plugin} настроен. Всё можно изменить в <white>/vadmin config {plugin}</white>."
 
 screen:
+  terminal:
+    your-inventory: "Ваш инвентарь"
+    placeholder: "Поиск …"
+    category: "Категория · {category}"
+    search: "Поиск · {query}"
+    sort-amount: "Количество ↓"
+    sort-name: "Название А–Я"
+    capacity: "{label} · {used} / {max}"
+    up: "▲"
+    down: "▼"
+    previous-actions: "Предыдущие действия"
+    next-actions: "Следующие действия"
+    idle: "ЛКМ: стопка · ПКМ: один · Присесть + ЛКМ: перенести · Присесть + ПКМ: действия · Колесо: прокрутка"
+    entry: "{name} × {amount}"
+    grid-size: "Сетка {size}"
+    result: "Результат"
+    recipe-search-empty: "Поиск рецептов"
+    recipe-search: "Поиск рецептов · {query}"
+    craftable: "Можно изготовить: {count}"
+    craft-hint: "Нажмите для одного изготовления · Присядьте и нажмите для максимума"
+    recipe-hint: "Нажмите для заполнения · Присесть + ЛКМ: изготовить всё · Присесть + ПКМ: закрепить цель"
+    empty: "Подходящих предметов нет"
   visible:
     usage: "<gray>/vadmin visible NAME <dark_gray>— снова делает видимым игрока, который невидим без эффекта невидимости"
     not-found: "<red>{player} не в сети."
@@ -1399,6 +1482,7 @@ screen:
     help-type: "Нажмите, чтобы ввести значение"
   inventory:
     hint: "<gray>Клик: как в сундуке · ПКМ: правый клик · присесть или Закрыть: выйти"
+    combo-hint: "<gray>ЛКМ/ПКМ: взять или положить · присесть + щелчок: переместить"
     list-hint: "<gray>Нажмите на строку · ПКМ: правый клик · колесо мыши: прокрутка · {position}"
     chest: "Сундук"
     chest-hint: "<gray>Показать это меню как обычный сундук: чтобы класть предметы, shift-клик или выбросить."
@@ -1422,6 +1506,14 @@ screen:
   classic:
     "on": "<gray>Классические экраны включены: экраны висят перед тобой, а прицел служит курсором (работает с любыми шейдерами)."
     "off": "<gray>Классические экраны выключены: меню закреплены на экране и управляются указателем."
+  pointer:
+    current: "<gray>Screen pointer: <white>{mode}</white>. Choose with /screen pointer auto|follow|shader."
+    auto: "<gray>Screen pointer: auto. If your shader pack turns the pointer the wrong way, Core notices it from your clicks and switches."
+    follow: "<gray>Screen pointer: follow. The server moves the pointer with your view; works with every shader pack, a little behind the mouse."
+    shader: "<gray>Screen pointer: shader. The pointer is drawn by Core's shader (smoothest, needs the vanilla shaders)."
+    mirror: "<gray>Screen pointer: mirror. The shader pointer stays and the controls are inverted in both directions (for shader packs that stop Core's pointer)."
+    usage: "<red>Use: /screen pointer auto|mirror|shader"
+    detected: "<yellow>Your pointer moved the wrong way (a shader pack?). Controls are now inverted in both directions. Back with /screen pointer shader."
   none: "<gray>У тебя нет открытого экрана."
   refused:
     disabled: "<yellow>Экраны на этом сервере выключены; используется классическое меню."
@@ -1454,6 +1546,14 @@ screen:
     name-title: "Твоё имя"
     name-label: "Имя"
     name-ok: "Сохранить"
+    panelmap:
+      title: "Демо карты обстановки"
+      heading: "Карта обстановки"
+      text: "Вы в центре; стрелка показывает, куда вы смотрите. Три тестовые метки остаются там, где вы открыли демо: босс в 40 блоках к северо-востоку, элита в 300 блоках к юго-западу (стрелка у края) и маяк в 8 блоках к востоку. Страница обновляется каждую секунду: идите и смотрите на карту."
+      boss: "Тестовый босс"
+      elite: "Тестовая элита"
+      beacon: "Маяк"
+      opened: "<gray>Демо карты обстановки открыто ({route}); оно обновляется каждую секунду в течение {seconds} с. Без закреплённых экранов показываются текстовые строки."
     map:
       title: "<gold>Демо карты"
       placeholder: "<gray>Карте нужны закреплённые экраны (пакет Core загружен, классические экраны выключены). На клиентах Minecraft 26.3 картам также нужен screens.map-holes: true в config.yml Core."
@@ -1485,6 +1585,9 @@ screens-admin:
   switched-off: "<yellow>{name} теперь остаётся в запасном виде."
   switched-on: "<green>{name} снова открывается как экран."
   not-listed: "<red>{name} не выключено."
+quest-placeholders:
+  tracked: "Идентификатор отслеживаемого задания"
+  active: "Количество принятых заданий"
 placeholders:
   usage: "<gray>/vadmin placeholders [ПРОСТРАНСТВО] [СТРАНИЦА] <dark_gray>·</dark_gray> /vadmin placeholders test ТЕКСТ"
   header: "<gold>Заполнители <gray>– пространств имён: {namespaces}, значений: {values}"
@@ -1577,8 +1680,12 @@ file-menus:
   missing: "<red>Меню с названием <white>{menu}</white> не существует."
   cooldown: "<gray>Снова можно будет через {seconds} с."
   admin:
+    import-error: "Не удалось импортировать меню. Проверьте ссылку, локальный талон и файл меню."
+    import-review: "Проверьте команды консоли и условия перед сохранением {file}. Следующая команда также подтверждает замену существующего файла."
+    import-loaded: "Файл {file} загружен."
+    import-cleanup: "Меню загружено. Общий доступ сохранён. Проверьте текущую версию."
     disabled: "<gray>Меню из файлов выключены (<white>menus.enabled</white> в config.yml ядра)."
-    usage: "<gray>/vadmin menus <dark_gray>·</dark_gray> /vadmin menus reload <dark_gray>– читает папку заново"
+    usage: "<gray>/vadmin menus <dark_gray>·</dark_gray> /vadmin menus reload <dark_gray>– читает папку заново · /vadmin menus import ID"
     header: "<gold>Меню из файлов <gray>– загружено: {loaded}, пропущено: {skipped}, папка {folder}"
     none: "<gray>Файлов меню пока нет. Сохрани меню в редакторе меню Vystorm и положи файл в <white>{folder}</white>."
     line: "<gray>· <yellow>{id}</yellow> <dark_gray>{frame}, элементов: {widgets}</dark_gray> <gray>– /vmenu {id}, своя команда: {command}, плитка в главном меню: {tile}"
@@ -1590,6 +1697,7 @@ file-menus:
     reloaded: "<green>Меню прочитаны заново: загружено {loaded}, пропущено {skipped}."
 feature-off: "<red>Эта функция выключена на этом сервере."
 switches:
+  hub-item: "Выдаёт игрокам компас для открытия общего меню"
   pickers: "Меню выбора: общие меню, в которых плагины дают выбрать игроков (вкладки, поиск, головы) или место, блок, стену, контейнер или существо в мире"
   world-pick: "Выбор в мире: плагины дают выбрать место, блок, стену, контейнер или существо, посмотрев на него и нажав левую кнопку (нужен и выбор игроков)"
   known-players: "Известные игроки: список всех, кто уже заходил (имя, когда был в последний раз), чтобы меню находили игроков по имени и офлайн. Нужен перезапуск"
@@ -1629,6 +1737,7 @@ switches:
   screens: "Экраны Vystorm; выкл.: каждое меню показывает свой диалог или сундук"
   file-menus: "Экранные меню из файлов в plugins/vystorm_core/menus"
 switch-names:
+  hub-item: "Компас меню"
   pickers: "Выбор игроков"
   world-pick: "Выбор в мире"
   known-players: "Известные игроки"
@@ -1668,6 +1777,12 @@ switch-names:
   screens: "Экраны"
   file-menus: "Меню из файлов"
 config-broken-not-saved: "<red>В {file} ошибка YAML ({problem}). Ничего не сохранено, файл остался как был. Исправьте ошибку и перезагрузите."
+looks:
+  family: "<gray>{family} · {used} reserved · {free} free"
+  owner: "<gray>{plugin} · {claims} active claims"
+  layer: "<gray>Block looks · {chunks} chunks · {cells} cells written · {errors} errors"
+  idle: "<gray>The block looks layer is idle."
+  unsupported: "<gray>Block looks are unavailable on this server."
 packets:
   usage: "<gray>/vadmin packets [sets|view]"
   status: "<gold>Клиентские блоки</gold><gray>: наборов {sets} · игроков {viewers} · клеток {cells} · не более {budget} клеток на игрока за тик, {total} на всех игроков"
@@ -2204,3 +2319,33 @@ game-rules:
       desc: "Два источника воды могут создать новый между собой."
 area-flags:
   denied: "{feature}: отключено в этой области."
+
+qol:
+  reminders-snoozed: "Напоминания о письмах и новостях при входе отложены на сутки."
+  snooze-day: "Отложить на сутки"
+  craft-waiting: "Ожидает: {count} × {item}. Освободите место и снова откройте терминал."
+  transfer-empty: "Ничего не перемещено. Проверьте запас и свободное место."
+  transfer-pending: "Перемещение…"
+  merge-downloads: "Объединение сохраняет исходную отправку. Для одной загрузки отключите её и оставьте файл источником."
+  visit-locked: "Мир защищает блоки и инвентарь. Выйдите с сервера для завершения посещения."
+  offline-snapshot: "{player} · Снимок: {snapshot} · Мир: {world} · Время: {time}. Метку и предмет в руке можно проверить только онлайн."
+  reset-display: "Сбросить настройки экрана"
+  decline-count: "Отказов от необязательного пакета: {count}"
+  chest-choice: "Включите меню сундука, чтобы пропускать необязательные пакеты. Выключите для повторной загрузки."
+  chest: "Использовать меню сундука"
+  profile-name: "Используйте 1–40 строчных латинских букв, цифр, дефисов или подчёркиваний."
+  profile-exists: "Профиль {name} уже существует. Выберите другое имя."
+  select-all: "Выбрать все разделы"
+  poll-notices: "Получать уведомления об опросах"
+  trade-receive: "Получать сообщения торгового чата"
+  resume: "Форма приостановлена. Нажмите в течение 10 минут, чтобы продолжить."
+  players: "Игроки"
+  polls: "Опросы"
+  delete-read: "Удалить прочитанные сообщения ({count})?"
+  confirm-command: "{question} — Подтвердите командой {command}"
+  usage: "Использование: {command}"
+  cancel-poll: "Отменить опрос?"
+  no-poll: "Нет активного опроса."
+  seconds: "Длительность (секунды)"
+  question: "Вопрос"
+  answer: "Ответ {number}"

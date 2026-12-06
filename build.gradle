@@ -1,10 +1,11 @@
 plugins {
     id 'java'
+    id 'maven-publish'
     id("xyz.jpenilla.run-paper") version "3.0.2"
 }
 
 group = 'Vystorm'
-version = '0.74.0-Vystorm-Core-26.2'
+version = '0.82.0-Vystorm-Core-26.2'
 
 sourceSets {
     main {
@@ -97,6 +98,8 @@ def shippedDebugInfo = (findProperty('coreDebugInfo') ?: 'source,lines').toStrin
 tasks.withType(JavaCompile).matching { !it.name.toLowerCase().contains('test') }.configureEach {
     options.debug = true
     options.debugOptions.debugLevel = shippedDebugInfo
+    // Inline StringBuilder concatenation instead of one StringConcatFactory bootstrap (with a long descriptor) per site: ~26 KB smaller.
+    options.compilerArgs += ['-XDstringConcat=inline']
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -144,6 +147,7 @@ tasks.named('jar') {
                 out.setLevel(9)
                 def buffer = new byte[65536]
                 for (java.util.zip.ZipEntry source : Collections.list(zip.entries())) {
+                    if (source.isDirectory()) continue // directory entries cost ~200 bytes each and nothing reads them
                     byte[] data = zip.getInputStream(source).withCloseable { it.readAllBytes() }
                     def crc = new java.util.zip.CRC32()
                     crc.update(data)
@@ -297,3 +301,47 @@ sourceSets.test.compileClasspath += sourceSets.proxy.output
 sourceSets.test.runtimeClasspath += sourceSets.proxy.output
 tasks.named('compileProxyJava', JavaCompile) { options.release.set(21) }
 tasks.named('jar') { from(sourceSets.proxy.output) }
+
+// Publish explicit artifacts to keep server libraries off consumer classpaths.
+def publishedSources = [sourceSets.main, sourceSets.adapters, sourceSets.bridges, sourceSets.proxy]
+def coreSources = tasks.register('coreSourcesJar', Jar) {
+    destinationDirectory = layout.buildDirectory.dir('publication-jars')
+    archiveClassifier = 'sources'
+    publishedSources.each { from(it.allJava) }
+}
+tasks.named('javadoc', Javadoc) {
+    source = files(publishedSources.collect { it.allJava })
+    dependsOn placeholderApiStubs
+    classpath = configurations.compileClasspath + files(placeholderApiStubs.map { it.destinationDirectory })
+    options.encoding = 'UTF-8'
+    options.addBooleanOption('Xdoclint:none', true)
+    options.addBooleanOption('-no-platform-links', true)
+}
+def coreJavadoc = tasks.register('coreJavadocJar', Jar) {
+    destinationDirectory = layout.buildDirectory.dir('publication-jars')
+    archiveClassifier = 'javadoc'
+    from(tasks.named('javadoc'))
+}
+publishing {
+    publications {
+        core(MavenPublication) {
+            groupId = 'net.vystorm'
+            artifactId = 'vystorm-core'
+            version = project.version
+            artifact tasks.named('jar')
+            artifact coreSources
+            artifact coreJavadoc
+            pom.withXml {
+                def paper = configurations.compileOnly.dependencies.find { it.name == 'paper-api' }
+                def dependency = asNode().appendNode('dependencies').appendNode('dependency')
+                dependency.appendNode('groupId', paper.group)
+                dependency.appendNode('artifactId', paper.name)
+                dependency.appendNode('version', paper.version)
+                dependency.appendNode('scope', 'provided')
+            }
+        }
+    }
+    repositories {
+        maven { name = 'staticRepo'; url = layout.buildDirectory.dir('maven-repo') }
+    }
+}

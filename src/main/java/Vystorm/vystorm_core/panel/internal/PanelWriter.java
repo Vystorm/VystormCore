@@ -109,6 +109,7 @@ public final class PanelWriter {
                 if (!o.has("selected")) for (Ui.ListItem it : UI.items(list)) if (UI.selected(it)) o.addProperty("selected", UI.key(it));
             }
             case Ui.Select select -> o.add("options", options(select));
+            case Ui.MapElement map -> mapElement(map, o);
             default -> { }
         }
         if (!UI.children(e).isEmpty()) o.add("children", children(UI.children(e), cellPrefix == null ? path : null, cellPrefix));
@@ -208,6 +209,42 @@ public final class PanelWriter {
             out.add(o);
         }
         return out;
+    }
+
+    /**
+     * 0.76.0 (panel-map): a {@code text} element whose lines are the map's text fallback (every route reads them) and
+     * the screen-only field {@code map} for Vystorm Screens.
+     */
+    private void mapElement(Ui.MapElement map, JsonObject o) {
+        Vystorm.vystorm_core.panel.MapView view = UI.mapView(map);
+        int[] tiles = UI.mapTiles(map);
+        PanelMapSpec spec = PanelMapSpec.of(view, tiles[0], tiles[1]);
+        o.add("map", spec.toJson());
+        var lang = Vystorm.vystorm_core.lang.Localization.get().core();
+        List<double[]> at = view.markers().stream().map(m -> new double[] { m.x(), m.z() }).toList();
+        List<PanelMapLines.Entry> entries = PanelMapLines.entries(view.x(), view.z(), at);
+        JsonArray lines = new JsonArray();
+        if (entries.isEmpty()) lines.add(text(lang.component(viewer, "panel.map.empty")));
+        for (int i = 0; i < Math.min(entries.size(), PanelMapLines.MAX_LINES); i++) {
+            PanelMapLines.Entry e = entries.get(i);
+            Vystorm.vystorm_core.panel.MapMarker marker = view.markers().get(e.index());
+            net.kyori.adventure.text.Component label = markerLabel(marker.label())
+                    .colorIfAbsent(net.kyori.adventure.text.format.TextColor.color(marker.rgb()));
+            lines.add(text(e.here() ? lang.component(viewer, "panel.map.marker-here", "label", label)
+                    : lang.component(viewer, "panel.map.marker", "label", label, "distance", e.distance(),
+                            "direction", lang.component(viewer, "panel.map.direction." + e.dir().name().toLowerCase(Locale.ROOT)))));
+        }
+        if (entries.size() > PanelMapLines.MAX_LINES)
+            lines.add(text(lang.component(viewer, "panel.map.more", "count", entries.size() - PanelMapLines.MAX_LINES)));
+        o.add("lines", lines);
+    }
+
+    private net.kyori.adventure.text.Component markerLabel(Object label) {
+        var i18n = Vystorm.vystorm_core.lang.Localization.get();
+        if (label instanceof net.kyori.adventure.text.Component c) return i18n.render(viewer, c);
+        String s = i18n.resolve(viewer, label.toString());
+        return s.indexOf('§') >= 0 ? net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(s)
+                : net.kyori.adventure.text.Component.text(s);
     }
 
     private JsonArray options(Ui.Select s) {

@@ -179,6 +179,9 @@ public final class ScreenDialogs implements Vystorm.vystorm_core._uiMethods.dial
     }
 
     private boolean openScreen(Player player, Vystorm.vystorm_core.compat.dialog.DialogRequest request, Map<String, Object> values) {
+        // The bed screen owns the mouse and offsets the camera from the server eye position.
+        // Let the platform display the request over it without mounting the sleeping player.
+        if (player.isSleeping()) return false;
         Plugin core = Vystorm.vystorm_core.main.getPlugin();
         Screens screens = Screens.of(core);
         boolean[] handled = { false };
@@ -240,16 +243,21 @@ public final class ScreenDialogs implements Vystorm.vystorm_core._uiMethods.dial
     }
 
     static ScreenLayout layout(ScreenProfile profile, Player player, Vystorm.vystorm_core.compat.dialog.DialogRequest request, Map<String, Object> values) {
-        double s = profile.scale(), margin = 0.04;
-        double w = Math.max(1.2, Math.min(profile.viewWidth() * 0.85, 2.0 * s));
-        double maxH = Math.max(0.8, profile.viewHeight() * 0.85);
-        double line = 0.04 * s, head = 0.1 * s, closeW = 0.2 * s;
         int columns = Math.max(1, Math.min(4, request.columns()));
-        double bh = 0.062 * s, gap = 0.015 * s;   // like panel buttons: low enough for centred text
         int rows = (request.buttons().size() + columns - 1) / columns;
-        double buttonsH = rows * (bh + gap);
         int fields = values.isEmpty() ? 0 : request.inputs().size();
-        double fieldH = 0.066 * s, fieldsH = fields == 0 ? 0 : fields * (fieldH + gap) + 0.01 * s;
+        double gapUnit = 0.015, fieldUnit = 0.066, buttonUnit = 0.062, lineUnit = 0.04;
+        double fieldsUnit = fields == 0 ? 0 : fields * (fieldUnit + gapUnit) + 0.01;
+        double buttonsUnit = rows * (buttonUnit + gapUnit);
+        // Reserve the header, separator and footer spacing, all controls, and one body line if needed.
+        double fixedUnit = 0.1 + 0.03 + fieldsUnit + 0.02 + buttonsUnit + 0.03;
+        double bodyGap = request.body().isEmpty() ? 0 : 0.02;
+        double minHeight = fixedUnit + bodyGap + (request.body().isEmpty() ? 0 : lineUnit * 1.15);
+        double maxH = profile.viewHeight() * 0.85, maxW = profile.viewWidth() * 0.85;
+        double s = Math.min(profile.scale(), Math.min(maxH / minHeight, maxW / 1.2));
+        double margin = 0.04 * s, w = Math.min(maxW, Math.max(1.2, 2.0 * s));
+        double line = lineUnit * s, head = 0.1 * s, closeW = 0.2 * s;
+        double bh = buttonUnit * s, gap = gapUnit * s, fieldH = fieldUnit * s, buttonsH = buttonsUnit * s;
         List<ScreenWidget> widgets = new ArrayList<>();
         widgets.add(ScreenWidget.label("title", margin, 0.02 * s, w - 2 * margin - closeW, 0.06 * s,
                 Component.text(plain(request.title(), player)).color(TextColor.color(0xF2F2F2)).decorate(TextDecoration.BOLD))
@@ -269,7 +277,7 @@ public final class ScreenDialogs implements Vystorm.vystorm_core._uiMethods.dial
                 lines.addAll(wrap(plain(body.contents(), player), textW, line));
             }
         }
-        double available = maxH - head - 0.06 * s - buttonsH - fieldsH - 0.04 * s;
+        double available = maxH - (fixedUnit + bodyGap) * s;
         int fit = (int) Math.max(0, Math.floor(available / (line * 1.15)));
         if (lines.size() > fit) { lines = new ArrayList<>(lines.subList(0, Math.max(0, fit - 1))); lines.add("…"); }
         double y = head + 0.03 * s;
@@ -324,7 +332,7 @@ public final class ScreenDialogs implements Vystorm.vystorm_core._uiMethods.dial
             widgets.add(ScreenWidget.button("b" + i, margin + c * (bw + gap), y + r * (bh + gap), bw, bh,
                     Component.text(plain(button.label(), player))).withTextHeight(0.034 * s));
         }
-        double h = Math.min(maxH, y + buttonsH + 0.03 * s);
+        double h = y + buttonsH + 0.03 * s;
         return new ScreenLayout(w, h, widgets);
     }
 

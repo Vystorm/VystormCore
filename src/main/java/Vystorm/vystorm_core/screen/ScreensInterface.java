@@ -19,13 +19,21 @@ public interface ScreensInterface {
     /** The delegating default. Plugins use {@code api.gui().screens()}. */
     ScreensInterface DEFAULT = new ScreensInterface() {};
 
+    default void openTerminal(Plugin owner, Player p, StorageTerminal spec) { Screens.openTerminal(owner,p,spec); }
+
+    default void refreshTerminal(Plugin owner, Player p) { Screens.refreshTerminal(owner,p); }
+
+    default Optional<org.bukkit.inventory.Inventory> terminalGrid(Plugin owner, Player p) { return Screens.terminalGrid(owner,p); }
+
     /** See {@link Screens#of}. */
     default Screens of(Plugin owner) { return Screens.of(owner); }
 
+    /** Suppress the equipment sidebar for this inventory. Server thread. @since 0.79.0 */
+    default void hideSidebar(org.bukkit.inventory.Inventory inventory) { Screens.hideSidebar(inventory); }
+
     /**
-     * Keeps a menu as a real chest (since 0.61.0): Core shows chest menus of Vystorm plugins as screens, which have no
-     * way to put an item into an empty slot. Call this before opening a menu in which players move items (trade
-     * windows, send slots, crafting inputs). Guard with {@code CoreApi.atLeast("0.61.0")}.
+     * Keeps this inventory in its native container UI. Call before opening a menu that needs
+     * native gestures such as drag distribution. Available since 0.61.0.
      */
     default void keepAsChest(org.bukkit.inventory.Inventory inventory) { Screens.keepAsChest(inventory); }
 

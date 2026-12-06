@@ -47,6 +47,9 @@ public interface ChunkLayer {
     /** Changes the chunk as this viewer sees it. Sections are decoded on first access. */
     void apply(ViewerRef viewer, ChunkEdit chunk);
 
+    /** Shown state for a single or section update at world coordinates. Hidden MASK cells are still suppressed. */
+    default int replace(ViewerRef viewer, UUID world, int x, int y, int z, int wireId) { return wireId; }
+
     /**
      * MASK layers: whether the client must not learn the state of this cell (single block updates are dropped, section
      * update entries trimmed). World coordinates.

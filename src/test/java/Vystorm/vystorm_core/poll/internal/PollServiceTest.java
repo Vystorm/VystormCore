@@ -1,5 +1,12 @@
 package Vystorm.vystorm_core.poll.internal;
 
+import Vystorm.vystorm_core.API;
+import Vystorm.vystorm_core.main;
+import Vystorm.vystorm_core.compat.dialog.DialogInput;
+import Vystorm.vystorm_core.compat.dialog.DialogRequest;
+import Vystorm.vystorm_core.compat.dialog.DialogResponseView;
+import org.bukkit.Material;
+import java.util.function.Consumer;
 import Vystorm.vystorm_core.commands.CommandContext;
 import Vystorm.vystorm_core.commands.CommandSpec;
 import Vystorm.vystorm_core.commands.CoreCommands;
@@ -30,6 +37,7 @@ class PollServiceTest {
 
     private Plugin plugin() {
         Plugin plugin = mock(Plugin.class);
+        when(plugin.namespace()).thenReturn("core");
         when(plugin.getDataFolder()).thenReturn(folder.toFile());
         when(plugin.getLogger()).thenReturn(Logger.getAnonymousLogger());
         return plugin;
@@ -74,15 +82,18 @@ class PollServiceTest {
         when(server.getConsoleSender()).thenReturn(console);
         doReturn(List.of(player)).when(server).getOnlinePlayers();
         when(player.hasPermission("vystorm_core.poll")).thenReturn(true);
+        when(player.getPersistentDataContainer()).thenReturn(mock(org.bukkit.persistence.PersistentDataContainer.class));
         when(player.getUniqueId()).thenReturn(UUID.randomUUID());
         when(scheduler.runTaskTimer(eq(plugin), any(Runnable.class), eq(20L), eq(20L))).thenReturn(task);
         Lang lang = mock(Lang.class);
+        when(lang.ref(anyString())).thenAnswer(call -> call.getArgument(0));
         when(lang.component(eq(console), eq("poll.option"), any(Object[].class))).thenReturn(Component.empty());
-        when(lang.component(eq(player), eq("poll.option"), any(Object[].class))).thenReturn(Component.empty());
+        when(lang.component(eq(player), anyString(), any(Object[].class))).thenReturn(Component.empty());
         Localization localization = mock(Localization.class);
         when(localization.core()).thenReturn(lang);
         AtomicReference<CommandSpec> tree = new AtomicReference<>();
-        try (var languages = mockStatic(Localization.class); var commands = mockStatic(CoreCommands.class)) {
+        try (var languages = mockStatic(Localization.class); var commands = mockStatic(CoreCommands.class);
+             var mainMock = mockStatic(main.class)) {
             languages.when(Localization::get).thenReturn(localization);
             commands.when(() -> CoreCommands.register(eq(plugin), eq(lang), any(CommandSpec.class)))
                     .thenAnswer(i -> { tree.set(i.getArgument(2)); return null; });
@@ -90,8 +101,9 @@ class PollServiceTest {
             try (PollService service = new PollService(plugin, clock::get)) {
                 service.start(console, 30, "Q|A|B");
                 var buttons = org.mockito.ArgumentCaptor.forClass(Component.class);
-                verify(player, times(2)).sendMessage(buttons.capture());
-                String id = buttons.getAllValues().getFirst().clickEvent().value().split(" ")[2];
+                verify(player).sendMessage(buttons.capture());
+                assertEquals("/vpoll", buttons.getValue().clickEvent().value());
+                String id = YamlConfiguration.loadConfiguration(folder.resolve("poll.yml").toFile()).getString("active.id");
                 service.start(console, 30, "Other|C|D");
                 verify(lang).send(console, "poll.running");
                 CommandContext context = mock(CommandContext.class);
@@ -102,22 +114,63 @@ class PollServiceTest {
                 tree.get().children().get("vote").handler().execute(context);
                 verify(lang).send(player, "poll.unavailable");
                 when(context.get("id")).thenReturn(id);
+                var voteArgs = tree.get().children().get("vote").args();
+                assertEquals(List.of(id), voteArgs.getFirst().suggester().suggest(context, ""));
+                assertEquals(List.of("1", "2"), voteArgs.getLast().suggester().suggest(context, ""));
                 tree.get().children().get("vote").handler().execute(context);
                 verify(lang).send(player, "poll.voted", "option", "A");
+                var api = mock(API.class, RETURNS_DEEP_STUBS);
+                mainMock.when(main::getApi).thenReturn(api);
+                var opener = org.mockito.ArgumentCaptor.forClass(Consumer.class);
+                service.registerMenu(api);
+                verify(api.gui()).registerMenu(eq(plugin), eq("polls"), eq("qol.polls"),
+                        eq(Material.PAPER), any(), opener.capture(), eq(""), eq("commands.vpoll.description"));
+                opener.getValue().accept(player);
+                var dialog = org.mockito.ArgumentCaptor.forClass(DialogRequest.class);
+                verify(api.dialogs()).open(eq(plugin), eq(player), dialog.capture());
+                dialog.getValue().buttons().get(1).action().accept(player, null);
+                verify(lang).send(player, "poll.voted", "option", "B");
+                dialog.getValue().buttons().getLast().action().accept(player, null);
+                verify(player).performCommand("vmenu");
                 var tick = org.mockito.ArgumentCaptor.forClass(Runnable.class);
                 verify(scheduler).runTaskTimer(eq(plugin), tick.capture(), eq(20L), eq(20L));
                 clock.set(31000);
                 tick.getValue().run();
                 tick.getValue().run();
-                verify(lang).send(player, "poll.results", "question", "Q", "total", 1);
+                verify(lang).component(player, "poll.results", "question", "Q", "total", 1);
                 service.start(console, 30, "Other|C|D");
+                when(context.sender()).thenReturn(console);
+                when(context.get("id")).thenReturn(null);
                 tree.get().children().get("cancel").handler().execute(context);
+                when(context.sender()).thenReturn(player);
                 verify(lang).send(player, "poll.cancelled");
                 tree.get().children().get("results").handler().execute(context);
-                verify(lang, times(2)).send(player, "poll.results", "question", "Q", "total", 1);
-                service.start(console, 30, "Early|C|D");
+                verify(lang).send(player, "poll.results", "question", "Q", "total", 1);
+                tree.get().children().get("form").handler().execute(context);
+                verify(api.dialogs(), times(2)).open(eq(plugin), eq(player), dialog.capture());
+                var form = dialog.getValue();
+                assertEquals(List.of("seconds", "question", "option1", "option2", "option3", "option4", "option5", "option6"),
+                        form.inputs().stream().map(DialogInput::key).toList());
+                var response = mock(DialogResponseView.class);
+                when(response.getText("seconds")).thenReturn("30");
+                when(response.getText("question")).thenReturn("Early");
+                when(response.getText("option1")).thenReturn("C");
+                when(response.getText("option2")).thenReturn("D");
+                form.buttons().getFirst().action().accept(player, response);
                 tree.get().children().get("close").handler().execute(context);
-                verify(lang).send(player, "poll.results", "question", "Early", "total", 0);
+                verify(lang).component(player, "poll.results", "question", "Early", "total", 0);
+                service.start(console, 30, "Stale question|Yes|No");
+                when(context.get("id")).thenReturn(null);
+                tree.get().children().get("cancel").handler().execute(context);
+                verify(api.dialogs(), times(3)).open(eq(plugin), eq(player), dialog.capture());
+                var stale = dialog.getValue();
+                assertEquals(Component.text("Stale question"), stale.body().getFirst().contents());
+                tree.get().children().get("close").handler().execute(context);
+                service.start(console, 30, "New question|Yes|No");
+                stale.buttons().getFirst().action().accept(player, null);
+                verify(lang, times(1)).send(player, "poll.cancelled");
+                tree.get().children().get("close").handler().execute(context);
+                verify(lang).component(player, "poll.results", "question", "New question", "total", 0);
                 config.set("polls.enabled", false);
                 service.start(console, 30, "Other|C|D");
                 verify(lang).send(console, "poll.disabled");

@@ -7,6 +7,7 @@
 
 #moj_import <minecraft:dynamictransforms.glsl>
 #moj_import <minecraft:projection.glsl>
+#moj_import <minecraft:globals.glsl>
 
 in vec3 Position;
 in vec4 Color;
@@ -63,6 +64,31 @@ vec4 vystormHudColor(int i) {
     if (i == 6) return vec4(0.204, 0.231, 0.278, 1.0);   // empty bar #343B47
     if (i == 7) return vec4(0.227, 0.184, 0.078, 0.92);  // level-up panel #3A2F14
     if (i == 8) return vec4(0.706, 0.361, 1.0, 1.0);     // purple #B45CFF
+    return vec4(1.0);
+}
+
+// Vystorm HUD dock (Vystorm Core 0.82.0): the whole dock of a player is one boss bar title whose net width is 0, so its
+// origin is the screen centre. Red = 2 moves text to the right dock, red = 3 to the left dock (and the target view),
+// both 160 px wide and 4 px from the edge. Green = pixels from the top; the glyph's own offset inside its boss bar row
+// (rows start at 3 + 19 i) is kept. Blue = palette: 0..8 as above, 16..31 the Minecraft chat colours.
+vec4 vystormDockColor(int i) {
+    if (i < 16) return vystormHudColor(i);
+    int c = i - 16;
+    if (c == 0) return vec4(0.0, 0.0, 0.0, 1.0);
+    if (c == 1) return vec4(0.0, 0.0, 0.667, 1.0);
+    if (c == 2) return vec4(0.0, 0.667, 0.0, 1.0);
+    if (c == 3) return vec4(0.0, 0.667, 0.667, 1.0);
+    if (c == 4) return vec4(0.667, 0.0, 0.0, 1.0);
+    if (c == 5) return vec4(0.667, 0.0, 0.667, 1.0);
+    if (c == 6) return vec4(1.0, 0.667, 0.0, 1.0);
+    if (c == 7) return vec4(0.667, 0.667, 0.667, 1.0);
+    if (c == 8) return vec4(0.333, 0.333, 0.333, 1.0);
+    if (c == 9) return vec4(0.333, 0.333, 1.0, 1.0);
+    if (c == 10) return vec4(0.333, 1.0, 0.333, 1.0);
+    if (c == 11) return vec4(0.333, 1.0, 1.0, 1.0);
+    if (c == 12) return vec4(1.0, 0.333, 0.333, 1.0);
+    if (c == 13) return vec4(1.0, 0.333, 1.0, 1.0);
+    if (c == 14) return vec4(1.0, 1.0, 0.333, 1.0);
     return vec4(1.0);
 }
 
@@ -135,6 +161,30 @@ void main() {
         gl_Position.x += left + float(vystormHud.g) * pixel;
         gl_Position.y += 4.0 * ProjMat[1][1];            // 4 px below the top edge (GUI y grows downwards)
         vertexColor = vystormHudColor(vystormHud.b);
+    }
+    if ((vystormHud.r == 2 || vystormHud.r == 3) && Color.a > 0.0) {
+        vec2 scale = vec2(ProjMat[0][0], ProjMat[1][1]);  // clip units per GUI pixel (y negative: GUI y grows down)
+        vec2 shift = vec2(ProjMat[3][0], ProjMat[3][1]);
+        vec2 gui = (gl_Position.xy / gl_Position.w - shift) / scale;
+        float guiWidth = ceil(abs(2.0 / scale.x) - 0.01);
+        float localX = gui.x - floor(guiWidth * 0.5);
+        float localY = mod(gui.y - 3.0 + 4.0, 19.0) - 4.0;
+        float left = vystormHud.r == 2 ? abs(2.0 / scale.x) - 4.0 - 160.0 : 4.0;
+        vec2 target = vec2(left + localX, 4.0 + float(vystormHud.g) + localY);
+        gl_Position.xy = (target * scale + shift) * gl_Position.w;
+        vertexColor = vystormDockColor(vystormHud.b);
+    }
+    // Vystorm chat blink (Vystorm Chat 1.25.0 chat tabs): GUI text in the marker colours #F7C801 (unread) and #F75002
+    // (mention or private message) alternates with a second colour, every 10 ticks (unread) or 5 ticks (mention). The
+    // markers are exact, so other text is never touched; without this pack they simply stay gold / orange. The text
+    // shadow (colour / 4) never matches a marker, so it stays a steady dark shade.
+    if (vystormHud.r == 247 && ((vystormHud.g == 200 && vystormHud.b == 1) || (vystormHud.g == 80 && vystormHud.b == 2)) && Color.a > 0.0) {
+        bool mention = vystormHud.b == 2;
+        float ticks = GameTime * 24000.0;
+        float phase = mod(floor(ticks / (mention ? 5.0 : 10.0)), 2.0);
+        vec3 first = mention ? vec3(1.0, 0.333, 0.20) : vec3(1.0, 0.784, 0.004);
+        vec3 second = mention ? vec3(1.0, 1.0, 0.333) : vec3(1.0, 1.0, 1.0);
+        vertexColor = vec4(phase < 0.5 ? first : second, Color.a);
     }
 #endif
 }

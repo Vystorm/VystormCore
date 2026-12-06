@@ -11,6 +11,15 @@ class SetupStateTest {
     @TempDir Path dir;
     private SetupState state() { return new SetupState(dir.resolve("setup-state.yml")); }
 
+    @Test void givenSnoozeWhenRestartedThenAutomaticHintWaitsAndManualSetupIsStillPending() throws Exception {
+        var state = state();
+        state.observe("Plugin", false);
+        state.snooze("Plugin", 1000);
+        assertFalse(state().promptDue("Plugin", 999));
+        assertTrue(state().pending("Plugin"));
+        assertTrue(state().promptDue("Plugin", 1000));
+    }
+
     @Test void newInstallStaysPendingOnLaterBoots() throws Exception {
         var a = state(); a.observe("Winter", false);
         assertTrue(a.pending("winter"));

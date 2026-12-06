@@ -91,6 +91,10 @@ final class ScreenHud {
 
     void onClick(Consumer<Player> click) { if (click != null) this.click = click; }
 
+    boolean enabled() {
+        try { return enabled.getAsBoolean(); } catch (RuntimeException broken) { return false; }
+    }
+
     boolean holds(Player player) { return held.containsKey(player.getUniqueId()); }
 
     /**
@@ -101,9 +105,7 @@ final class ScreenHud {
         UUID id = player.getUniqueId();
         Held state = held.get(id);
         if (state != null) { state.holder = holder; return true; }
-        boolean on;
-        try { on = enabled.getAsBoolean(); } catch (RuntimeException broken) { on = false; }
-        if (!on) return false;
+        if (!enabled()) return false;
         try { if (player.getGameMode() == GameMode.SPECTATOR) return false; } catch (RuntimeException | LinkageError unknown) { return false; }
         Client c = client;
         try { if (!c.listen(player, () -> attackKey(player, id))) return false; } catch (RuntimeException | LinkageError noHook) { return false; }

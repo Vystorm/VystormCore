@@ -56,7 +56,27 @@ public final class ScreenGeometry {
         return Optional.of(new double[] { u, v });
     }
 
-    // ---- draw order of PINNED text displays (0.66.1) ---------------------------------------------------------------
+    /** Where the arrow tip lies on the world-fixed pointer glyph (the shader's hotspot shift), in blocks right and up. */
+    static final double TIP_RIGHT = 0.023, TIP_UP = -0.0164;
+
+    /**
+     * 0.76.0: panel-local {u, v} where a client WITHOUT Core's pointer shader sees the pointer (a shader pack replaced
+     * {@code text.vsh}): the world-fixed glyph at the anchor, drawn in plain perspective. It moves against the mouse,
+     * mirrored to {@link #pinnedPoint}. Empty when the glyph is behind the camera.
+     */
+    public static Optional<double[]> unshadedPoint(float anchorYaw, float anchorPitch, float yaw, float pitch, double d) {
+        Vec forward = direction(anchorYaw, anchorPitch), right = right(anchorYaw, anchorPitch), up = right.cross(forward);
+        Vec tip = new Vec(forward.x * d + right.x * TIP_RIGHT + up.x * TIP_UP,
+                forward.y * d + right.y * TIP_RIGHT + up.y * TIP_UP,
+                forward.z * d + right.z * TIP_RIGHT + up.z * TIP_UP);
+        Vec view = toView(yaw, pitch, tip);
+        if (view.z > -1e-6) return Optional.empty();
+        double u = d * view.x / -view.z, v = d * view.y / -view.z;
+        if (!Double.isFinite(u) || !Double.isFinite(v)) return Optional.empty();
+        return Optional.of(new double[] { u, v });
+    }
+
+    // ---- draw order of PINNED text displays (0.66.1)---------------------------------------------------------------
     // 26.2 clients draw text displays in the order they arrive. 26.3 clients sort them back to front by the distance
     // from the camera to each display's text origin: the translation of its pose after the text block is laid out,
     // which is the TOP-LEFT corner of the text block. A button's box (one stretched glyph) then has its origin at the

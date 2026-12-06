@@ -39,6 +39,8 @@ public final class LayerRegistry {
         public final LayerSpec spec;
         public final Plugin owner;
         public final ChunkLayer layer;
+        final boolean replaces;
+        final String ownerName;
         final long seq = SEQ.incrementAndGet();
         private volatile long holdNanos;
         private volatile boolean closed;
@@ -49,7 +51,12 @@ public final class LayerRegistry {
         Entry(LayerSpec spec, Plugin owner, ChunkLayer layer) {
             this.spec = spec;
             this.owner = owner;
+            this.ownerName = owner == null ? "?" : owner.getName();
             this.layer = layer;
+            try {
+                replaces = layer.getClass().getMethod("replace", Vystorm.vystorm_core.packet.view.ViewerRef.class,
+                        UUID.class, int.class, int.class, int.class, int.class).getDeclaringClass() != ChunkLayer.class;
+            } catch (NoSuchMethodException impossible) { throw new AssertionError(impossible); }
             this.holdNanos = spec.maxHoldMillis() * 1_000_000L;
         }
 

@@ -55,10 +55,16 @@ public final class TutorialGuide {
         for (String code : wanted) {
             Content exact = translations.get(code);
             if (exact != null) return exact;
-            Content part = translations.get(Localization.languagePart(code));
-            if (part != null) return part;
+            for (String step : Localization.get().fallbackChain(code)) {
+                if (step.equals("de") && !translations.containsKey(step)) return fallback;
+                if (step.equals("en")) break;
+                if (translations.containsKey(step)) return translations.get(step);
+            }
         }
-        if (Localization.FALLBACK.equals(coreLanguage) && translations.containsKey(Localization.FALLBACK)) return translations.get(Localization.FALLBACK);
+        for (String step : Localization.get().fallbackChain(coreLanguage)) {
+            if (translations.containsKey(step)) return translations.get(step);
+            if (step.equals("de")) return fallback;
+        }
         return fallback;
     }
 

@@ -25,6 +25,25 @@ import org.junit.jupiter.api.Test;
 class TradeChatCommandTest {
     private static final Command COMMAND = mock(Command.class);
 
+    @Test void givenReceivePermissionWhenTradeMutedThenOnlySenderGetsTheMessage() {
+        Player sender = player("Trader", true, true), muted = player("Reader", false, true);
+        var owner = mock(org.bukkit.plugin.Plugin.class);
+        when(owner.namespace()).thenReturn("core");
+        var prefs = mock(org.bukkit.persistence.PersistentDataContainer.class);
+        when(muted.getPersistentDataContainer()).thenReturn(prefs);
+        when(prefs.get(new org.bukkit.NamespacedKey(owner, "pref.trade-receive"), org.bukkit.persistence.PersistentDataType.BYTE)).thenReturn((byte) 0);
+        var command = new TradeChatCommand(() -> 0);
+        command.registerPreferences(owner, mock(Vystorm.vystorm_core.API.class, org.mockito.Mockito.RETURNS_DEEP_STUBS));
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            var manager = mock(PluginManager.class);
+            bukkit.when(Bukkit::getPluginManager).thenReturn(manager);
+            bukkit.when(Bukkit::getOnlinePlayers).thenReturn(List.of(sender, muted));
+            command.onCommand(sender, COMMAND, "vtrade", new String[]{"sale"});
+            verify(muted, never()).sendMessage(any(Component.class));
+            assertTradeDelivery(sender, "Trader: sale");
+        }
+    }
+
     @Test
     void givenPlayerWithoutSendPermission_whenCommandRuns_thenDoesNotDispatchEvent() {
         Player sender = player("Trader", false, true);

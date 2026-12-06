@@ -1,5 +1,11 @@
 package Vystorm.vystorm_core.network.paper;
 
+import Vystorm.vystorm_core.compat.dialog.DialogInput;
+import Vystorm.vystorm_core.compat.dialog.DialogRequest;
+import Vystorm.vystorm_core.compat.dialog.DialogButton;
+import Vystorm.vystorm_core.main;
+import java.util.Locale;
+import java.util.Objects;
 import Vystorm.vystorm_core.compat.InventoryCompat;
 import Vystorm.vystorm_core.lang.Lang;
 import Vystorm.vystorm_core.lang.Localization;
@@ -29,7 +35,10 @@ import java.util.List;
  */
 @org.jetbrains.annotations.ApiStatus.Internal
 public final class ServerSelectorPage implements InventoryHolder, Listener {
-    private static final int MAX_SLOTS = 54;
+    private static final int PER_PAGE = 45;
+    private int number;
+    private boolean hasNext;
+    private String query = "";
     private final List<ServerSelectorModel.Entry> entries;
     private Inventory inventory;
 
@@ -46,16 +55,36 @@ public final class ServerSelectorPage implements InventoryHolder, Listener {
     }
 
     public static void open(Plugin core, Player player) {
+        open(core, player, "", 0);
+    }
+
+    static List<ServerSelectorModel.Entry> matching(List<ServerSelectorModel.Entry> entries, String query) {
+        String needle = query.strip().toLowerCase(Locale.ROOT);
+        return entries.stream().filter(e -> e.server().toLowerCase(Locale.ROOT).contains(needle)
+                || MiniMessage.miniMessage().stripTags(e.display()).toLowerCase(Locale.ROOT).contains(needle)).toList();
+    }
+
+    static List<ServerSelectorModel.Entry> pageEntries(List<ServerSelectorModel.Entry> matches, int number) {
+        return matches.subList(number * PER_PAGE, Math.min(matches.size(), (number + 1) * PER_PAGE));
+    }
+
+    private static void open(Plugin core, Player player, String query, int requested) {
         Lang lang = Localization.get().core();
         var network = PaperNetwork.network();
         List<ServerSelectorModel.Entry> entries = ServerSelectorModel.entries(network.servers(), network.serverName(),
                 options(core.getConfig().getConfigurationSection("network.servers")));
-        ServerSelectorPage page = new ServerSelectorPage(entries);
-        int rows = Math.max(1, Math.min(6, (entries.size() + 8) / 9));
-        page.inventory = Bukkit.createInventory(page, rows * 9, lang.text(player, "network.selector-title"));
-        for (int slot = 0; slot < entries.size() && slot < MAX_SLOTS; slot++) {
-            page.inventory.setItem(slot, item(lang, player, entries.get(slot)));
-        }
+        var matches = matching(entries, query);
+        int last = Math.max(0, (matches.size() - 1) / PER_PAGE);
+        int number = Math.clamp(requested, 0, last);
+        ServerSelectorPage page = new ServerSelectorPage(pageEntries(matches, number));
+        page.number = number;
+        page.query = query;
+        page.hasNext = number < last;
+        page.inventory = Bukkit.createInventory(page, 54, lang.text(player, "network.selector-title") + " " + (number + 1) + "/" + (last + 1));
+        for (int slot = 0; slot < page.entries.size(); slot++) page.inventory.setItem(slot, item(lang, player, page.entries.get(slot)));
+        if (number > 0) page.inventory.setItem(45, lang.name(new ItemStack(Material.ARROW), player, "common.previous"));
+        page.inventory.setItem(49, lang.name(new ItemStack(Material.COMPASS), player, "menu.explorer.search"));
+        if (page.hasNext) page.inventory.setItem(53, lang.name(new ItemStack(Material.ARROW), player, "common.next"));
         player.openInventory(page.inventory);
     }
 
@@ -99,6 +128,20 @@ public final class ServerSelectorPage implements InventoryHolder, Listener {
         if (!(event.getWhoClicked() instanceof Player player)) return;
         if (event.getClickedInventory() != event.getInventory()) return;
         int slot = event.getRawSlot();
+        if (slot == 49 || slot == 45 && page.number > 0 || slot == 53 && page.hasNext) {
+            var core = main.getPlugin();
+            Bukkit.getScheduler().runTask(core, () -> {
+                if (!player.isOnline() || InventoryCompat.top(player.getOpenInventory()) != page.inventory) return;
+                if (slot != 49) { open(core, player, page.query, page.number + (slot == 53 ? 1 : -1)); return; }
+                var title = Localization.get().core().component(player, "menu.explorer.search");
+                var input = DialogInput.text("query", title).initial(page.query).maxLength(80).build();
+                main.getApi().dialogs().open(core, player, new DialogRequest(title,
+                        List.of(), List.of(input), List.of(new DialogButton(title,
+                        (p, r) -> open(core, p, Objects.toString(r.getText("query"), ""), 0))), Player::isOnline,
+                        () -> open(core, player, page.query, page.number), Localization.get().core().plain(player, "dialog.cancel"), 1));
+            });
+            return;
+        }
         if (slot < 0 || slot >= page.entries.size()) return;
         ServerSelectorModel.Entry entry = page.entries.get(slot);
         if (!entry.clickable()) return;
@@ -107,7 +150,7 @@ public final class ServerSelectorPage implements InventoryHolder, Listener {
         lang.send(player, "network.selector-moving", "server", entry.server());
         PaperNetwork.network().sendPlayer(player.getUniqueId(), entry.server()).thenAccept(ok -> {
             if (!ok && player.isOnline()) {
-                Plugin core = Vystorm.vystorm_core.main.getPlugin();
+                Plugin core = main.getPlugin();
                 if (core.isEnabled()) Bukkit.getScheduler().runTask(core, () -> lang.send(player, "network.selector-failed", "server", entry.server()));
             }
         });

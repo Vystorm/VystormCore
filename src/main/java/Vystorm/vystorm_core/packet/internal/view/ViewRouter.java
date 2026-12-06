@@ -38,6 +38,10 @@ public final class ViewRouter implements ViewRules {
         this.layers = layers;
     }
 
+    private volatile AttributeOverrides attributes;
+
+    void attributes(AttributeOverrides attributes) { this.attributes = attributes; }
+
     public ViewEngine engine() { return engine; }
 
     @Override public boolean filtering(ViewerSlot v) { return engine.broken() == null && !layers.isEmpty(); }
@@ -61,7 +65,12 @@ public final class ViewRouter implements ViewRules {
             }
             return msg;
         }
-        if (layers.isEmpty()) return msg;
+        AttributeOverrides overrides = attributes;
+        if (overrides != null) {
+            Object replacement = overrides.rewrite(v.id, msg);
+            if (replacement != msg) return replacement;
+        }
+        if (layers.isEmpty() && c != nms.bundlePacket) return msg;
         if (v.takeUnmasked(msg)) {
             engine.stats.inc("passed.unmasked");
             // the light update of a sendReal covers whole sections: it is still judged, so other hidden cells stay dark
@@ -72,7 +81,10 @@ public final class ViewRouter implements ViewRules {
         if (c == nms.lightPacket) return ViewKind.LIGHT;
         if (c == nms.sectionPacket) return ViewKind.SECTION;
         UUID w = world != null ? world : v.state.world();
-        if (c == nms.blockUpdate) { int[] p = nms.blockUpdatePos(msg); return hidden(v, w, p) ? drop("blockUpdate") : msg; }
+        if (c == nms.blockUpdate) {
+            int id = blockUpdate(v, w, nms.blockUpdatePos(msg), () -> nms.blockUpdateId(msg));
+            return id == -1 ? drop("blockUpdate") : id == -2 ? msg : nms.blockUpdateWith(msg, id);
+        }
         if (c == nms.blockEntityData) return object(v, w, msg, ObjectPacket.Kind.BLOCK_ENTITY_DATA, nms.blockEntityPos(msg), 0, "blockEntityData");
         if (c == nms.blockEvent) return object(v, w, msg, ObjectPacket.Kind.BLOCK_EVENT, nms.blockEventPos(msg), 0, "blockEvent");
         if (c == nms.blockDestruction) return object(v, w, msg, ObjectPacket.Kind.BLOCK_DESTRUCTION, nms.blockDestructionPos(msg), 0, "blockDestruction");
@@ -118,14 +130,36 @@ public final class ViewRouter implements ViewRules {
         return DROP;
     }
 
-    /** Whether an interested MASK layer hides this cell (an exception inside a layer counts as hidden: fail-closed). */
-    private boolean hidden(ViewerSlot v, UUID w, int[] p) {
+    /** -1 drops, -2 passes the original packet. Legacy masks never require a state lookup. */
+    public int blockUpdate(ViewerSlot v, UUID w, int[] p, java.util.function.IntSupplier state) {
+        int original = -2, shown = -2;
         for (LayerRegistry.Entry e : layers.forWorld(w)) {
-            if (!e.mask()) continue;
-            if (!e.layer.interested(v.ref, w, p[0] >> 4, p[2] >> 4)) continue;
-            if (e.layer.hides(v.ref, w, p[0], p[1], p[2])) { e.dropped.increment(); return true; }
+            if (e.mask()) {
+                // Preserve the original fail-closed judgement, including its exception path.
+                if (!e.layer.interested(v.ref, w, p[0] >> 4, p[2] >> 4)) continue;
+                if (e.layer.hides(v.ref, w, p[0], p[1], p[2])) {
+                    e.dropped.increment();
+                    return -1;
+                }
+            }
+            if (!e.replaces) continue;
+            try {
+                if (!e.mask() && !e.layer.interested(v.ref, w, p[0] >> 4, p[2] >> 4)) continue;
+                if (original == -2) shown = original = state.getAsInt();
+                shown = replace(e, v, w, p[0], p[1], p[2], shown, original);
+            } catch (RuntimeException | LinkageError failure) {
+                layerFailed(e, "replace", failure);
+                if (e.mask()) return -1;
+            }
         }
-        return false;
+        return shown == original ? -2 : shown;
+    }
+
+    private int replace(LayerRegistry.Entry e, ViewerSlot v, UUID w, int x, int y, int z, int state, int real) {
+        int result = e.layer instanceof Vystorm.vystorm_core.packet.internal.looks.LooksLayer looks
+                ? looks.replace(v.ref, w, x, y, z, state, real) : e.layer.replace(v.ref, w, x, y, z, state);
+        if (result < 0 || result >= engine.tables.size()) throw new IllegalArgumentException("wire id " + result);
+        return result;
     }
 
     private Object object(ViewerSlot v, UUID w, Object msg, ObjectPacket.Kind kind, int[] p, int entity, String what) {
@@ -198,7 +232,7 @@ public final class ViewRouter implements ViewRules {
         long ns = 0;
         for (LayerRegistry.Entry e : layers.forWorld(w)) {
             long h = e.holdNanos();
-            if (h <= 0 || !e.layer.interested(v.ref, w, p[0], p[1]) || e.layer.ready(v.ref, w, p[0], p[1]) != Readiness.HOLD) continue;
+            if (h <= 0 || !wantsHold(e, v, w, p)) continue;
             ns = Math.max(ns, h);
             e.holds.increment();
             try { e.layer.held(v.ref, w, p[0], p[1]); } catch (RuntimeException | LinkageError failure) { layerFailed(e, "held", failure); }
@@ -206,12 +240,22 @@ public final class ViewRouter implements ViewRules {
         return ns;
     }
 
+    private boolean wantsHold(LayerRegistry.Entry e, ViewerSlot v, UUID w, int[] pos) {
+        try {
+            return e.layer.interested(v.ref, w, pos[0], pos[1]) && e.layer.ready(v.ref, w, pos[0], pos[1]) == Readiness.HOLD;
+        } catch (RuntimeException | LinkageError failure) {
+            if (e.mask()) throw failure;
+            layerFailed(e, "ready", failure);
+            return false;
+        }
+    }
+
     @Override public boolean mustHold(ViewerSlot v, Object msg, UUID world) {
         if (engine.broken() != null || layers.isEmpty() || msg.getClass() != nms.chunkPacket) return false;
         UUID w = world != null ? world : v.state.world();
         int[] p = nms.chunkPacketPos(msg);
         for (LayerRegistry.Entry e : layers.forWorld(w))
-            if (e.holdNanos() > 0 && e.layer.interested(v.ref, w, p[0], p[1]) && e.layer.ready(v.ref, w, p[0], p[1]) == Readiness.HOLD) return true;
+            if (e.holdNanos() > 0 && wantsHold(e, v, w, p)) return true;
         return false;
     }
 
@@ -311,17 +355,20 @@ public final class ViewRouter implements ViewRules {
         ChunkEditImpl edit = new ChunkEditImpl(p, w, d.minY(), d.sections(), engine.tables);
         for (LayerRegistry.Entry e : in) {
             edit.mask(e.mask());
+            ChunkEditImpl.Section[] before = e.mask() ? null : edit.checkpoint();
             long a0 = System.nanoTime();
             try { e.layer.apply(v.ref, edit); }
             catch (Bytes.Malformed bad) {
                 // a layer read a section that is not there (another height, broken bytes): the packet's fault
                 layerFailed(e, "apply", bad);
                 if (e.mask()) return unreadable(v, ViewKind.CHUNK, b, w, chain, pos, bad);
-                return b;
+                edit.rollback(before);
+                continue;
             } catch (RuntimeException | LinkageError failure) {
                 layerFailed(e, "apply", failure);
                 if (e.mask()) return layerDropped(v, w, pos, "apply");
-                return b; // CONTENT layers come with 0.74.0; until then nothing else is in the chain
+                edit.rollback(before);
+                continue;
             } finally {
                 e.applyNanos.add(System.nanoTime() - a0);
             }
@@ -353,7 +400,7 @@ public final class ViewRouter implements ViewRules {
     private void layerFailed(LayerRegistry.Entry e, String where, Throwable failure) {
         e.errors.increment();
         engine.stats.inc("layer.errors");
-        engine.warn("layer " + e.spec.id() + " " + where, "Packet view: layer " + e.spec.id() + " of " + (e.owner == null ? "?" : e.owner.getName()) + " failed in " + where + ": " + failure);
+        engine.warn("layer " + e.spec.id() + (e.mask() ? " " + where : ""), "Packet view: layer " + e.spec.id() + " of " + e.ownerName + " failed in " + where + ": " + failure);
     }
 
     /**
@@ -407,10 +454,40 @@ public final class ViewRouter implements ViewRules {
         catch (RuntimeException bad) { return unreadable(v, ViewKind.SECTION, b, w, chain, null, bad); }
         boolean[] failed = {false};
         List<LayerRegistry.Entry> in = interested(v, w, chain, u.sx(), u.sz(), failed);
-        if (in == null || !anyMask(in)) return b;
+        if (in == null) return b;
         if (failed[0]) { engine.stats.inc("dropped.layerError"); return null; }
         long[] h = hiddenCells(v, w, in, u.sx(), u.sy(), u.sz());
         if (h == ChunkLayer.UNKNOWN) { engine.stats.inc("dropped.section"); return null; }
+        long[] entries = u.entries();
+        for (LayerRegistry.Entry e : in) {
+            if (!e.replaces) continue;
+            long[] next = null;
+            try {
+                for (int i = 0; i < entries.length; i++) {
+                    long entry = entries[i];
+                    int k = SmallPackets.SectionUpdate.cell(entry);
+                    if (e.mask() && h != null && (h[k >>> 6] & (1L << (k & 63))) != 0) continue;
+                    int state = (int) (entry >>> 12);
+                    int shown = replace(e, v, w, u.sx() * 16 + (k & 15), u.sy() * 16 + (k >>> 8),
+                            u.sz() * 16 + ((k >> 4) & 15), state, (int) (u.entries()[i] >>> 12));
+                    if (shown == state) continue;
+                    if (next == null) next = entries.clone();
+                    next[i] = ((long) shown << 12) | (entry & 4095);
+                }
+                if (next != null) entries = next;
+            } catch (RuntimeException | LinkageError failure) {
+                layerFailed(e, "replace", failure);
+                if (e.mask()) return null;
+            }
+        }
+        if (entries != u.entries()) {
+            Bytes.Writer writer = new Bytes.Writer(b.length);
+            writer.bytes(b, 0, from + 8);
+            writer.varint(entries.length);
+            for (long entry : entries) writer.varlong(entry);
+            b = writer.done();
+            u = new SmallPackets.SectionUpdate(u.sx(), u.sy(), u.sz(), entries, from);
+        }
         if (h == null) return b;
         byte[] out = u.trim(b, k -> (h[k >>> 6] & (1L << (k & 63))) != 0);
         if (out != b) engine.stats.inc(out == null ? "dropped.section" : "section.trimmed");

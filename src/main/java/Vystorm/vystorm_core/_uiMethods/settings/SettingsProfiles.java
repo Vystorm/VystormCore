@@ -22,7 +22,7 @@ public final class SettingsProfiles {
     public static int exportProfile(SettingsRegistry registry, Player viewer, Path folder, String name, Set<String> selectedSections) throws IOException {
         requireAdmin(viewer);
         Path file = file(folder, name);
-        if (Files.exists(file)) throw new IOException("Profile already exists; use a new name");
+        if (Files.exists(file)) throw new FileAlreadyExistsException(file.toString());
         List<Map<String, Object>> values = new ArrayList<>();
         for (var section : registry.view(viewer)) {
             if (section.section().scope() != SettingScope.SERVER) continue;

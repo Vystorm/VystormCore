@@ -20,6 +20,19 @@ class ReviewReminderTest {
         return plugin;
     }
 
+    @Test void givenShippedDefaultsWhenCoreStartsThenReviewRequestsAreOptIn() throws Exception {
+        try (var stream = getClass().getResourceAsStream("/config.yml")) {
+            var config = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(
+                    new java.io.InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8));
+            assertFalse(config.getBoolean("review-reminder.enabled", true));
+            var core = mock(JavaPlugin.class);
+            when(core.getConfig()).thenReturn(config);
+            ReviewReminder.start(core);
+            assertFalse(ReviewReminder.running());
+            verify(core, never()).getServer();
+        }
+    }
+
     @Test void asksOncePerPluginAfterTheWaitingTime(@TempDir Path folder) {
         JavaPlugin core = mock(JavaPlugin.class);
         Server server = mock(Server.class);

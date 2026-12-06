@@ -1,0 +1,3 @@
+http:
+  # Resource pack delivery: game-port uses the Minecraft listener, own-port uses http.port, off disables local hosting.
+  mode: game-port

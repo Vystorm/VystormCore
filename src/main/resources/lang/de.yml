@@ -35,6 +35,32 @@ chat:
   settings-hover: "Klicken: Einstellungen öffnen"
   teleported: "<gray>Teleportiert nach {world} {x} {y} {z}."
 
+hub:
+  inventory-tab: "Inventar"
+  menu-tab: "Menüs"
+  settings-tab: "Einstellungen"
+  dock-tab: "HUD"
+  dock-pin: "+ HUD"
+  dock-unpin: "✕ HUD"
+  dock-side-right: "Rechts"
+  dock-side-left: "Links"
+  dock-armor: "Rüstung"
+  gear:
+    head: "Helm"
+    chest: "Brustpanzer"
+    legs: "Beinschutz"
+    feet: "Stiefel"
+    off_hand: "Nebenhand"
+  heading: "<gold>Vystorm</gold> » {tab}"
+  title: "Vystorm-Menü"
+  hint: "Wähle einen Reiter oder Ausrüstungsplatz."
+  toggle: "Menükompass anzeigen"
+  slot: "Hotbar-Platz"
+  overflow: "Dein Inventar war voll. Der Gegenstand vom Menüplatz liegt vor dir."
+  menu: "Menü"
+  equipment: "Ausrüstung"
+  inventory: "Dein Inventar"
+
 menu:
   screen:
     search: "Suche"
@@ -448,6 +474,8 @@ web:
     settings-not-found: "Einstellungsbereich nicht gefunden oder nicht erlaubt."
 
 pack:
+  hosting-label: "Bereitstellung des Ressourcenpakets"
+  hosting-description: "Das Paket über den Spielport, einen eigenen HTTP-Port oder nur über eine externe URL anbieten."
   admin:
     sources: "<gray>Andere Server-Packs, die Core gefunden hat (<white>{count}</white>), merge.policy <white>{on}</white>:"
     merge-on: "an"
@@ -498,12 +526,12 @@ pack:
     button-details: "<yellow>[Details]"
     hover-merge: "Die Dateien dieses Packs ins Vystorm-Pack übernehmen"
     hover-leave: "Als eigenes Pack lassen"
-    hover-later: "Bis zum nächsten Neustart keine Frage mehr dazu; zusammengeführt wird nichts"
+    hover-later: "24 Stunden zurückstellen"
     hover-check: "Einmal herunterladen und zeigen, welche Dateien sich überschneiden (zusammengeführt wird nichts)"
     hover-details: "Das Resource-Pack-Menü öffnen"
     answered-merge: "<green>{name}: wird übernommen. Core liest das Pack jetzt und schickt danach das neue Vystorm-Pack an die Spieler online."
     answered-leave: "<green>{name}: bleibt ein eigenes Pack."
-    answered-later: "<gray>{name}: Core fragt nach dem nächsten Neustart wieder. Bis dahin wird nichts zusammengeführt."
+    answered-later: "Core fragt in 24 Stunden erneut nach {name}."
     merge-failed: "<red>{name} kann nicht zusammengeführt werden: {reason}. Das Vystorm-Pack wird ohne es geschickt."
     policy-wins: "<yellow>Deine Antwort ist gespeichert, aber merge.policy: {policy} in resource-pack.yml entscheidet für alle Packs, solange es gesetzt ist."
     checking: "<gray>{name} wird einmal gelesen, um die Dateien zu vergleichen (zusammengeführt wird nichts)..."
@@ -702,6 +730,20 @@ panel:
     "yes": "Ja"
     "no": "Nein"
     slow-down: "Zu schnell – versuch es gleich noch einmal."
+  map:
+    marker: "{label} – {distance} m {direction}"
+    marker-here: "{label} – hier"
+    more: "… und {count} weitere"
+    empty: "Keine Markierungen auf der Karte."
+    direction:
+      "n": "nördlich"
+      "ne": "nordöstlich"
+      "e": "östlich"
+      "se": "südöstlich"
+      "s": "südlich"
+      "sw": "südwestlich"
+      "w": "westlich"
+      "nw": "nordwestlich"
 
 worlds:
   visit:
@@ -887,6 +929,7 @@ review:
   many: "<gold>[Vystorm] <gray>Danke, dass du Vystorm nutzt! Gefallen dir die Plugins? Eine kurze Bewertung hilft sehr:"
   link: "<aqua><u>[⭐ {plugin}]</u></aqua>"
 updates:
+  counts: "Aktuell {current} · Unbekannt {unknown} · Verfügbar {available} · Ignoriert {ignored}"
   checking: "<gray>Suche auf SpigotMC nach Updates..."
   not-yet: "<gray>Noch keine Update-Prüfung abgeschlossen. Mit /vadmin updates check jetzt prüfen."
   disabled: "<gray>Die Update-Prüfung ist ausgeschaltet (update-check.enabled in der config.yml von Core)."
@@ -954,6 +997,9 @@ profile:
   unknown: "<red>Ein Spieler namens {player} hat hier noch nie gespielt."
   player-menu: "Profil von {player}"
 inbox:
+  live: "Neue Post während des Spielens melden"
+  expiry: "Ungelesen · verfällt am {date}"
+  retention: "Postfachlimit: {limit} Nachrichten"
   menu-title: "📬 Postfach"
   title: "📬 Postfach"
   menu-title-unread: "📬 Postfach ({count} neu)"
@@ -973,6 +1019,10 @@ inbox:
     join: "Beim Betreten über neue Nachrichten informieren"
     join-hint: "Eine kurze anklickbare Chatzeile, wenn ungelesene Nachrichten da sind."
 news:
+  publish-update: "Als Aktualisierung veröffentlichen"
+  live: "Neue Beiträge während des Spielens melden"
+  too-long: "{field} überschreitet das Limit von {limit} Zeichen um {excess}."
+  write-failed: "Nachrichten konnten nicht gespeichert werden. Versuche es später erneut."
   edit-button: "#{id} bearbeiten"
   edit-title: "Neuigkeit bearbeiten"
   edit-hint: "Korrigiere diesen Beitrag. Autor, Datum und Lesestatus bleiben erhalten; es wird keine neue Ankündigung gesendet."
@@ -1134,6 +1184,11 @@ commands:
         args:
           state: "an|aus"
         description: "Klassische Bildschirme an/aus (für Shaderpacks)"
+      pointer:
+        name: "zeiger"
+        args:
+          mode: "auto|follow|shader"
+        description: "Mauszeiger der Bildschirme: auto, follow (für Shaderpacks) oder shader"
       close:
         name: "schließen"
         description: "Deinen offenen Bildschirm schließen"
@@ -1146,6 +1201,9 @@ commands:
   vpoll:
     description: "Serverumfragen"
     sub:
+      form:
+        name: "formular"
+        description: "Umfrageformular öffnen"
       start:
         name: "starten"
         args:
@@ -1162,6 +1220,8 @@ commands:
         name: "beenden"
         description: "Umfrage beenden und Ergebnis veröffentlichen"
       cancel:
+        args:
+          id: "UMFRAGE-ID"
         name: "abbrechen"
         description: "Ohne Ergebnis abbrechen"
       results:
@@ -1252,6 +1312,7 @@ language-select:
   player-offline: "<red>{player} ist nicht online."
 
 poll:
+  write-failed: "Die Umfrageänderung konnte nicht gespeichert werden. Versuche es später erneut."
   question: "<yellow>{question} <gray>(noch {seconds}s). Antwort anklicken; du kannst deine Stimme ändern."
   option: "<aqua>[{number}] {option}"
   voted: "<green>Deine Stimme: {option}"
@@ -1378,6 +1439,28 @@ setup-flow:
   done: "<green>{plugin} ist eingerichtet. Alle Werte bleiben unter <white>/vadmin config {plugin}</white> änderbar."
 
 screen:
+  terminal:
+    your-inventory: "Dein Inventar"
+    placeholder: "Suchen …"
+    category: "Kategorie · {category}"
+    search: "Suche · {query}"
+    sort-amount: "Menge ↓"
+    sort-name: "Name A–Z"
+    capacity: "{label} · {used} / {max}"
+    up: "▲"
+    down: "▼"
+    previous-actions: "Vorige Aktionen"
+    next-actions: "Weitere Aktionen"
+    idle: "Links: Stapel · Rechts: eins · Schleichen + links: übertragen · Schleichen + rechts: Optionen · Mausrad: scrollen"
+    entry: "{name} × {amount}"
+    grid-size: "Werkfeld {size}"
+    result: "Ergebnis"
+    recipe-search-empty: "Rezepte suchen"
+    recipe-search: "Rezepte suchen · {query}"
+    craftable: "Herstellbar: {count}"
+    craft-hint: "Klicken: einmal herstellen · Beim Schleichen klicken: so viel wie möglich herstellen"
+    recipe-hint: "Klicken: befüllen · Schleichen + links: alle herstellen · Schleichen + rechts: Ziel anheften"
+    empty: "Keine passenden Gegenstände"
   visible:
     usage: "<gray>/vadmin visible NAME <dark_gray>— macht einen Spieler wieder sichtbar, der ohne Unsichtbarkeitseffekt unsichtbar ist"
     not-found: "<red>{player} ist nicht online."
@@ -1393,6 +1476,7 @@ screen:
     help-type: "Klicken, um einen Wert einzutippen"
   inventory:
     hint: "<gray>Klick: wie in der Kiste · Rechtsklick: Rechtsklick · Schleichen oder Schließen: verlassen"
+    combo-hint: "<gray>Links-/Rechtsklick: aufnehmen oder ablegen · Schleichen + Klick: verschieben"
     list-hint: "<gray>Zeile anklicken · Rechtsklick: Rechtsklick · Mausrad: blättern · {position}"
     chest: "Kiste"
     chest-hint: "<gray>Dieses Menü als normale Kiste zeigen: zum Hineinlegen, Shift-Klicken oder Wegwerfen."
@@ -1416,6 +1500,14 @@ screen:
   classic:
     "on": "<gray>Klassische Bildschirme an: Bildschirme schweben vor dir, das Fadenkreuz ist der Zeiger (funktioniert mit jedem Shaderpack)."
     "off": "<gray>Klassische Bildschirme aus: Menüs bleiben fest auf dem Bildschirm, mit Mauszeiger."
+  pointer:
+    current: "<gray>Bildschirm-Zeiger: <white>{mode}</white>. Wählen mit /screen pointer auto|follow|shader."
+    auto: "<gray>Bildschirm-Zeiger: auto. Läuft der Zeiger durch dein Shaderpack falsch herum, merkt Core das an deinen Klicks und stellt um."
+    follow: "<gray>Bildschirm-Zeiger: follow. Der Server bewegt den Zeiger mit deinem Blick; geht mit jedem Shaderpack, etwas hinter der Maus."
+    shader: "<gray>Bildschirm-Zeiger: shader. Cores Shader zeichnet den Zeiger (am flüssigsten, braucht die Vanilla-Shader)."
+    mirror: "<gray>Bildschirm-Zeiger: mirror. Der Shader-Zeiger bleibt, die Steuerung ist in beide Richtungen invertiert (für Shaderpacks, die Cores Zeiger anhalten)."
+    usage: "<red>So geht es: /screen pointer auto|mirror|shader"
+    detected: "<yellow>Dein Zeiger lief falsch herum (Shaderpack?). Die Steuerung ist jetzt in beide Richtungen invertiert. Zurück mit /screen pointer shader."
   none: "<gray>Du hast keinen Bildschirm offen."
   refused:
     disabled: "<yellow>Bildschirme sind auf diesem Server ausgeschaltet; das klassische Menü wird verwendet."
@@ -1448,6 +1540,14 @@ screen:
     name-title: "Dein Name"
     name-label: "Name"
     name-ok: "Speichern"
+    panelmap:
+      title: "Lagekarten-Demo"
+      heading: "Lagekarte"
+      text: "Du bist in der Mitte, der Pfeil zeigt deine Blickrichtung. Drei Testmarken bleiben, wo du die Demo geöffnet hast: der Boss 40 Blöcke nordöstlich, die Elite 300 Blöcke südwestlich (ein Pfeil am Rand) und das Leuchtfeuer 8 Blöcke östlich. Die Seite aktualisiert sich jede Sekunde: lauf los und sieh auf die Karte."
+      boss: "Testboss"
+      elite: "Testelite"
+      beacon: "Leuchtfeuer"
+      opened: "<gray>Lagekarten-Demo geöffnet ({route}); sie aktualisiert sich {seconds} s lang jede Sekunde. Ohne angeheftete Bildschirme zeigt sie die Textzeilen."
     map:
       title: "<gold>Karten-Demo"
       placeholder: "<gray>Die Karte braucht feste Screens (Core-Paket geladen, klassische Screens aus). Auf Minecraft-26.3-Clients brauchen Karten außerdem screens.map-holes: true in Cores config.yml."
@@ -1479,6 +1579,9 @@ screens-admin:
   switched-off: "<yellow>{name} behält ab jetzt sein Ausweichmenü."
   switched-on: "<green>{name} ist wieder ein Bildschirm."
   not-listed: "<red>{name} ist nicht ausgeschaltet."
+quest-placeholders:
+  tracked: "ID der verfolgten Quest"
+  active: "Anzahl der angenommenen Quests"
 placeholders:
   usage: "<gray>/vadmin placeholders [NAMENSRAUM] [SEITE] <dark_gray>·</dark_gray> /vadmin placeholders test TEXT"
   header: "<gold>Platzhalter <gray>– {namespaces} Namensräume mit {values} Werten"
@@ -1571,8 +1674,12 @@ file-menus:
   missing: "<red>Es gibt kein Menü namens <white>{menu}</white>."
   cooldown: "<gray>Das geht erst in {seconds} s wieder."
   admin:
+    import-error: "Import fehlgeschlagen. Prüfe Freigabe, lokalen Abholschein und Menüdatei."
+    import-review: "Vor dem Speichern von {file} alle Konsolenbefehle und Bedingungen prüfen. Der folgende Aufruf bestätigt auch das Ersetzen einer vorhandenen Datei."
+    import-loaded: "{file} geladen."
+    import-cleanup: "Menü geladen. Die Freigabe blieb bestehen. Prüfe ihren aktuellen Stand."
     disabled: "<gray>Menüs aus Dateien sind ausgeschaltet (<white>menus.enabled</white> in der config.yml von Core)."
-    usage: "<gray>/vadmin menus <dark_gray>·</dark_gray> /vadmin menus reload <dark_gray>– liest den Ordner neu"
+    usage: "<gray>/vadmin menus <dark_gray>·</dark_gray> /vadmin menus reload <dark_gray>– liest den Ordner neu · /vadmin menus import ID"
     header: "<gold>Menüs aus Dateien <gray>– {loaded} geladen, {skipped} übersprungen, Ordner {folder}"
     none: "<gray>Noch keine Menüdateien. Speichere ein Menü im Vystorm-Menüeditor und lege die Datei in <white>{folder}</white>."
     line: "<gray>· <yellow>{id}</yellow> <dark_gray>{frame}, {widgets} Elemente</dark_gray> <gray>– /vmenu {id}, eigener Befehl: {command}, Kachel im Hauptmenü: {tile}"
@@ -1584,6 +1691,7 @@ file-menus:
     reloaded: "<green>Menüs neu gelesen: {loaded} geladen, {skipped} übersprungen."
 feature-off: "<red>Diese Funktion ist auf diesem Server ausgeschaltet."
 switches:
+  hub-item: "Gibt Spielern einen Kompass zum Öffnen des gemeinsamen Menüs"
   pickers: "Auswahlmenüs: die gemeinsamen Menüs, in denen Plugins Spieler auswählen lassen (Reiter, Suche, Köpfe) oder eine Stelle, einen Block, eine Wand, einen Behälter oder ein Objekt in der Welt"
   world-pick: "Weltauswahl: Plugins lassen Spieler eine Stelle, einen Block, eine Wand, einen Behälter oder ein Objekt wählen, indem sie hinschauen und linksklicken (braucht auch den Schalter der Spielerauswahl)"
   known-players: "Bekannte Spieler: eine Liste aller, die schon da waren (Name, zuletzt gesehen), damit Menüs Spieler auch offline per Name finden. Braucht einen Neustart"
@@ -1623,6 +1731,7 @@ switches:
   screens: "Vystorm-Bildschirme; aus: jedes Menü zeigt seinen Dialog oder seine Truhe"
   file-menus: "Bildschirmmenüs aus den Dateien in plugins/vystorm_core/menus"
 switch-names:
+  hub-item: "Menükompass"
   pickers: "Spielerauswahl"
   world-pick: "Weltauswahl"
   known-players: "Bekannte Spieler"
@@ -1662,6 +1771,12 @@ switch-names:
   screens: "Bildschirme"
   file-menus: "Menüs aus Dateien"
 config-broken-not-saved: "<red>{file} enthält einen YAML-Fehler ({problem}). Es wurde nichts gespeichert, deine Datei bleibt, wie sie ist. Behebe den Fehler und lade dann neu."
+looks:
+  family: "<gray>{family} · {used} reserviert · {free} frei"
+  owner: "<gray>{plugin} · {claims} aktive Zuweisungen"
+  layer: "<gray>Blockdarstellung · {chunks} Chunks · {cells} geschriebene Zellen · {errors} Fehler"
+  idle: "<gray>Die Blockdarstellung ist inaktiv."
+  unsupported: "<gray>Blockdarstellungen sind auf diesem Server nicht verfügbar."
 packets:
   usage: "<gray>/vadmin packets [sets|view]"
   status: "<gold>Client-Blöcke</gold><gray>: {sets} Sets · {viewers} Spieler · {cells} Zellen · höchstens {budget} Zellen pro Spieler und Tick, {total} für alle Spieler"
@@ -2198,3 +2313,33 @@ game-rules:
       desc: "Zwei Wasserquellen können dazwischen eine neue Quelle erzeugen."
 area-flags:
   denied: "{feature} ist in diesem Gebiet ausgeschaltet."
+
+qol:
+  reminders-snoozed: "Hinweise auf Post und Nachrichten beim Beitritt pausieren für 24 Stunden."
+  snooze-day: "24 Std. pausieren"
+  craft-waiting: "Es warten {count} × {item}. Schaffe Platz und öffne ein Lagerterminal zum Abholen."
+  transfer-empty: "Nichts übertragen. Prüfe Bestand und freien Platz am Ziel."
+  transfer-pending: "Übertragung läuft …"
+  merge-downloads: "Beim Zusammenführen bleibt der ursprüngliche Versand aktiv. Für nur einen Download das ursprüngliche Angebot abschalten und die Packdatei als Quelle behalten."
+  visit-locked: "Diese Welt schützt Blöcke und Inventar. Trenne während eines Besuchs die Verbindung, um zurückzukehren."
+  offline-snapshot: "{player} · Sicherung vorhanden: {snapshot} · Welt: {world} · Zeitpunkt: {time}. Markierung und Handitem sind nur online prüfbar."
+  reset-display: "Anzeige zurücksetzen"
+  decline-count: "Optionale Packablehnungen: {count}"
+  chest-choice: "Aktiviere „Truhenmenüs verwenden“, um optionale Packangebote auszublenden. Zum erneuten Laden ausschalten."
+  chest: "Truhenmenüs verwenden"
+  profile-name: "Verwende 1–40 Kleinbuchstaben, Ziffern, Unterstriche oder Bindestriche."
+  profile-exists: "Profil {name} existiert bereits. Wähle einen anderen Namen."
+  select-all: "Alle Bereiche auswählen"
+  poll-notices: "Umfragehinweise empfangen"
+  trade-receive: "Handelschat empfangen"
+  resume: "Formular pausiert. Innerhalb von 10 Minuten zum Fortsetzen klicken."
+  players: "Spieler"
+  polls: "Umfragen"
+  delete-read: "{count} gelesene Nachrichten löschen?"
+  confirm-command: "{question} — Bestätigen mit {command}"
+  usage: "Verwendung: {command}"
+  cancel-poll: "Umfrage abbrechen?"
+  no-poll: "Keine laufende Umfrage."
+  seconds: "Dauer (Sekunden)"
+  question: "Frage"
+  answer: "Antwort {number}"

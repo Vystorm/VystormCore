@@ -24,7 +24,7 @@ import org.bukkit.plugin.Plugin;
  *
  * <p>Runs on Paper, Purpur and Spigot 26.2 and 26.3 after a self-test with a real chunk; elsewhere {@link #supported()}
  * is false, {@link #register} refuses and nothing is attached. 0.73.0 runs MASK layers (hiding real cells, as
- * VystormAntiXray does); CONTENT layers come with capability {@code packet-view-content}.
+ * VystormAntiXray does); 0.79.0 adds state-aware CONTENT layers with capability {@code packet-view-content}.
  *
  * @since 0.73.0
  */
@@ -45,7 +45,6 @@ public interface PacketViewInterface {
      * released when its plugin disables or the handle is closed.
      *
      * @throws IllegalStateException         when the view does not run here, the id is taken or the owner is disabled
-     * @throws UnsupportedOperationException for a CONTENT layer on this version
      */
     default ViewLayer register(Plugin owner, LayerSpec spec, ChunkLayer layer) { return PacketView.register(owner, spec, layer); }
 

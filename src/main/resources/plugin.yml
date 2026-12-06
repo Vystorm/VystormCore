@@ -30,7 +30,7 @@ commands:
         permission: vystorm_core.admin
     menu:
       description: 'Öffnet das Vystorm-Hauptmenü'
-      usage: '/menu [list|search|settings|news|player <spieler>|access <spieler>|<plugin:menü>]'
+      usage: '/menu [help|hub [tab]|list|search|settings|inbox|news|profile [player]|player [player]|access <player>|<menu>]'
       aliases: [ m, vmenu, vm, menu ]
       permission: vystorm_core.menu
     einstellungen:

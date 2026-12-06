@@ -7,6 +7,8 @@ package Vystorm.vystorm_core.screen;
  * {@link #viewWidth()} x {@link #viewHeight()} units.
  */
 public record ScreenProfile(double aspect, int fov, double scale) {
+    /** Client FOV multiplier while the hidden-HUD spectator presentation is active. */
+    public static final double FLIGHT_FOV = 1.1;
     public static final ScreenProfile DEFAULT = new ScreenProfile(16.0 / 9.0, 70, 1.0);
     public static final int MIN_FOV = 30, MAX_FOV = 110;
     public static final double MIN_SCALE = 0.6, MAX_SCALE = 1.6, MIN_ASPECT = 1.0, MAX_ASPECT = 4.5;
@@ -19,6 +21,16 @@ public record ScreenProfile(double aspect, int fov, double scale) {
 
     /** Visible height in panel units: {@code 2 tan(fov / 2)}. */
     public double viewHeight() { return 2 * Math.tan(Math.toRadians(fov) / 2); }
+
+    /** Projected height for the configured pinned screen presentation (screens.hide-hud defaults to true). */
+    public double screenViewHeight() {
+        return screenViewHeight(Vystorm.vystorm_core.screen.internal.ScreenRuntime.hideHudEnabled());
+    }
+
+    /** Projected height once the runtime knows whether the spectator presentation took effect. */
+    public double screenViewHeight(boolean hudHidden) {
+        return hudHidden ? 2 * Math.tan(Math.toRadians(fov * FLIGHT_FOV) / 2) : viewHeight();
+    }
 
     /** Visible width in panel units. */
     public double viewWidth() { return viewHeight() * aspect; }

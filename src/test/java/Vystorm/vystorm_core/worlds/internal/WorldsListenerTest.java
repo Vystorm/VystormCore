@@ -56,6 +56,15 @@ class WorldsListenerTest {
         return event;
     }
 
+    @Test void givenLockedVisitorWhenClickingTwiceThenRestrictionIsExplainedOnce() {
+        var event = mock(org.bukkit.event.inventory.InventoryClickEvent.class);
+        when(event.getWhoClicked()).thenReturn(esoren.player);
+        listener.onClick(event);
+        listener.onClick(event);
+        verify(event, times(2)).setCancelled(true);
+        assertEquals(1, env.messages.stream().filter("qol.visit-locked"::equals).count());
+    }
+
     @Test
     void givenVisitor_whenTypingMarketCommand_thenCancelledWithMessage() {
         var blocked = command("/market verkaufen 100");

@@ -41,9 +41,8 @@ import org.bukkit.scheduler.BukkitTask;
 
 /**
  * The packet view on a running server: the self-test (once, on the first {@code supported()} call), the layers, the
- * viewers and their handler pairs. Handlers are in a connection only while at least one layer is registered: the first
- * layer attaches a pair to every online player and every player who joins, the last one to leave takes them all out
- * again. Server thread for everything here unless a method says otherwise.
+ * viewers and their handler pairs. A registered layer needs handlers for every viewer. An attribute override also
+ * keeps its own viewer attached independently of layers. Server thread for everything here unless a method says otherwise.
  *
  * <p>Internal: not part of the public API.
  */
@@ -58,6 +57,8 @@ public final class PacketViewRuntime implements Listener {
     private ViewNms nms;
     private ViewEngine engine;
     private ViewRouter router;
+    private AttributeOverrides attributes;
+    private boolean checkedAttributes;
     private ViewSender sender;
     private WireStates wireStates;
     final ViewCounters stats = new ViewCounters();
@@ -78,18 +79,23 @@ public final class PacketViewRuntime implements Listener {
         this.core = core;
         this.log = core.getLogger();
         Bukkit.getPluginManager().registerEvents(this, core);
+        var stages = Vystorm.vystorm_core.main.getApi().priority().stages();
+        var observe = Vystorm.vystorm_core._coreMethods.eventRegulator.EventStage.OBSERVE;
+        stages.handle(core, org.bukkit.event.player.PlayerChangedWorldEvent.class, observe, e -> dropAttributes(e.getPlayer(), true));
+        stages.handle(core, org.bukkit.event.entity.PlayerDeathEvent.class, observe, e -> dropAttributes(e.getEntity(), true));
     }
 
     /** Core's disable: every pair leaves (held packets go out as the layers decide now), then the layers are dropped. */
     public static void shutdownInstance() {
         PacketViewRuntime rt = instance;
         if (rt == null) return;
+        if (rt.attributes != null) rt.attributes.shutdown();
         // the layers hear it first (a layer whose plugin keeps running applies its own off rule), then every pair leaves
         // while the layers still judge what it holds, and only then are the layers dropped
         for (LayerRegistry.Entry e : rt.layers.all()) {
             try { e.layer.stopped("Vystorm Core stops"); } catch (RuntimeException | LinkageError ignored) { }
         }
-        try { rt.onEveryLoop(ViewTap::detachNow); } catch (RuntimeException | LinkageError ignored) { }
+        try { rt.onEveryLoop((v, ch) -> ViewTap.detachNow(ch)); } catch (RuntimeException | LinkageError ignored) { }
         try { rt.detachAll(); } catch (RuntimeException | LinkageError ignored) { }
         for (LayerRegistry.Entry e : rt.layers.all()) rt.layers.remove(e);
         if (rt.ticker != null) { rt.ticker.cancel(); rt.ticker = null; }
@@ -171,7 +177,54 @@ public final class PacketViewRuntime implements Listener {
         for (LayerRegistry.Entry e : layers.all()) {
             try { e.layer.stopped(why); } catch (RuntimeException | LinkageError failure) { log.warning("Packet view: layer " + e.spec.id() + " failed in stopped: " + failure); }
         }
+        if (attributes != null) attributes.shutdown();
         detachAll();
+    }
+
+    /** Called on the server thread. Probe independently so a missing attribute adapter cannot disable block layers. */
+    public boolean attributesSupported() {
+        if (!supported()) return false;
+        if (!checkedAttributes) {
+            checkedAttributes = true;
+            try {
+                attributes = new AttributeOverrides(AttributePackets.load(), this::ensureAttached, this::releaseIdle, nms::send);
+                router.attributes(attributes);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+                log.log(Level.WARNING, "Client attribute packets unavailable", failure);
+            }
+        }
+        return attributes != null;
+    }
+
+    public void setAttribute(Plugin owner, Player p, org.bukkit.attribute.Attribute attribute, double value) {
+        if (attributesSupported()) attributes.set(owner, p, attribute, value);
+    }
+
+    public void clearAttribute(Player p, org.bukkit.attribute.Attribute attribute) {
+        if (attributes != null) attributes.clear(p, attribute);
+    }
+
+    public void clearAttributes(Plugin owner) {
+        if (attributes != null) attributes.clearAll(owner);
+    }
+
+    private void dropAttributes(Player p, boolean restore) {
+        if (attributes != null) attributes.drop(p, restore);
+    }
+
+    private boolean needsTap(UUID id) {
+        return !layers.isEmpty() || attributes != null && attributes.active(id);
+    }
+
+    private void ensureAttached(Player p) {
+        ViewerSlot v = viewers.get(p.getUniqueId());
+        if (v == null || !v.attached) attach(p, 0);
+    }
+
+    private void releaseIdle(Player p) {
+        if (needsTap(p.getUniqueId())) return;
+        ViewerSlot v = viewers.remove(p.getUniqueId());
+        if (v != null) detach(v);
     }
 
     // ---- layers --------------------------------------------------------------------------------------------------
@@ -180,8 +233,6 @@ public final class PacketViewRuntime implements Listener {
         if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("register on the server thread");
         if (owner == null || !owner.isEnabled()) throw new IllegalStateException("the owner plugin is not enabled");
         if (spec == null || layer == null) throw new NullPointerException("spec and layer are needed");
-        if (spec.kind() == LayerSpec.Kind.CONTENT)
-            throw new UnsupportedOperationException("CONTENT layers come with Core 0.74.0 (capability packet-view-content); this Core runs MASK layers only");
         if (!supported()) throw new IllegalStateException("the packet view does not run on this server: " + unsupported);
         boolean first = layers.isEmpty();
         LayerRegistry.Entry e = layers.add(spec, owner, layer);
@@ -208,25 +259,29 @@ public final class PacketViewRuntime implements Listener {
         boolean last = all.length == 1 && all[0] == e;
         // on every connection's event loop, while the layer is still in the chain: what the pair holds goes out judged by
         // it (the last layer takes the pairs out in the same task, so nothing held can pass after it is gone)
-        onEveryLoop(last ? ViewTap::detachNow : ViewTap::flushNow);
+        onEveryLoop((v, ch) -> {
+            if (last && (attributes == null || !attributes.active(v.id))) ViewTap.detachNow(ch);
+            else ViewTap.flushNow(ch);
+        });
         if (!layers.remove(e)) return;
         log.info("Packet view: layer " + e.spec.id() + " of " + (e.owner == null ? "?" : e.owner.getName()) + " removed.");
         if (layers.isEmpty()) {
-            detachAll();
+            for (ViewerSlot v : List.copyOf(viewers.values())) releaseIdle(v.player);
             if (ticker != null) { ticker.cancel(); ticker = null; }
         }
     }
 
     /** Runs a task on the event loop of every attached connection and waits for all of them (at most a second; server thread). */
-    private void onEveryLoop(java.util.function.Consumer<Channel> task) {
-        List<Channel> channels = new ArrayList<>();
+    private void onEveryLoop(java.util.function.BiConsumer<ViewerSlot, Channel> task) {
+        Map<Channel, ViewerSlot> channels = new LinkedHashMap<>();
         for (ViewerSlot v : viewers.values()) {
             Channel ch = channel(v);
-            if (ch != null && v.attached) channels.add(ch);
+            if (ch != null && v.attached) channels.put(ch, v);
         }
         java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(channels.size());
-        for (Channel ch : channels) {
-            try { ch.eventLoop().execute(() -> { try { task.accept(ch); } catch (RuntimeException | LinkageError ignored) { } finally { latch.countDown(); } }); }
+        for (var connection : channels.entrySet()) {
+            Channel ch = connection.getKey();
+            try { ch.eventLoop().execute(() -> { try { task.accept(connection.getValue(), ch); } catch (RuntimeException | LinkageError ignored) { } finally { latch.countDown(); } }); }
             catch (RuntimeException rejected) { latch.countDown(); }
         }
         try { if (!latch.await(1, java.util.concurrent.TimeUnit.SECONDS)) log.warning("Packet view: " + latch.getCount() + " connections did not answer within a second while a layer closed."); }
@@ -250,16 +305,18 @@ public final class PacketViewRuntime implements Listener {
 
     private void freeRef(ViewerRef ref) { synchronized (slots) { slots.clear(ref.slot()); } }
 
-    private void attachAll() { for (Player p : Bukkit.getOnlinePlayers()) attach(p, 0); }
+    private void attachAll() { for (Player p : Bukkit.getOnlinePlayers()) ensureAttached(p); }
 
     private void detachAll() {
-        for (ViewerSlot v : new ArrayList<>(viewers.values())) {
-            Channel ch = channel(v);
-            if (ch != null) try { ViewTap.detach(ch); } catch (RuntimeException ignored) { }
-            v.attached = false;
-            leave(v);
-        }
+        for (ViewerSlot v : List.copyOf(viewers.values())) detach(v);
         viewers.clear();
+    }
+
+    private void detach(ViewerSlot v) {
+        Channel ch = channel(v);
+        if (ch != null) try { ViewTap.detach(ch); } catch (RuntimeException ignored) { }
+        v.attached = false;
+        leave(v);
     }
 
     private void leave(ViewerSlot v) {
@@ -283,18 +340,22 @@ public final class PacketViewRuntime implements Listener {
             Channel ch = nms.channel(p);
             String why = ViewTap.attach(router, engine, v, ch, failed);
             if (why != null) failed.accept(why);
-            else if (attempt > 0) sender.resend(v, w, square(p, Bukkit.getViewDistance())); // the client got real chunks meanwhile
+            else if (attempt > 0) {
+                if (attributes != null) attributes.resend(p);
+                if (!layers.isEmpty()) sender.resend(v, w, square(p, Bukkit.getViewDistance()));
+            }
         } catch (RuntimeException e) { failed.accept(e.toString()); }
     }
 
     private void notAttached(Player p, ViewerSlot v, String why, int attempt) {
         v.attached = false;
-        if (!p.isOnline() || viewers.get(p.getUniqueId()) != v || layers.isEmpty()) return;
+        if (!p.isOnline() || viewers.get(p.getUniqueId()) != v || !needsTap(v.id)) return;
         if (attempt < 3) {
             log.warning("Packet view cannot reach the connection of " + p.getName() + " yet (" + why + "); trying again in a second.");
-            Bukkit.getScheduler().runTaskLater(core, () -> { if (p.isOnline() && viewers.get(p.getUniqueId()) == v && !layers.isEmpty()) attach(p, attempt + 1); }, 20);
+            Bukkit.getScheduler().runTaskLater(core, () -> { if (p.isOnline() && viewers.get(p.getUniqueId()) == v && needsTap(v.id)) attach(p, attempt + 1); }, 20);
             return;
         }
+        dropAttributes(p, true);
         log.warning("Packet view cannot reach the connection of " + p.getName() + " (" + why + ").");
         for (LayerRegistry.Entry e : layers.all()) {
             try { e.layer.notAttached(v.ref, p, why); } catch (RuntimeException | LinkageError failure) { log.warning("Packet view: layer " + e.spec.id() + " failed in notAttached: " + failure); }
@@ -313,13 +374,14 @@ public final class PacketViewRuntime implements Listener {
     // at join sits outside Core's pair after the repair queued here)
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent e) {
-        if (layers.isEmpty() || router == null) return;
-        attach(e.getPlayer(), 0);
+        if (!needsTap(e.getPlayer().getUniqueId()) || router == null) return;
+        ensureAttached(e.getPlayer());
         try { ViewTap.repairLater(nms.channel(e.getPlayer())); } catch (RuntimeException ignored) { }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent e) {
+        dropAttributes(e.getPlayer(), false);
         ViewerSlot v = viewers.remove(e.getPlayer().getUniqueId());
         if (v != null) leave(v);
     }

@@ -17,6 +17,24 @@ import org.junit.jupiter.api.Test;
 
 class TreeBuilderStructureTest {
     @Test
+    void fancyOakKeepsItsShapeBelowZero() {
+        StructurePos above = new StructurePos(32, 64, 32);
+        for (int baseY : new int[] {-60, -64}) {
+            StructurePos below = new StructurePos(-17, baseY, -1);
+            FakeAccess high = new FakeAccess(), low = new FakeAccess();
+            for (var pair : Map.of(above, high, below, low).entrySet()) {
+                new TreeBuilder(pair.getValue(), new Random(42), TreeSpecies.OAK,
+                        blockData(Material.OAK_LOG), blockData(Material.OAK_LEAVES),
+                        TreeBuilder.TreeForm.FOREST).buildMedium(pair.getKey());
+            }
+            Map<StructurePos, Material> expected = new HashMap<>();
+            high.blocks.forEach((p, m) -> expected.put(
+                    p.add(below.x() - above.x(), baseY - above.y(), below.z() - above.z()), m));
+            assertTrue(expected.equals(low.blocks), "Translated oak at " + below);
+        }
+    }
+
+    @Test
     void everySpeciesCanSelectAllFourArchitectureForms() {
         for (TreeSpecies species : TreeSpecies.values()) {
             Set<TreeBuilder.TreeForm> forms = EnumSet.noneOf(TreeBuilder.TreeForm.class);
@@ -241,7 +259,7 @@ class TreeBuilderStructureTest {
 
         @Override
         public boolean contains(int x, int y, int z) {
-            return y >= 0 && y <= 320;
+            return y >= -64 && y < 320;
         }
     }
 }

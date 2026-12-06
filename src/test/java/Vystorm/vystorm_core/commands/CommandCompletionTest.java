@@ -81,13 +81,57 @@ class CommandCompletionTest {
         Menu menu = new Menu();
         List<String> all = complete(menu, admin, "");
         assertTrue(all.containsAll(Menu.SUBCOMMANDS), all.toString());
+        assertTrue(all.contains("help"));
         assertTrue(all.contains("access"));
+        assertFalse(complete(menu, member, "").contains("player"));
+        when(member.hasPermission("vystorm_core.playermenu")).thenReturn(true);
+        when(member.canSee(other)).thenReturn(true);
+        assertEquals(List.of("Other"), complete(menu, member, "player", ""));
+        assertEquals("player [player]", Menu.usage("player"));
         assertTrue(all.contains("example:shop"));
         assertFalse(complete(menu, member, "").contains("access"));
         assertTrue(complete(menu, member, "").containsAll(Menu.SUBCOMMANDS));
         assertEquals(List.of("search", "settings"), complete(menu, admin, "S"), "prefix filter is case-insensitive");
         assertEquals(List.of("Member"), complete(menu, admin, "access", "me"));
         assertEquals(List.of(), complete(menu, member, "access", ""));
+    }
+
+    @Test void givenPlayerSubcommandWithoutNameWhenOpenedThenPickerFiltersHiddenOfflineAndNpcTargets() {
+        var core = main.getPlugin();
+        when(core.getConfig()).thenReturn(new org.bukkit.configuration.file.YamlConfiguration());
+        var pickers = mock(Vystorm.vystorm_core.picker.PickersInterface.class);
+        when(gui.pickers()).thenReturn(pickers);
+        when(member.hasPermission("vystorm_core.playermenu")).thenReturn(true);
+        new Menu().onCommand(member, mock(Command.class), "vmenu", new String[]{"player"});
+        var pick = org.mockito.ArgumentCaptor.forClass(Vystorm.vystorm_core.picker.PlayerPick.class);
+        verify(pickers).players(eq(core), eq(member), pick.capture(), any());
+        var candidate = new Vystorm.vystorm_core.picker.PickedPlayer(java.util.UUID.randomUUID(), "Other", true, 0);
+        var filter = pick.getValue().filter();
+        assertFalse(filter.show(member, candidate));
+        bukkit.when(() -> Bukkit.getPlayer(candidate.id())).thenReturn(other);
+        assertFalse(filter.show(member, candidate));
+        when(member.canSee(other)).thenReturn(true);
+        assertTrue(filter.show(member, candidate));
+        when(other.hasMetadata("NPC")).thenReturn(true);
+        assertFalse(filter.show(member, candidate));
+        assertFalse(pick.getValue().includeSelf());
+    }
+
+    @Test void givenHelpWhenOpenedThenLinksOnlyShowAvailableDestinationsAndBadArityShowsUsage() {
+        var menu = new Menu();
+        var cmd = mock(Command.class);
+        menu.onCommand(member, cmd, "vmenu", new String[]{"help"});
+        var messages = org.mockito.ArgumentCaptor.forClass(net.kyori.adventure.text.Component.class);
+        verify(member, atLeastOnce()).sendMessage(messages.capture());
+        var links = messages.getAllValues().stream().map(c -> c.clickEvent().value()).toList();
+        assertTrue(links.contains("/vmenu example:shop"));
+        assertFalse(links.contains("/vmenu access "));
+        assertFalse(links.contains("/vmenu inbox"));
+        clearInvocations(member);
+        menu.onCommand(member, cmd, "vmenu", new String[]{"profile", "one", "two"});
+        verify(member).sendMessage(messages.capture());
+        assertTrue(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(messages.getValue()).contains("/vmenu profile [player]"));
     }
 
     @Test void givenSettingsCommand_whenCompleting_thenServerDraftProfileOnlyForAdmins() {

@@ -17,4 +17,7 @@ public interface ItemsInterface extends ItemServicesInterface {
 
     /** MMOItems, if installed ({@link Vystorm.vystorm_core.mythic.MmoItemsBridge}). */
     default MmoItemsBridgeInterface mmoItems() { return MmoItemsBridgeInterface.DEFAULT; }
+
+    /** Own item and armor looks in Core's resource pack ({@link Vystorm.vystorm_core.item.look.Looks}). @since 0.75.0 */
+    default Vystorm.vystorm_core.item.look.LooksInterface looks() { return Vystorm.vystorm_core.item.look.LooksInterface.DEFAULT; }
 }

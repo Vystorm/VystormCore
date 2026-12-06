@@ -33,6 +33,7 @@ public final class CoreOnboarding {
     private static final String SETTING = "guide";
 
     private static Plugin activeCore;
+    private static final java.util.Set<Plugin> participants = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
 
     private CoreOnboarding() {}
 
@@ -40,7 +41,7 @@ public final class CoreOnboarding {
     public static void markMenu(Player player, String menuKey) { markMenu(activeCore, player, menuKey); }
 
     /** Releases the Core reference on shutdown. */
-    public static void stop() { activeCore = null; }
+    public static void stop() { participants.clear(); activeCore = null; }
 
     private static NamespacedKey key(Plugin core, String name) { return new NamespacedKey(core, name); }
     private static boolean enabled(Plugin core, Player player) { return core != null && core.isEnabled() && player != null && player.isOnline(); }
@@ -64,6 +65,7 @@ public final class CoreOnboarding {
     public static void markFeature(Plugin owner, Player player) {
         if (owner == null || owner == activeCore || !owner.isEnabled() || !enabled(activeCore, player)) return;
         if (!org.bukkit.Bukkit.isPrimaryThread()) throw new IllegalStateException("Onboarding progress requires the server thread");
+        participants.add(owner);
         write(activeCore, player, read(activeCore, player).featureConfirmed());
     }
 
@@ -95,12 +97,18 @@ public final class CoreOnboarding {
         if (!enabled(core, player)) return;
         Progress state = read(core, player);
         var lang = lang();
-        List<DialogBody> body = List.of(DialogBody.plainMessage(lang.component(player, "onboarding.intro")),
+        List<DialogBody> body = new java.util.ArrayList<>(List.of(DialogBody.plainMessage(lang.component(player, "onboarding.intro")),
                 DialogBody.plainMessage(taskLine(lang, player, "onboarding.task-language", state.languageChosen())),
-                DialogBody.plainMessage(taskLine(lang, player, "onboarding.task-first-menu", state.firstMenuOpened())),
-                DialogBody.plainMessage(taskLine(lang, player, "onboarding.task-plugin-menu", state.pluginFunctionOpened())),
-                state.skipped() ? DialogBody.plainMessage(lang.component(player, "onboarding.skipped-status"))
-                        : DialogBody.plainMessage(lang.component(player, "onboarding.continue-hint")));
+                DialogBody.plainMessage(taskLine(lang, player, "onboarding.task-first-menu", state.firstMenuOpened()))));
+        var xp = core.getServer().getPluginManager().getPlugin("XPVaultEconomy");
+        boolean savingsGoal = xp != null && xp.isEnabled();
+        var participant = participants.stream().filter(Plugin::isEnabled).map(Plugin::getName).sorted().findFirst();
+        if (savingsGoal || participant.isPresent()) {
+            body.add(DialogBody.plainMessage(taskLine(lang, player, "onboarding.task-plugin-menu", state.pluginFunctionOpened())
+                    .append(Component.text(" · " + (savingsGoal ? "/xpeconomy goal" : participant.orElseThrow())))));
+            if (savingsGoal && !state.skipped()) body.add(DialogBody.plainMessage(lang.component(player, "onboarding.continue-hint")));
+        }
+        if (state.skipped()) body.add(DialogBody.plainMessage(lang.component(player, "onboarding.skipped-status")));
         List<DialogButton> buttons = List.of(
                 new DialogButton(lang.component(player, "onboarding.open-language"), (viewer, response) -> {
                     String key = new NamespacedKey(core, "language").toString();

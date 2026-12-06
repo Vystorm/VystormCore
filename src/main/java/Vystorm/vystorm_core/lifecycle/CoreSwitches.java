@@ -82,6 +82,7 @@ public final class CoreSwitches {
             new String[] {"web.client.ui.enabled", "web-client-ui"},
             new String[] {"web.client.panels.enabled", "web-client-panels"},
             new String[] {"web.audit.enabled", "web-audit"},
+            new String[] {"hub.item.enabled", "hub-item"},
             new String[] {"player-menu.enabled", "player-menu"},
             new String[] {"news.enabled", "news"},
             new String[] {"profile.enabled", "profile"},

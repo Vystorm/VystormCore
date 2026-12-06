@@ -160,7 +160,7 @@
         "zh_cn": "一周后提醒一次留下评价？"
       },
       "type": "choice",
-      "recommended": "on",
+      "recommended": "off",
       "options": [
         {
           "id": "on",
@@ -193,6 +193,20 @@
           }
         }
       ]
+    },
+    {
+      "id": "pack-address",
+      "text": {
+        "en": "Which public hostname should players use for Core’s pack server? Leave blank for local use.",
+        "de": "Unter welchem öffentlichen Hostnamen erreichen Spieler den Packserver? Für lokale Nutzung leer lassen.",
+        "fr": "Quel nom d’hôte public permet de joindre le serveur de packs ? Laissez vide en local.",
+        "it": "Qual è il nome host pubblico del server dei pacchetti? Lascia vuoto per uso locale.",
+        "pt_br": "Qual o nome público do servidor de pacotes? Deixe vazio para uso local.",
+        "ru": "Какое публичное имя у сервера наборов ресурсов? Для локальной игры оставьте пустым.",
+        "zh_cn": "玩家应使用哪个公网主机名连接资源包服务器？仅本地使用时可留空。"
+      },
+      "type": "text",
+      "target": "config.yml:pack-public-address"
     }
   ]
 }

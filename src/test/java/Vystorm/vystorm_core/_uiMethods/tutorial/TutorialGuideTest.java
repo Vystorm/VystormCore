@@ -29,6 +29,15 @@ class TutorialGuideTest {
                 text: 'Nur zur Verwaltung.'
             """;
 
+    @Test void givenTraditionalChineseViewerWhenGuideSelectedThenBundledChineseGuideIsUsed() throws Exception {
+        try (var in = getClass().getResourceAsStream("/tutorial_zh_cn.yml")) {
+            assertNotNull(in);
+            var chinese = TutorialGuide.read(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            assertEquals(6, chinese.pages().size());
+            assertSame(chinese, TutorialGuide.pick(java.util.Map.of("zh_cn", chinese), TutorialGuide.read(GUIDE), java.util.List.of("zh_tw"), "en"));
+        }
+    }
+
     @Test void givenTranslationsWhenPickedThenViewerLanguageElseDefaultElseEnglishForUnknown() throws Exception {
         var base = TutorialGuide.read(GUIDE);
         var en = TutorialGuide.read(GUIDE.replace("Einstieg", "Getting started"));

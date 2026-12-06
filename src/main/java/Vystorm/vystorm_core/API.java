@@ -705,7 +705,22 @@ public class API {
         DebugMessages.mid("[API] Handler override applied: overrideSurveyHandler");
     }
 
+    private ManagerHolder<Vystorm.vystorm_core.quest.QuestInterface> questSystem;
+
+    /** Server-thread quest definitions, progression and journal. @since 0.80.0 */
+    public Vystorm.vystorm_core.quest.QuestInterface quests() {
+        if (questSystem == null) questSystem = new ManagerHolder<>(Vystorm.vystorm_core.quest.internal.QuestRuntime.create(this));
+        return questSystem.getInstance();
+    }
+
+    public void overrideQuestHandler(Vystorm.vystorm_core.quest.QuestInterface replacement) {
+        if (questSystem == null) questSystem = new ManagerHolder<>(replacement);
+        else questSystem.override(replacement);
+        DebugMessages.mid("[API] Handler override applied: overrideQuestHandler");
+    }
+
     public void releaseAdvancedResources(Plugin owner) {
+        if (questSystem != null) quests().release(owner);
         placeholders().unregisterAll(owner);
         dialogs().removeAll(owner);
         gui().unregisterMenus(owner);

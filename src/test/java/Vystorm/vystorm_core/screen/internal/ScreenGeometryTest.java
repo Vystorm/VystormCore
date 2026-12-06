@@ -19,6 +19,22 @@ class ScreenGeometryTest {
         double[] p = ScreenGeometry.pinnedPoint(0f, 0f, 0f, -10f, 1.0).orElseThrow();
         assertTrue(p[1] > 0);
     }
+    @Test void givenLookRightAndUp_whenUnshaded_thenPointerMovesTheOtherWay() {
+        double[] shader = ScreenGeometry.pinnedPoint(20f, 5f, 30f, -3f, 1.0).orElseThrow();
+        double[] plain = ScreenGeometry.unshadedPoint(20f, 5f, 30f, -3f, 1.0).orElseThrow();
+        assertTrue(shader[0] > 0 && shader[1] > 0);
+        assertTrue(plain[0] < 0 && plain[1] < 0, "a world-fixed glyph moves against the head");
+        assertEquals(-shader[0], plain[0] - ScreenGeometry.TIP_RIGHT, 0.02, "about the mirror image (perspective, tip)");
+        assertEquals(-shader[1], plain[1] - ScreenGeometry.TIP_UP, 0.02);
+    }
+    @Test void givenAnchorView_whenUnshaded_thenTipNextToCentre() {
+        double[] plain = ScreenGeometry.unshadedPoint(-40f, 12f, -40f, 12f, 1.0).orElseThrow();
+        assertEquals(ScreenGeometry.TIP_RIGHT, plain[0], 1e-6);
+        assertEquals(ScreenGeometry.TIP_UP, plain[1], 1e-6);
+    }
+    @Test void givenTurnedAway_whenUnshaded_thenEmpty() {
+        assertTrue(ScreenGeometry.unshadedPoint(0f, 0f, 120f, 0f, 1.0).isEmpty());
+    }
     @Test void givenLookBehind_whenPinned_thenEmpty() {
         assertTrue(ScreenGeometry.pinnedPoint(0f, 0f, 180f, 0f, 1.0).isEmpty());
     }

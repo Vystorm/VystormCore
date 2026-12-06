@@ -47,23 +47,50 @@ public final class SetupWizard {
                 buttons.add(new DialogButton(Component.text(name), (viewer, response) -> select(viewer, registry, name)));
             if (page > 0) buttons.add(new DialogButton(lang.component(p, "common.previous"), (v, r) -> page(v, registry, page - 1)));
             if ((page + 1) * 10 < presets.size()) buttons.add(new DialogButton(lang.component(p, "common.next"), (v, r) -> page(v, registry, page + 1)));
-            buttons.add(new DialogButton(lang.component(p, "setup.capture"), (v, r) -> {
-                if (!allowed(v)) return;
-                try {
-                    Set<String> chosen = selection(r.getText("sections"), sections);
-                    int count = SettingsProfiles.exportProfile(registry, v, folder(), r.getText("name"), chosen);
-                    lang.send(v, "settings.profile.exported", "name", r.getText("name"), "count", count);
-                    page(v, registry, 0);
-                } catch (IOException | IllegalArgumentException ex) { lang.send(v, "settings.profile.failed"); }
-            }));
+            buttons.add(new DialogButton(lang.component(p, "setup.capture"), (v, r) -> capture(v, registry, sections, new LinkedHashSet<>(), "", "", 0)));
             buttons.add(new DialogButton(lang.component(p, "setup.custom"), (v, r) -> { if (allowed(v)) SettingsDraftDialog.open(v, registry); }));
             show(p, List.of(lang.component(p, "setup.intro", "plugins", String.join(", ", plugins(registry, p))),
-                    lang.component(p, presets.isEmpty() ? "setup.empty" : "setup.choose"),
-                    lang.component(p, "setup.sections", "sections", String.join(", ", sections))),
-                    List.of(DialogInput.text("name", lang.component(p, "setup.name")).maxLength(40).build(),
-                            DialogInput.text("sections", lang.component(p, "setup.capture-sections")).initial(sections.isEmpty() ? "" : sections.getFirst()).maxLength(2048).build()), buttons);
+                    lang.component(p, presets.isEmpty() ? "setup.empty" : "setup.choose")), List.of(), buttons);
         } catch (IOException ex) { lang.send(p, "settings.profile.failed"); }
     }
+    static void capture(Player p, SettingsRegistry registry, List<String> sections, Set<String> selected,
+                                String name, String query, int requested) {
+        if (!allowed(p)) return;
+        var lang = Localization.get().core();
+        String filter = java.util.Objects.toString(query, "").toLowerCase(Locale.ROOT);
+        var matches = sections.stream().filter(s -> s.toLowerCase(Locale.ROOT).contains(filter)).toList();
+        int page = Math.clamp(requested, 0, Math.max(0, (matches.size() - 1) / 10));
+        List<DialogButton> buttons = new ArrayList<>();
+        for (String section : matches.stream().skip(page * 10L).limit(10).toList()) {
+            buttons.add(new DialogButton(Component.text((selected.contains(section) ? "☑ " : "☐ ") + section), (v, r) -> {
+                if (!selected.remove(section)) selected.add(section);
+                capture(v, registry, sections, selected, r.getText("name"), r.getText("query"), page);
+            }));
+        }
+        buttons.add(new DialogButton(lang.component(p, "config.search"), (v, r) -> capture(v, registry, sections, selected, r.getText("name"), r.getText("query"), 0)));
+        buttons.add(new DialogButton(lang.component(p, "qol.select-all"), (v, r) -> {
+            selected.addAll(sections);
+            capture(v, registry, sections, selected, r.getText("name"), r.getText("query"), page);
+        }));
+        if (page > 0) buttons.add(new DialogButton(lang.component(p, "common.previous"), (v, r) -> capture(v, registry, sections, selected, r.getText("name"), r.getText("query"), page - 1)));
+        if ((page + 1) * 10 < matches.size()) buttons.add(new DialogButton(lang.component(p, "common.next"), (v, r) -> capture(v, registry, sections, selected, r.getText("name"), r.getText("query"), page + 1)));
+        buttons.add(new DialogButton(lang.component(p, "setup.capture"), (v, r) -> {
+            String entered = r.getText("name");
+            try {
+                int count = SettingsProfiles.exportProfile(registry, v, folder(), entered, selected);
+                lang.send(v, "settings.profile.exported", "name", entered, "count", count);
+                page(v, registry, 0);
+                return;
+            } catch (java.nio.file.FileAlreadyExistsException exists) { lang.send(v, "qol.profile-exists", "name", entered); }
+            catch (IllegalArgumentException invalid) { lang.send(v, "qol.profile-name"); }
+            catch (IOException failed) { lang.send(v, "settings.profile.failed"); }
+            capture(v, registry, sections, selected, entered, r.getText("query"), page);
+        }));
+        show(p, List.of(lang.component(p, "setup.sections", "sections", String.join(", ", selected))), List.of(
+                DialogInput.text("name", lang.component(p, "setup.name")).initial(name).maxLength(40).build(),
+                DialogInput.text("query", lang.component(p, "config.search")).initial(query).maxLength(80).build()), buttons);
+    }
+
     private static void select(Player p, SettingsRegistry registry, String name) {
         if (!allowed(p)) return;
         var lang = Localization.get().core();

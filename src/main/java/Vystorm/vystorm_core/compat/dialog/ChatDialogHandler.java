@@ -22,7 +22,7 @@ public final class ChatDialogHandler implements DialogInterface, Listener {
         final Plugin owner; final Player player; final DialogRequest request;
         final String token = UUID.randomUUID().toString();
         final Map<String, Object> values = new HashMap<>();
-        int input; BukkitTask expiry;
+        int input; BukkitTask expiry; boolean paused;
         Session(Plugin owner, Player player, DialogRequest request) { this.owner = owner; this.player = player; this.request = request; }
         public String getText(String key) { return (String) values.get(key); }
         public Boolean getBoolean(String key) { return (Boolean) values.get(key); }
@@ -34,15 +34,32 @@ public final class ChatDialogHandler implements DialogInterface, Listener {
         Session s = new Session(owner, player, request);
         if (!owner.isEnabled() || !player.isOnline() || !valid(s)) return;
         sessions.put(player.getUniqueId(), s);
-        s.expiry = Bukkit.getScheduler().runTaskLater(Vystorm.vystorm_core.main.getPlugin(), () -> {
-            if (sessions.remove(player.getUniqueId(), s) && owner.isEnabled()) callback(s, request.cancel());
-        }, 1200);
+        renew(s);
         player.closeInventory();
         Vystorm.vystorm_core.compat.PlatformCompat.sendMessage(player, Localization.get().render(player, request.title()));
         for (DialogBody body : request.body()) Vystorm.vystorm_core.compat.PlatformCompat.sendMessage(player, body.item() == null
                 ? Localization.get().render(player, body.contents())
                 : Component.translatable(Vystorm.vystorm_core.compat.PlatformCompat.translationKey(body.item().getType())));
         show(s);
+    }
+
+    private void renew(Session s) {
+        if (s.expiry != null) s.expiry.cancel();
+        s.paused = false;
+        s.expiry = Bukkit.getScheduler().runTaskLater(Vystorm.vystorm_core.main.getPlugin(), () -> {
+            if (sessions.get(s.player.getUniqueId()) != s) return;
+            if (s.request.inputs().isEmpty()) {
+                sessions.remove(s.player.getUniqueId(), s);
+                if (s.owner.isEnabled()) callback(s, s.request.cancel());
+                return;
+            }
+            s.paused = true;
+            Vystorm.vystorm_core.compat.PlatformCompat.sendMessage(s.player, Localization.get().core().component(s.player, "qol.resume")
+                    .clickEvent(ClickEvent.runCommand(COMMAND + s.token + " /resume")));
+            s.expiry = Bukkit.getScheduler().runTaskLater(Vystorm.vystorm_core.main.getPlugin(), () -> {
+                if (sessions.remove(s.player.getUniqueId(), s) && s.owner.isEnabled()) callback(s, s.request.cancel());
+            }, 12000);
+        }, 1200);
     }
 
     private void show(Session s) {
@@ -88,13 +105,18 @@ public final class ChatDialogHandler implements DialogInterface, Listener {
         if (!s.owner.isEnabled() || !s.player.isOnline() || !valid(s)) { close(s.player); return; }
         String value = parts[1];
         if (value.equals("/cancel")) { close(s.player); callback(s, s.request.cancel()); return; }
+        if (value.equals("/resume")) {
+            if (s.paused) { renew(s); show(s); }
+            return;
+        }
+        if (s.paused) return;
         if (s.input < s.request.inputs().size()) {
             DialogInput in = s.request.inputs().get(s.input);
             try { s.values.put(in.key(), parse(in, value)); }
             catch (IllegalArgumentException invalid) {
                 Localization.get().core().send(s.player, "dialog.legacy.invalid"); show(s); return;
             }
-            s.input++; show(s); return;
+            s.input++; renew(s); show(s); return;
         }
         try {
             int index = Integer.parseInt(value);

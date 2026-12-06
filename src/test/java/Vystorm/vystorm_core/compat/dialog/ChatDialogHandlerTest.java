@@ -47,6 +47,23 @@ class ChatDialogHandlerTest {
             handler.removeAll(owner);
             expiry.getLast().run();
             assertEquals(1, cancelled.get());
+
+            var saved = new java.util.concurrent.atomic.AtomicReference<String>();
+            var form = new DialogRequest(Component.text("Two fields"), List.of(),
+                    List.of(DialogInput.text("a", Component.text("A")).build(), DialogInput.text("b", Component.text("B")).build()),
+                    List.of(new DialogButton(Component.text("Save"), (p, r) -> saved.set(r.getText("a") + r.getText("b")))),
+                    p -> true, cancelled::incrementAndGet);
+            handler.open(owner, player, form);
+            String prefix = sent.getLast().clickEvent().value().replace("/cancel", "");
+            int scheduled = expiry.size();
+            handler.command(new org.bukkit.event.player.PlayerCommandPreprocessEvent(player, prefix + "first"));
+            assertEquals(scheduled + 1, expiry.size(), "accepting input renews the timeout");
+            expiry.getLast().run();
+            assertEquals(prefix + "/resume", sent.getLast().clickEvent().value());
+            handler.command(new org.bukkit.event.player.PlayerCommandPreprocessEvent(player, prefix + "/resume"));
+            handler.command(new org.bukkit.event.player.PlayerCommandPreprocessEvent(player, prefix + "second"));
+            handler.command(new org.bukkit.event.player.PlayerCommandPreprocessEvent(player, prefix + "0"));
+            assertEquals("firstsecond", saved.get());
         }
     }
 

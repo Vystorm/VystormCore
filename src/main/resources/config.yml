@@ -2,9 +2,12 @@
 # New keys from later Core versions are read from the jar defaults even if they are missing here.
 #
 # Feature switches: every key below that switches a feature on or off is listed in /vadmin features vystorm_core and
-# applies at once, except those under web and database and metrics (restart). A switched-off feature answers "This
+# applies at once, except web, database, metrics and known-players (restart). A switched-off feature answers "This
 # feature is switched off on this server.". The base the plugins need (main menu, settings, config editor, language
 # system, /vhelp, event order, placeholders, and the loot, world and region services) has no switch.
+
+# Hostname for Core's pack server when http.public-host is empty in resource-pack.yml.
+pack-public-address: ''
 
 language:
   # Language of Core and of every plugin that uses Core's localization (files: plugins/<Plugin>/lang/<code>.yml).
@@ -35,7 +38,7 @@ review-reminder:
   # After this many days with a Vystorm plugin, the next admin (vystorm_core.admin) who joins gets one short message
   # asking for a SpigotMC review. Every plugin asks once; several at the same time come as a single message from Core.
   # The switch applies at once (since 0.65.0).
-  enabled: true
+  enabled: false
   after-days: 7
 
 update-check:
@@ -221,6 +224,13 @@ web:
     max-file-mb: 5
     files: 5
 
+hub:
+  item:
+    # Give players the compass that opens the shared menu. /menu hub also works without the item.
+    enabled: true
+    # Default hotbar index (0-8). Players can choose their own slot in /vsettings.
+    slot: 8
+
 player-menu:
   # Sneak + right-click another player with an empty hand opens a menu about that player with the actions of your
   # Vystorm plugins (e.g. invite to party or city, view stats). It only opens if a plugin offers at least one action,
@@ -255,7 +265,7 @@ inbox:
   enabled: true
   # Clickable "N new messages" line shortly after joining (players can switch it off in /vsettings).
   notify-on-join: true
-  # At most this many messages per player (1-500); the oldest go first.
+  # At most this many messages per player (1-500). Remove the oldest read message first, then the oldest unread one.
   max-per-player: 50
   # Messages older than this many days are removed (0 = keep until deleted).
   max-age-days: 30
@@ -358,7 +368,7 @@ placeholders:
     consume-async: false
 
 # Vystorm Screens (0.57.0+). panels: plugin panels as screens. inventories: chest menus of Vystorm plugins as screens;
-# menus where items really move open the real chest. inventories-exclude: plugins that always keep their chests.
+# players can move stacks between the menu and their inventory. inventories-exclude: plugins that always keep their chests.
 screens:
   # Master switch (0.62.0). false = no Vystorm screens at all: every menu shows its fallback (dialog or chest).
   enabled: true
@@ -368,7 +378,9 @@ screens:
   off: []
   panels: true
   inventories: true
-  inventories-exclude: [DeepInventory, SkyInventory, Limitless]
+  # Show player storage and hotbar below mirrored menus. False restores the menu-only screen.
+  player-inventory: true
+  inventories-exclude: [SkyInventory, Limitless]
   # Tutorials as screens with build GIFs (gif: in tutorial.yml); false = the dialogs.
   tutorials: true
   # 0.74.0: map pictures (tutorial build GIFs, map demo) on Minecraft 26.3 clients. 26.3 draws maps before the panel,
@@ -403,6 +415,8 @@ menu:
 # a screen menu. It opens with /vmenu <id>, with the command the file names and from its tile in the main menu.
 # /vadmin menus lists the files and what is wrong with a skipped one; /vadmin menus reload reads the folder again.
 menus:
+  # HTTPS origin of the editor that issued the local pull ticket. Empty disables imports.
+  share-origin: ''
   # false = no file is read, no menu, tile or command is registered.
   enabled: true
   # Texts with placeholders (%vystorm_...%) are looked up again this often while a menu is open. 0 = only when it opens.
@@ -516,3 +530,9 @@ pickers:
       y: 384
       z: 512
       volume: 50000000
+
+# Mob models (0.75.0): who shows the Blockbench models that plugins put on mobs. own = Core's display entities
+# (works everywhere). modelengine / bettermodel = hand the same model to that plugin when it is installed (else own).
+# auto = an installed one of the two, else own. Plugins and their models work the same with every choice.
+models:
+  backend: own

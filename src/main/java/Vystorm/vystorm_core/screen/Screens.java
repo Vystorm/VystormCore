@@ -35,6 +35,27 @@ public final class Screens {
      */
     public static final long PRESS_RELEASE_MILLIS = 350;
 
+    /** Open the provider's terminal or hand over to its native chest. Server thread only. */
+    public static void openTerminal(Plugin owner, Player p, StorageTerminal spec) {
+        var service = Vystorm.vystorm_core.screen.internal.InventoryScreens.active();
+        try {
+            if (service != null) service.openTerminal(owner,p,spec);
+            else spec.actions().chest(p);
+        } catch (RuntimeException | LinkageError failure) {
+            Vystorm.vystorm_core.lifecycle.ProviderFailures.report("StorageTerminal",owner.getName(),"open",failure);
+        }
+    }
+
+    public static void refreshTerminal(Plugin owner, Player p) {
+        var service = Vystorm.vystorm_core.screen.internal.InventoryScreens.active();
+        if (service != null) service.refreshTerminal(owner,p);
+    }
+
+    public static Optional<org.bukkit.inventory.Inventory> terminalGrid(Plugin owner, Player p) {
+        var service = Vystorm.vystorm_core.screen.internal.InventoryScreens.active();
+        return service == null ? Optional.empty() : service.terminalGrid(owner,p);
+    }
+
     private final Plugin owner;
 
     private Screens(Plugin owner) { this.owner = Objects.requireNonNull(owner, "owner"); }
@@ -53,10 +74,12 @@ public final class Screens {
         return ScreenRuntime.get().open(owner, player, spec, new ScreenRuntime.Origin(key, reopen, true));
     }
 
+    /** Suppress the equipment sidebar for this inventory. Server thread. @since 0.79.0 */
+    public static void hideSidebar(org.bukkit.inventory.Inventory inventory) { Vystorm.vystorm_core.screen.internal.InventoryScreens.hideSidebar(inventory); }
+
     /**
-     * Keeps a menu as a real chest (since 0.61.0): Core shows chest menus of Vystorm plugins as screens, which have no
-     * way to put an item into an empty slot. Call this before opening a menu in which players move items (trade
-     * windows, send slots, crafting inputs). Guard with {@code CoreApi.atLeast("0.61.0")}.
+     * Keeps this inventory in its native container UI. Call before opening a menu that needs
+     * native gestures such as drag distribution. Available since 0.61.0.
      */
     public static void keepAsChest(org.bukkit.inventory.Inventory inventory) { Vystorm.vystorm_core.screen.internal.InventoryScreens.keepAsChest(inventory); }
 

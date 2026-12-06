@@ -23,4 +23,14 @@ public final class ScreenDispatch {
         depth[0]++;
         try { handler.run(); } finally { depth[0]--; }
     }
+
+    /**
+     * 0.78.0: asks a plugin provider for screen content as plugin code, so its own synthetic protection probes (an
+     * interact event to test a crafting table or a chest) are not stopped by {@link ScreenWorldGuard}.
+     */
+    public static <T> T ask(java.util.function.Supplier<T> provider) {
+        int[] depth = DEPTH.get();
+        depth[0]++;
+        try { return provider.get(); } finally { depth[0]--; }
+    }
 }

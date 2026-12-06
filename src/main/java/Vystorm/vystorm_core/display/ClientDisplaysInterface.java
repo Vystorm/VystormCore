@@ -19,6 +19,8 @@ import java.util.UUID;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.inventory.ItemStack;
+
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -47,7 +49,15 @@ public interface ClientDisplaysInterface {
     /** The delegating default. Plugins use {@code api.packages().clientDisplays()}. */
     ClientDisplaysInterface DEFAULT = new ClientDisplaysInterface() {};
 
-    /** True when this server can show client-only displays (packet adapter built and its packets encode). */
+    default boolean itemDisplaysSupported() { return ClientDisplays.itemDisplaysSupported(); }
+    default int spawn(Player viewer, Location at, ItemStack item, DisplaySpec spec) { return ClientDisplays.spawn(viewer, at, item, spec); }
+    default int spawn(Plugin owner, Player viewer, Location at, ItemStack item, DisplaySpec spec) { return ClientDisplays.spawn(owner, viewer, at, item, spec); }
+    default void move(Player viewer, int id, Location at) { ClientDisplays.move(viewer, id, at); }
+    default void item(Player viewer, int id, ItemStack item) { ClientDisplays.item(viewer, id, item); }
+    default void remove(Player viewer, int... ids) { ClientDisplays.remove(viewer, ids); }
+    default void removeAll(Plugin owner, Player viewer) { ClientDisplays.removeAll(owner, viewer); }
+
+    /** Whether this server supports item displays or map walls. */
     default boolean supported() { return ClientDisplays.supported(); }
 
     /** Why {@link #supported()} is false; empty when supported. */

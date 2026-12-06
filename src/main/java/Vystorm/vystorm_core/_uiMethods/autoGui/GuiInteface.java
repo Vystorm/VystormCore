@@ -127,6 +127,12 @@ ArrayList<String> getMenuNames();
     /** HUD corner windows ({@code screen.Huds}). @since 0.64.0 */
     default Vystorm.vystorm_core.screen.HudsInterface huds() { return Vystorm.vystorm_core.screen.HudsInterface.DEFAULT; }
 
+    /** HUD dock: tiles at the screen edges that players pin in the hub, and the target view ({@code screen.Dock}). @since 0.82.0 */
+    default Vystorm.vystorm_core.screen.DockInterface dock() { return Vystorm.vystorm_core.screen.DockInterface.DEFAULT; }
+
+    /** Shared inventory hub and equipment sidebar. @since 0.79.0 */
+    default Vystorm.vystorm_core.hub.HubInterface hub() { return Vystorm.vystorm_core.hub.HubInterface.DEFAULT; }
+
     /** Entries in the menu about another player ({@code playermenu.PlayerMenu}). @since 0.64.0 */
     default Vystorm.vystorm_core.playermenu.PlayerMenuInterface playerMenu() { return Vystorm.vystorm_core.playermenu.PlayerMenuInterface.DEFAULT; }
 

@@ -25,6 +25,12 @@ public interface PackageInterface {
     /** The packet view: shared chunk rewriting with layers in each player's connection ({@code packet.PacketView}). @since 0.73.0 */
     default Vystorm.vystorm_core.packet.PacketViewInterface packetView() { return Vystorm.vystorm_core.packet.PacketViewInterface.DEFAULT; }
 
-    /** Client-only map walls ({@code display.ClientDisplays}). @since 0.64.0 */
+    /** Client-only attribute values. @since 0.79.0 */
+    default Vystorm.vystorm_core.packet.ClientAttributesInterface clientAttributes() { return Vystorm.vystorm_core.packet.ClientAttributesInterface.DEFAULT; }
+
+    /** Reserved client block states. @since 0.79.0 */
+    default Vystorm.vystorm_core.packet.looks.BlockLooksInterface blockLooks() { return Vystorm.vystorm_core.packet.looks.BlockLooksInterface.DEFAULT; }
+
+    /** Client-only item displays and map walls ({@code display.ClientDisplays}). @since 0.64.0 */
     default Vystorm.vystorm_core.display.ClientDisplaysInterface clientDisplays() { return Vystorm.vystorm_core.display.ClientDisplaysInterface.DEFAULT; }
 }

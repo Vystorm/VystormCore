@@ -130,6 +130,7 @@ final class PaperPlayerModel {
     static Plugin core() {
         Plugin core = mock(Plugin.class);
         when(core.getName()).thenReturn("vystorm_core");
+        when(core.namespace()).thenReturn("vystorm_core");
         when(core.getLogger()).thenReturn(Logger.getLogger("test"));
         return core;
     }

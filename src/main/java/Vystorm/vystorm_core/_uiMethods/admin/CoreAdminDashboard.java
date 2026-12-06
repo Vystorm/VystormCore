@@ -163,6 +163,10 @@ public final class CoreAdminDashboard implements TabExecutor {
             Vystorm.vystorm_core.actions.internal.ActionsAdmin.handle(sender, args);
             return true;
         }
+        if (args[0].equalsIgnoreCase("looks")) {
+            Vystorm.vystorm_core.packet.internal.looks.LookRuntime.get().admin(sender);
+            return true;
+        }
         if (args[0].equalsIgnoreCase("packets")) {
             String packetsSub = args.length > 1 ? args[1].toLowerCase(java.util.Locale.ROOT) : "";
             if (packetsSub.equals("view")) Vystorm.vystorm_core.packet.internal.view.PacketViewAdmin.handle(sender, true);
@@ -434,6 +438,10 @@ public final class CoreAdminDashboard implements TabExecutor {
                         .forEach(p -> out.add(p.getName()));
                 default -> {}
             }
+        } else if (sub.equals("news") && a.length == 3 && List.of("delete", "edit").contains(a[1].toLowerCase(Locale.ROOT))) {
+            Vystorm.vystorm_core.news.internal.NewsService.currentPosts().forEach(post -> out.add(String.valueOf(post.id())));
+        } else if (sub.equals("news") && a.length == 4 && a[1].equalsIgnoreCase("delete") && !(s instanceof Player)) {
+            out.add("confirm");
         } else if (a.length >= 3 && sub.equals("trace")) {
             out.add("off");
             for (var kind : Vystorm.vystorm_core.trace.EventTrace.Kind.values()) out.add(kind.id());
@@ -457,7 +465,7 @@ public final class CoreAdminDashboard implements TabExecutor {
     static final List<String> SUBCOMMANDS = List.of(
             "list", "status", "language", "lang", "diagnostics", "updates", "migration", "config", "features",
             "screens", "setup", "permissions", "news", "loot", "commands", "trace", "placeholders", "menus", "survey", "players", "pick", "visible",
-            "packets", "actions", "pack");
+            "packets", "looks", "actions", "pack");
 
     private void open(Player p, int page) {
         if (!valid(p)) return;
@@ -480,6 +488,7 @@ public final class CoreAdminDashboard implements TabExecutor {
         bs.add(new DialogButton(lang().component(p, "diagnostics.title"), (x, r) -> {
             if (valid(x)) diagnostics(x, null);
         }));
+        bs.add(new DialogButton(lang().component(p, "qol.polls"), (viewer, response) -> viewer.performCommand("vpoll form")));
         navigation(p, bs, page, pages, n -> open(p, n));
         Vystorm.vystorm_core.main.getApi().dialogs().open(
                 core, p,
@@ -497,6 +506,10 @@ public final class CoreAdminDashboard implements TabExecutor {
         int pages = Math.max(1, (as.size() + PER_PAGE - 1) / PER_PAGE);
         page = Math.max(0, Math.min(page, pages - 1));
         List<DialogButton> bs = new ArrayList<>();
+        Integer resource = Vystorm.vystorm_core.lifecycle.UpdateSources.all().get(m.plugin());
+        if (resource != null) bs.add(new DialogButton(lang().component(p, "review.link", "plugin", m.plugin()), (viewer, response) ->
+                Vystorm.vystorm_core.compat.PlatformCompat.sendMessage(viewer, lang().component(viewer, "review.link", "plugin", m.plugin())
+                        .clickEvent(net.kyori.adventure.text.event.ClickEvent.openUrl("https://www.spigotmc.org/resources/" + resource + "/reviews")))));
         if (!m.nativeEntry().isBlank())
             bs.add(new DialogButton(lang().component(p, "admin.native"), (x, r) -> nativeEntry(x, m)));
         for (String key : settingsKeys(p, m))

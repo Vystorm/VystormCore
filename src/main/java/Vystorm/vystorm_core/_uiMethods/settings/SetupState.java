@@ -37,6 +37,15 @@ final class SetupState {
         mark(plugin, hadConfig ? Status.EXISTING : Status.PENDING);
     }
     boolean pending(String plugin) { return !damaged && status(plugin) == Status.PENDING; }
+    boolean promptDue(String plugin, long now) {
+        return pending(plugin) && now >= data.getLong("snooze." + key(plugin));
+    }
+
+    void snooze(String plugin, long until) throws IOException {
+        if (damaged) throw new IOException("Setup state needs repair");
+        data.set("snooze." + key(plugin), until);
+        Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFiles.write(file, data);
+    }
     void mark(String plugin, Status status) throws IOException {
         if (damaged) return;
         data.set(key(plugin), status.name().toLowerCase(Locale.ROOT));

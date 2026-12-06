@@ -486,10 +486,12 @@ public final class PanelHub implements PanelChannel.Listener {
     public void refresh(Player p, String panelId) {
         Deque<Session> stack = stacks.get(p.getUniqueId());
         if (stack != null) for (Session s : stack) if (s.reg.id().equals(panelId)) s.dirty = true;
+        screens.refresh(p.getUniqueId(), panelId);
     }
 
     public void refreshAll(String panelId) {
         for (Deque<Session> stack : stacks.values()) for (Session s : stack) if (s.reg.id().equals(panelId)) s.dirty = true;
+        screens.refreshAll(panelId);
     }
 
     public void close(Player p, String panelId) {
@@ -658,6 +660,7 @@ public final class PanelHub implements PanelChannel.Listener {
         playerBuckets.remove(player);
         rateReplies.remove(player);
         nextSession.remove(player);
+        screens.quit(player);
     }
 
     /** Plugin-Disable ({@code CoreLifecycle}): Sitzungen seiner Panels schließen, Panels entfernen. */
@@ -666,6 +669,7 @@ public final class PanelHub implements PanelChannel.Listener {
             for (Session s : List.copyOf(stack)) if (s.reg.owner() == owner) closeSession(s, CLOSED_SERVER);
         deferred.removeIf(a -> a.session.reg.owner() == owner);
         dialogs.release(owner);
+        screens.release(owner);
         PanelRegistry.release(owner);
     }
 
@@ -675,6 +679,7 @@ public final class PanelHub implements PanelChannel.Listener {
         dialogs.clear();
         playerBuckets.clear();
         rateReplies.clear();
+        screens.clear();
     }
 
     // ------------------------------------------------------------------ Dialog-Abstieg

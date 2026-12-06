@@ -1005,7 +1005,7 @@ final class TreeBuilder implements TreeGenerator {
                 int clusterX = stem.x() + (int) Math.round(Math.cos(angle) * distance);
                 int clusterZ = stem.z() + (int) Math.round(Math.sin(angle) * distance);
                 double horizontal = Math.hypot(clusterX - stem.x(), clusterZ - stem.z());
-                int branchY = (int) Math.min(trunkTop.y(), clusterY - horizontal * 0.381);
+                int branchY = Math.min(trunkTop.y(), clusterY - (int) Math.ceil(horizontal * 0.381));
                 if (branchY - base.y() < height * 0.2) {
                     continue;
                 }

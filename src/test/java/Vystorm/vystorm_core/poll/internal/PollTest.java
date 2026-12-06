@@ -5,11 +5,33 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PollTest {
+    @Test void givenSavedBallotsWhenReloadedThenDeadlineVotesAndAnonymousTallySurvive() {
+        var poll = new Poll("Lunch?|Yes|No", 10, 30, 2, 20);
+        var voter = java.util.UUID.randomUUID();
+        poll.vote(voter, 2, 15);
+        var active = new org.bukkit.configuration.file.YamlConfiguration();
+        poll.save(active, false);
+        var loaded = new Poll(active, false);
+        org.junit.jupiter.api.Assertions.assertTrue(loaded.voted(voter));
+        org.junit.jupiter.api.Assertions.assertEquals(poll.deadline, loaded.deadline);
+        org.junit.jupiter.api.Assertions.assertEquals(poll.id, loaded.id);
+        var result = new org.bukkit.configuration.file.YamlConfiguration();
+        loaded.save(result, true);
+        org.junit.jupiter.api.Assertions.assertFalse(result.contains("votes"));
+        org.junit.jupiter.api.Assertions.assertArrayEquals(new int[]{0, 1}, new Poll(result, true).counts());
+    }
+
     @Test void givenWhitespaceWhenCreatedThenPartsAreTrimmed() {
         Poll poll = new Poll(" Event? | Racing | Building ", 1000, 10, 6, 120);
         assertEquals("Event?", poll.question);
         assertEquals(java.util.List.of("Racing", "Building"), poll.options);
         assertEquals(11000, poll.deadline);
+    }
+
+    @Test void givenFormFieldsWhenQuestionContainsPipeThenItRemainsPartOfTheQuestion() {
+        var poll = new Poll(java.util.List.of("A | B?", "A", "B"), 0, 30, 2, 20);
+        assertEquals("A | B?", poll.question);
+        assertEquals(java.util.List.of("A", "B"), poll.options);
     }
 
     @Test void givenSamePlayerWhenChangingVoteThenOnlyLatestCounts() {

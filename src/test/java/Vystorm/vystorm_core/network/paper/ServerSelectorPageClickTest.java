@@ -19,6 +19,14 @@ import org.junit.jupiter.api.Test;
 class ServerSelectorPageClickTest {
     private final ServerSelectorPage listener = new ServerSelectorPage(List.of());
 
+    @Test void givenSixtyServersWhenSearchingThenTheLastDestinationIsReachableByDisplayName() {
+        var entries = java.util.stream.IntStream.range(0, 60).mapToObj(i -> new ServerSelectorModel.Entry(
+                "server-" + i, "<gold>World " + i, "COMPASS", 0, ServerSelectorModel.State.AVAILABLE)).toList();
+        org.junit.jupiter.api.Assertions.assertEquals(entries.subList(45, 60), ServerSelectorPage.pageEntries(entries, 1));
+        org.junit.jupiter.api.Assertions.assertEquals(entries, ServerSelectorPage.matching(entries, ""));
+        org.junit.jupiter.api.Assertions.assertEquals(List.of(entries.getLast()), ServerSelectorPage.matching(entries, "WORLD 59"));
+    }
+
     private static Inventory ownPage() {
         Inventory inventory = mock(Inventory.class);   // a created inventory: no location
         ServerSelectorPage page = new ServerSelectorPage(List.of());

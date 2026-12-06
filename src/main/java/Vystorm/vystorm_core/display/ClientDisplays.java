@@ -19,6 +19,9 @@ import java.util.UUID;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.inventory.ItemStack;
+import Vystorm.vystorm_core.display.internal.ItemDisplays;
+
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -74,18 +77,31 @@ public final class ClientDisplays {
 
     private ClientDisplays() {}
 
-    /** True when this server can show client-only displays (packet adapter built and its packets encode). */
-    public static boolean supported() { thread(); probe(); return packets != null; }
+    /** Whether the 26.x item display packet adapter is available. */
+    public static boolean itemDisplaysSupported() { thread(); return ItemDisplays.get().supported(); }
+    /** Spawn for the calling plugin, returning the server-allocated id or -1 on failure. Server thread. */
+    public static int spawn(Player viewer, Location at, ItemStack item, DisplaySpec spec) { thread(); return ItemDisplays.get().spawn(viewer, at, item, spec); }
+    /** Explicit owner for shared libraries. The owner and viewer determine cleanup. */
+    public static int spawn(Plugin owner, Player viewer, Location at, ItemStack item, DisplaySpec spec) { thread(); return ItemDisplays.get().spawn(owner, viewer, at, item, spec); }
+    public static void move(Player viewer, int id, Location at) { thread(); ItemDisplays.get().move(viewer, id, at); }
+    public static void item(Player viewer, int id, ItemStack item) { thread(); ItemDisplays.get().item(viewer, id, item); }
+    public static void remove(Player viewer, int... ids) { thread(); ItemDisplays.get().remove(viewer, ids); }
+    public static void removeAll(Plugin owner, Player viewer) { thread(); ItemDisplays.get().removeAll(owner, viewer); }
+
+    /** Whether this server supports item displays or map walls. */
+    public static boolean supported() { if (itemDisplaysSupported()) return true; probe(); return packets != null; }
 
     /** Why {@link #supported()} is false; empty when supported. */
-    public static Optional<String> unsupportedReason() { thread(); probe(); return Optional.ofNullable(unsupported); }
+    public static Optional<String> unsupportedReason() { if (itemDisplaysSupported()) return Optional.empty(); probe(); return Optional.ofNullable(unsupported); }
 
     /** A new client-only map wall, or empty when unsupported or the owner is disabled. */
     public static Optional<MapWall> mapWall(Plugin owner, MapWall.Spec spec) {
         thread();
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(spec, "spec");
-        if (!owner.isEnabled() || !supported()) return Optional.empty();
+        if (!owner.isEnabled()) return Optional.empty();
+        probe();
+        if (packets == null) return Optional.empty();
         start();
         int tiles = spec.width() * spec.height();
         int[] entityIds = new int[tiles], mapIds = new int[tiles];
@@ -129,6 +145,10 @@ public final class ClientDisplays {
 
     private static void probe() {
         if (probed) return;
+        if (Vystorm.vystorm_core.packet.internal.view.ViewPlatform.minecraft().equals("1.20.6")) {
+            unsupported = "Client displays are unavailable on Minecraft 1.20.6";
+            return;
+        }
         probed = true;
         try {
             if (Bukkit.getWorlds().isEmpty()) throw new IllegalStateException("no world loaded yet");

@@ -21,6 +21,13 @@ public interface StructureGeneratorInterface {
             StructurePos origin, long seed, int height, int radius) {
         return WorldTreePlan.generate(plant, origin, seed, height, radius);
     }
+    /** Enlarges the foliage of a planned square sapling tree in its bounded access.
+     * Keeps the trunk footprint intact and extends side branches where leaves need support. */
+    default void expandCrown(StructureAccess access, Set<StructurePos> planned,
+            int baseX, int baseZ, int width, double scale) {
+        CrownExpansion.expand(access, planned, baseX, baseZ, width, scale, org.bukkit.Material::createBlockData);
+    }
+
     TreeGenerator tree(StructureAccess access, Random random, TreeSpecies species);
     /** Additive profile overload. Older implementations may reject non-default profiles. @since 0.26.5 */
     default TreeGenerator tree(StructureAccess access, Random random, TreeSpecies species, TreeGrowthProfile profile) {

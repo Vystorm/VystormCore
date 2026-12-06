@@ -48,7 +48,7 @@ public final class PacketViewTesting {
     /** A server-free rewrite bench (any thread, one thread at a time). */
     public static Bench bench(WireStates states, boolean bitsetBytes) { return new Bench(states, bitsetBytes); }
 
-    /** Layers, worlds and viewers of a server-free byte rewrite (MASK layers). */
+    /** Layers, worlds and viewers of a server-free byte rewrite (MASK and CONTENT layers). */
     public static final class Bench {
         private final LayerRegistry layers = new LayerRegistry(e -> { });
         private final ViewEngine engine;
@@ -66,9 +66,8 @@ public final class PacketViewTesting {
         /** A world and its height. */
         public Bench world(UUID world, int minY, int sections) { engine.addWorld(null, world, minY, sections); return this; }
 
-        /** Adds a MASK layer ({@code owner} may be null). */
+        /** Adds a layer ({@code owner} may be null). */
         public ViewLayer layer(Plugin owner, LayerSpec spec, ChunkLayer layer) {
-            if (spec.kind() != LayerSpec.Kind.MASK) throw new UnsupportedOperationException("MASK layers only in 0.73.0");
             return layers.add(spec, owner, layer);
         }
 
@@ -114,6 +113,12 @@ public final class PacketViewTesting {
             byte[] out = router.rewrite(v, k, whole, w);
             if (out != null) router.delivered(v, k, whole, w);
             return out;
+        }
+
+        /** Shown wire id for one block update, or -1 if a MASK hides it. */
+        public int blockUpdate(ViewerRef viewer, UUID world, int x, int y, int z, int wireId) {
+            int result = router.blockUpdate(slot(viewer), world, new int[]{x, y, z}, () -> wireId);
+            return result == -2 ? wireId : result;
         }
 
         /** Chunk keys the viewer's client holds after the packets so far. */

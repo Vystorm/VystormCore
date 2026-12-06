@@ -41,15 +41,66 @@ class ResourcePacksLifecycleTest {
 
     private static Player player() {
         Player player = mock(Player.class);
+        when(player.getPersistentDataContainer()).thenReturn(mock(org.bukkit.persistence.PersistentDataContainer.class));
         when(player.getUniqueId()).thenReturn(UUID.randomUUID());
         return player;
     }
 
     private static Plugin core() {
         Plugin core = mock(Plugin.class);
+        when(core.namespace()).thenReturn("vystorm_core");
+        when(core.getConfig()).thenReturn(new org.bukkit.configuration.file.YamlConfiguration());
         when(core.getLogger()).thenReturn(Logger.getLogger("test"));
         when(core.isEnabled()).thenReturn(true);
         return core;
+    }
+
+    @Test void givenAbsentPaperServerHookWhenHostingStartsThenOwnPortServesPublishedPack(@TempDir Path root) throws Exception {
+        Plugin core = core();
+        when(core.getDataFolder()).thenReturn(root.resolve("plugins/core").toFile());
+        var settings = new ResourcePacks.Settings(true, false, false, "", 69, "", true, "127.0.0.1", 0, "localhost");
+        try (var bukkit = mockStatic(Bukkit.class); var plugin = mockStatic(main.class)) {
+            plugin.when(main::getPlugin).thenReturn(core);
+            ResourcePacks.configureForTest(settings);
+            // The test classpath contains Paper API, without Paper's server-side listener holder.
+            Method start = ResourcePacks.class.getDeclaredMethod("startHttp", Plugin.class);
+            start.setAccessible(true);
+            start.invoke(null, core);
+            var field = ResourcePacks.class.getDeclaredField("http");
+            field.setAccessible(true);
+            var http = (com.sun.net.httpserver.HttpServer) field.get(null);
+            assertNotNull(http);
+            var pack = build("pack over fallback");
+            ResourcePacks.publish(pack, 1);
+            var uri = java.net.URI.create("http://127.0.0.1:" + http.getAddress().getPort() + "/vystorm-pack-" + pack.sha1() + ".zip");
+            try (var client = java.net.http.HttpClient.newHttpClient()) {
+                for (String method : List.of("GET", "HEAD")) {
+                    var request = java.net.http.HttpRequest.newBuilder(uri).timeout(java.time.Duration.ofSeconds(5))
+                            .method(method, java.net.http.HttpRequest.BodyPublishers.noBody()).build();
+                    var response = client.send(request, java.net.http.HttpResponse.BodyHandlers.ofByteArray());
+                    assertEquals(200, response.statusCode());
+                    assertEquals(pack.zip().length, response.headers().firstValueAsLong("Content-Length").orElseThrow());
+                    assertArrayEquals(method.equals("GET") ? pack.zip() : new byte[0], response.body());
+                }
+            }
+        }
+    }
+
+    @Test void givenLoopbackPackWhenRemoteJoinsThenOnlyLocalPlayerGetsAnOffer() throws Exception {
+        Player remote = player(), local = player();
+        when(remote.getAddress()).thenReturn(new java.net.InetSocketAddress("192.0.2.1", 1234));
+        when(local.getAddress()).thenReturn(new java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 1234));
+        Plugin core = core();
+        try (var bukkit = mockStatic(Bukkit.class); var mainMock = mockStatic(main.class)) {
+            bukkit.when(Bukkit::getOnlinePlayers).thenReturn(List.of(remote, local));
+            bukkit.when(Bukkit::getPluginManager).thenReturn(mock(PluginManager.class));
+            mainMock.when(main::getPlugin).thenReturn(core);
+            when(core.getServer()).thenReturn(mock(org.bukkit.Server.class));
+            ResourcePacks.configureForTest(new ResourcePacks.Settings(true, true, false, "p", 69, "", true, "0.0.0.0", 8165, ""));
+            ResourcePacks.publish(build("A"), 1);
+            verify(remote, never()).addResourcePack(any(UUID.class), anyString(), any(byte[].class), anyString(), anyBoolean());
+            verify(local).addResourcePack(any(UUID.class), anyString(), any(byte[].class), anyString(), anyBoolean());
+        }
     }
 
     @Test

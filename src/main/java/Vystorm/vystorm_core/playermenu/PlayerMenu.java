@@ -36,7 +36,7 @@ import org.bukkit.plugin.Plugin;
 public final class PlayerMenu {
     /** Needed to open the menu by shift-right-click or {@code /menu player}; default true. */
     public static final String PERMISSION = "vystorm_core.playermenu";
-    /** At most this many entries are shown (five rows below the header); more are cut off by priority. */
+    /** Maximum actions per page (five rows below the header). */
     public static final int MAX_ENTRIES = 45;
 
     /** What happens with the menu after a click. */

@@ -12,6 +12,10 @@ public final class SettingsCommand implements TabExecutor {
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         var lang = Vystorm.vystorm_core.lang.Localization.get().core();
         if (!(sender instanceof Player player)) { lang.send(sender, "settings.players-only"); return true; }
+        if (args.length == 1 && args[0].equalsIgnoreCase("snooze-reminders")) {
+            Vystorm.vystorm_core.inbox.internal.JoinReminders.snooze(main.getPlugin(), player);
+            return true;
+        }
         if (args.length == 1 && args[0].equalsIgnoreCase("setup") && main.getApi().settings() instanceof Vystorm.vystorm_core._uiMethods.settings.SettingsRegistry registry) {
             Vystorm.vystorm_core._uiMethods.settings.SetupWizard.open(player, registry); return true;
         }
@@ -26,6 +30,8 @@ public final class SettingsCommand implements TabExecutor {
                     var draft = Vystorm.vystorm_core._uiMethods.settings.SettingsProfiles.importProfile(registry, player, folder, args[2]);
                     Vystorm.vystorm_core._uiMethods.settings.SettingsDraftDialog.preview(player, registry, draft);
                 } else lang.send(player, "settings.profile.usage");
+            } catch (java.nio.file.FileAlreadyExistsException exists) {
+                lang.send(player, "qol.profile-exists", "name", args[2]);
             } catch (java.io.IOException | IllegalArgumentException ex) {
                 lang.send(player, "settings.profile.failed");
                 main.getPlugin().getLogger().warning("Settings profile: " + ex.getMessage());

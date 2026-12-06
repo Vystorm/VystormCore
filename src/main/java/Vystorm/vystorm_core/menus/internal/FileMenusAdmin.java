@@ -17,7 +17,7 @@ import org.bukkit.command.CommandSender;
  */
 @org.jetbrains.annotations.ApiStatus.Internal
 public final class FileMenusAdmin {
-    public static final List<String> SUBCOMMANDS = List.of("reload");
+    public static final List<String> SUBCOMMANDS = List.of("reload", "import");
 
     private FileMenusAdmin() {}
 
@@ -29,6 +29,10 @@ public final class FileMenusAdmin {
             // a reload with the switch off still drops what was loaded before
             if (service != null && args.length == 2 && args[1].equalsIgnoreCase("reload")) service.reload();
             lang.send(sender, "file-menus.admin.disabled");
+            return;
+        }
+        if ((args.length == 3 || args.length == 4) && args[1].equalsIgnoreCase("import")) {
+            service.importShare(sender, args[2], args.length == 4 ? args[3] : "");
             return;
         }
         if (args.length == 2 && args[1].equalsIgnoreCase("reload")) {

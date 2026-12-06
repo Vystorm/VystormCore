@@ -52,6 +52,20 @@ public final class ChunkEditImpl implements ChunkEdit {
         for (Section s : secs) if (s != null && s.hidden != null) s.locked = s.hidden.clone();
     }
 
+    // CONTENT precedes every MASK. Its writes must be reversible if a provider throws.
+    Section[] checkpoint() {
+        Section[] before = secs.clone();
+        for (int i = 0; i < before.length; i++) {
+            if (before[i] != null) before[i] = new Section(before[i]);
+        }
+        return before;
+    }
+
+    void rollback(Section[] before) {
+        System.arraycopy(before, 0, secs, 0, secs.length);
+        written = 0;
+    }
+
     /** Writes ignored because an earlier MASK layer hid the cell (for the counters). */
     public long ignored;
 
@@ -117,6 +131,14 @@ public final class ChunkEditImpl implements ChunkEdit {
 
         Section(int i) { this.i = i; }
 
+        Section(Section previous) {
+            i = previous.i;
+            uniformShown = previous.uniformShown;
+            shown = previous.shown == null ? null : previous.shown.clone();
+            read = previous.read;
+            writtenTo = previous.writtenTo;
+        }
+
         @Override public int index() { return i; }
 
         private int[] realIds() {
@@ -128,6 +150,19 @@ public final class ChunkEditImpl implements ChunkEdit {
                 else SectionCodec.readBlocks(new Bytes.Reader(whole, blocksStart(), ChunkEditImpl.this.index.biomesStart(i)), realCopy);
             }
             return realCopy;
+        }
+
+        /** Consult the real palette before paying to unpack 4096 ids in a normal chunk. */
+        public boolean needsRemap(int[] map) {
+            var reader = new Bytes.Reader(whole, blocksStart(), ChunkEditImpl.this.index.biomesStart(i));
+            int bits = reader.u8();
+            if (bits > 8) return true;
+            int count = bits == 0 ? 1 : reader.count(4096);
+            for (int j = 0; j < count; j++) {
+                int id = reader.varint();
+                if (map[id] != id) return true;
+            }
+            return false;
         }
 
         private int blocksStart() { return ChunkEditImpl.this.index.start(i) + 4; }
@@ -172,7 +207,8 @@ public final class ChunkEditImpl implements ChunkEdit {
             int u = ChunkEditImpl.this.index.uniform(i);
             if (u >= 0) { shown = new int[4096]; java.util.Arrays.fill(shown, u); return; }
             shown = ChunkEditImpl.this.index.ids(i); // the decode is taken over, the real states are read again if asked
-            realTaken = true;
+            if (maskMode) realTaken = true;
+            else shown = shown.clone();
         }
 
         private void mark(int k) {

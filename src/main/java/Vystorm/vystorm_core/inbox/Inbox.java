@@ -37,7 +37,7 @@ public final class Inbox {
      * Leaves a message for {@code player}, rendered later from {@code key} in the plugin's language bundle.
      *
      * @param placeholders name/value pairs as for {@code Lang.text}
-     * @return false if the inbox is switched off or Core is not running
+     * @return true once the recipient's inbox is saved. False can also mean the message is queued for a storage retry.
      */
     public static boolean send(Plugin plugin, UUID player, String key, Object... placeholders) {
         Objects.requireNonNull(plugin, "plugin");

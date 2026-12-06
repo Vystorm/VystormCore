@@ -1,5 +1,7 @@
 package Vystorm.vystorm_core.news.internal;
 
+import java.util.Set;
+import java.util.HashSet;
 import Vystorm.vystorm_core.API;
 import Vystorm.vystorm_core._parsersDebuggerEtc.debugger.DebugMessages;
 import Vystorm.vystorm_core.compat.dialog.DialogButton;
@@ -83,7 +85,12 @@ public final class NewsService implements Listener {
         }
         try {
             api.settings().register(core, SettingsSection.player("news", lang.ref("news.settings.title"), lang.ref("news.settings.description"),
-                    List.of(PlayerPrefs.toggle(core, PREF_JOIN, lang.ref("news.settings.join"), lang.ref("news.settings.join-hint"), true))));
+                    List.of(Vystorm.vystorm_core._uiMethods.settings.Setting.toggle(PREF_JOIN, lang.ref("news.settings.join"), lang.ref("news.settings.join-hint"),
+                            p -> PlayerPrefs.bool(core, p, PREF_JOIN, true), (p, value) -> {
+                                if (!PlayerPrefs.has(core, p, "news-live")) PlayerPrefs.setBool(core, p, "news-live", PlayerPrefs.bool(core, p, PREF_JOIN, true));
+                                PlayerPrefs.setBool(core, p, PREF_JOIN, value); return null;
+                            }), Vystorm.vystorm_core._uiMethods.settings.Setting.toggle("news-live", lang.ref("news.live"), lang.ref("news.live"),
+                            service::livePreference, (p, value) -> { PlayerPrefs.setBool(core, p, "news-live", value); return null; }))));
         } catch (RuntimeException | LinkageError failure) {
             DebugMessages.high("[News] Player setting not registered", failure);
         }
@@ -105,29 +112,55 @@ public final class NewsService implements Listener {
     /** Highest post id the player has seen; ids above the board's latest (news.yml was deleted) count as nothing read. */
     int lastRead(Player player) {
         int read = (int) PlayerPrefs.number(core, player, PREF_READ, 0);
-        return read > board.latestId() ? 0 : Math.max(0, read);
+        if (read > board.latestId()) {
+            PlayerPrefs.setNumber(core, player, PREF_READ, 0);
+            return 0;
+        }
+        return Math.max(0, read);
     }
 
-    List<News.Post> unread(Player player) { return board.unread(lastRead(player), System.currentTimeMillis(), maxAgeDays()); }
+    List<News.Post> unread(Player player) {
+        var seen = seen(player);
+        return board.unread(lastRead(player), System.currentTimeMillis(), maxAgeDays()).stream()
+                .filter(post -> !seen.contains(token(post))).toList();
+    }
 
-    void markRead(Player player) { PlayerPrefs.setNumber(core, player, PREF_READ, board.latestId()); }
+    private static String token(News.Post post) { return post.id() + "@" + post.time(); }
+
+    private Set<String> seen(Player player) {
+        return new HashSet<>(Arrays.asList(PlayerPrefs.text(core, player, "news-seen", "").split(",")));
+    }
+
+    void markRead(Player player, List<News.Post> shown) {
+        var seen = seen(player);
+        shown.forEach(post -> seen.add(token(post)));
+        var visible = board.visible(System.currentTimeMillis(), maxAgeDays());
+        PlayerPrefs.setText(core, player, "news-seen", String.join(",", visible.stream().map(NewsService::token)
+                .filter(seen::contains).toList()));
+    }
 
     /** Whether the player wants and may get notices about new posts. */
+    private boolean livePreference(Player player) {
+        return PlayerPrefs.bool(core, player, "news-live", PlayerPrefs.bool(core, player, PREF_JOIN, true));
+    }
+
     boolean notifies(Player player) {
         return enabled() && player.isOnline() && player.hasPermission(News.PERMISSION) && PlayerPrefs.bool(core, player, PREF_JOIN, true);
     }
 
     // ------------------------------------------------------------------ notices
 
+    public static void collectReminder(Player player, Vystorm.vystorm_core.inbox.internal.JoinReminders reminders) {
+        var s = active;
+        if (s == null || !s.notifies(player) || !s.core.getConfig().getBoolean("news.notify-on-join", true)) return;
+        var unread = s.unread(player);
+        if (unread.isEmpty()) return;
+        reminders.add("news", unread.stream().map(NewsService::token).toList().toString(), s.joinNotice(player, unread));
+    }
+
     @EventHandler
     public void join(PlayerJoinEvent event) {
-        Player player = event.getPlayer();
-        if (!enabled() || !core.getConfig().getBoolean("news.notify-on-join", true)) return;
-        core.getServer().getScheduler().runTaskLater(core, () -> {
-            if (active != this || !notifies(player)) return;
-            List<News.Post> unread = unread(player);
-            if (!unread.isEmpty()) Vystorm.vystorm_core.compat.PlatformCompat.sendMessage(player, joinNotice(player, unread));
-        }, 100L);
+        Vystorm.vystorm_core.inbox.internal.JoinReminders.schedule(core, event.getPlayer());
     }
 
     private Component joinNotice(Player player, List<News.Post> unread) {
@@ -146,7 +179,7 @@ public final class NewsService implements Listener {
     private void announce(News.Post post) {
         if (!core.getConfig().getBoolean("news.announce-new-posts", true)) return;
         for (Player player : core.getServer().getOnlinePlayers()) {
-            if (!notifies(player)) continue;
+            if (!enabled() || !player.isOnline() || !player.hasPermission(News.PERMISSION) || !livePreference(player)) continue;
             Vystorm.vystorm_core.compat.PlatformCompat.sendMessage(player, lang().component(player, "news.announce", "title", post.title(), "author", post.author())
                     .clickEvent(ClickEvent.runCommand("/vmenu news")).hoverEvent(lang().component(player, "news.hover")));
         }
@@ -154,14 +187,13 @@ public final class NewsService implements Listener {
 
     // ------------------------------------------------------------------ dialogs
 
-    /** The news dialog, {@link #PER_PAGE} posts per page, newest first; opening it marks every post as read. */
+    /** The news dialog, {@link #PER_PAGE} posts per page, newest first; opening it marks the displayed posts as read. */
     void open(Player player, int requested) {
         if (!enabled() || !player.hasPermission(News.PERMISSION)) { lang().send(player, "news.unavailable"); return; }
         List<News.Post> posts = board.visible(System.currentTimeMillis(), maxAgeDays());
         int pages = Math.max(1, (posts.size() + PER_PAGE - 1) / PER_PAGE);
         int page = Math.max(0, Math.min(requested, pages - 1));
         List<News.Post> shown = posts.subList(Math.min(posts.size(), page * PER_PAGE), Math.min(posts.size(), (page + 1) * PER_PAGE));
-        markRead(player);
         boolean writer = player.hasPermission(News.WRITE_PERMISSION);
         List<DialogBody> body = new ArrayList<>();
         if (posts.isEmpty()) body.add(DialogBody.plainMessage(lang().component(player, writer ? "news.empty-writer" : "news.empty"), 320));
@@ -178,9 +210,11 @@ public final class NewsService implements Listener {
                         lang().component(player, "news.delete-tooltip", "title", post.title()), (p, r) -> confirmDelete(p, post)));
             }
         }
+        buttons.add(new DialogButton(lang().component(player, "menu.home"), (viewer, r) -> viewer.performCommand("vmenu")));
         Component title = lang().component(player, "news.title");
         api.dialogs().open(core, player, new DialogRequest(pages > 1 ? title.append(Component.text(" " + (page + 1) + "/" + pages)) : title,
                 body, List.of(), buttons, p -> active == this && p.isOnline(), () -> {}, lang().plain(player, "dialog.close"), 2));
+        markRead(player, shown);
     }
 
     private Component render(Player player, News.Post post) {
@@ -203,29 +237,51 @@ public final class NewsService implements Listener {
                 .initial(title).maxLength(NewsBoard.MAX_TITLE).width(300).build();
         DialogInput textInput = DialogInput.text("text", lang().component(player, "news.input-text"))
                 .initial(text).maxLength(NewsBoard.MAX_TEXT).width(300).multiline(TextDialogInput.MultilineOptions.create(12, 140)).build();
-        api.dialogs().open(core, player, new DialogRequest(lang().component(player, id == 0 ? "news.write-title" : "news.edit-title"),
-                List.of(DialogBody.plainMessage(lang().component(player, id == 0 ? "news.write-text" : "news.edit-hint"), 300)), List.of(titleInput, textInput),
-                List.of(new DialogButton(lang().component(player, id == 0 ? "news.publish" : "news.save"), (p, r) -> {
+        List<DialogButton> buttons = new ArrayList<>();
+        buttons.add(new DialogButton(lang().component(player, id == 0 ? "news.publish" : "news.save"), (p, r) -> {
                     String t = r.getText("title"), body = r.getText("text");
                     if (t == null || NewsBoard.clean(t, NewsBoard.MAX_TITLE, false).isEmpty()) {
                         lang().send(p, "news.title-missing");
                         write(p, "", body == null ? "" : body, id);
                         return;
                     }
-                    if (id == 0) publish(p, p.getName(), t, body);
-                    else edit(p, id, t, body);
+                    if (id == 0 ? publish(p, p.getName(), t, body).isEmpty() : !edit(p, id, t, body)) {
+                        write(p, t, body == null ? "" : body, id);
+                        return;
+                    }
                     open(p, 0);
-                })),
+                }));
+        if (id > 0) buttons.add(new DialogButton(lang().component(player, "news.publish-update"), (p, r) -> {
+            String titleValue = r.getText("title"), body = r.getText("text");
+            if (!enabled()) { lang().send(p, "news.disabled"); return; }
+            try {
+                var update = board.publishUpdate(id, titleValue, body, System.currentTimeMillis(), maxPosts(), maxAgeDays());
+                if (update.isEmpty()) { lang().send(p, "news.unknown", "id", id); return; }
+                announce(update.get());
+                markRead(p, List.of(update.get()));
+                open(p, 0);
+                return;
+            } catch (IllegalStateException failure) { lang().send(p, "news.write-failed"); }
+            catch (IllegalArgumentException invalid) { lang().send(p, "news.title-missing"); }
+            write(p, titleValue, body, id);
+        }));
+        api.dialogs().open(core, player, new DialogRequest(lang().component(player, id == 0 ? "news.write-title" : "news.edit-title"),
+                List.of(DialogBody.plainMessage(lang().component(player, id == 0 ? "news.write-text" : "news.edit-hint"), 300)), List.of(titleInput, textInput),
+                buttons,
                 p -> active == this && p.isOnline() && p.hasPermission(News.WRITE_PERMISSION), () -> {}, lang().plain(player, "dialog.cancel"), 1));
     }
 
     private void confirmDelete(Player player, News.Post post) {
+        confirmDelete(player, post, News.WRITE_PERMISSION);
+    }
+
+    private void confirmDelete(Player player, News.Post post, String permission) {
         api.dialogs().open(core, player, new DialogRequest(lang().component(player, "news.delete-title"),
                 List.of(DialogBody.plainMessage(lang().component(player, "news.delete-question", "id", post.id(), "title", post.title()), 300)),
                 List.of(), List.of(new DialogButton(lang().component(player, "dialog.confirm"), (p, r) -> {
                     delete(p, post.id());
                     open(p, 0);
-                })), p -> active == this && p.isOnline() && p.hasPermission(News.WRITE_PERMISSION), () -> open(player, 0),
+                })), p -> active == this && enabled() && p.isOnline() && p.hasPermission(permission), () -> open(player, 0),
                 lang().plain(player, "dialog.cancel"), 2));
     }
 
@@ -237,28 +293,33 @@ public final class NewsService implements Listener {
         News.Post post;
         try { post = board.post(author, title, text, System.currentTimeMillis(), maxPosts(), maxAgeDays()); }
         catch (IllegalArgumentException empty) { if (sender != null) lang().send(sender, "news.title-missing"); return Optional.empty(); }
+        catch (IllegalStateException failed) { if (sender != null) lang().send(sender, "news.write-failed"); return Optional.empty(); }
         DebugMessages.mid("[News] " + author + " posted #" + post.id() + " \"" + post.title() + "\"");
         if (sender != null) lang().send(sender, "news.posted", "id", post.id(), "title", post.title());
         announce(post);
         // The author has seen their own post.
-        if (sender instanceof Player p && lastRead(p) == post.id() - 1) markRead(p);
+        if (sender instanceof Player p) markRead(p, List.of(post));
         return Optional.of(post);
     }
 
-    void edit(CommandSender sender, int id, String title, String text) {
-        if (!sender.hasPermission(News.WRITE_PERMISSION)) { lang().send(sender, "news.no-permission"); return; }
-        if (!enabled()) { lang().send(sender, "news.disabled"); return; }
+    boolean edit(CommandSender sender, int id, String title, String text) {
+        if (!sender.hasPermission(News.WRITE_PERMISSION)) { lang().send(sender, "news.no-permission"); return false; }
+        if (!enabled()) { lang().send(sender, "news.disabled"); return false; }
         try {
             Optional<News.Post> updated = board.edit(id, title, text);
-            if (updated.isEmpty()) { lang().send(sender, "news.unknown", "id", id); return; }
+            if (updated.isEmpty()) { lang().send(sender, "news.unknown", "id", id); return false; }
             DebugMessages.mid("[News] " + sender.getName() + " edited #" + id);
             lang().send(sender, "news.edited", "id", id, "title", updated.get().title());
-        } catch (IllegalArgumentException empty) { lang().send(sender, "news.title-missing"); }
+            return true;
+        } catch (IllegalStateException failed) { lang().send(sender, "news.write-failed"); return false; }
+        catch (IllegalArgumentException empty) { lang().send(sender, "news.title-missing"); return false; }
     }
 
     private void delete(CommandSender sender, int id) {
         Optional<News.Post> post = board.get(id);
-        if (post.isEmpty() || !board.remove(id)) { lang().send(sender, "news.unknown", "id", id); return; }
+        try {
+            if (post.isEmpty() || !board.remove(id)) { lang().send(sender, "news.unknown", "id", id); return; }
+        } catch (IllegalStateException failed) { lang().send(sender, "news.write-failed"); return; }
         DebugMessages.mid("[News] " + sender.getName() + " deleted #" + id);
         lang().send(sender, "news.deleted", "id", id, "title", post.get().title());
     }
@@ -275,6 +336,7 @@ public final class NewsService implements Listener {
             case "post" -> {
                 String[] parts = splitPost(String.join(" ", Arrays.copyOfRange(args, Math.min(2, args.length), args.length)));
                 if (parts == null) { lang().send(sender, "news.usage"); return; }
+                if (!validLength(sender, parts)) return;
                 s.publish(sender, sender instanceof Player ? sender.getName() : "Server", parts[0], parts[1]);
             }
             case "edit" -> {
@@ -289,15 +351,34 @@ public final class NewsService implements Listener {
                 }
                 String[] parts = splitPost(String.join(" ", Arrays.copyOfRange(args, 3, args.length)));
                 if (parts == null) { lang().send(sender, "news.edit-usage"); return; }
+                if (!validLength(sender, parts)) return;
                 s.edit(sender, id, parts[0], parts[1]);
             }
             case "delete", "remove" -> {
                 if (args.length < 3 || !args[2].matches("#?\\d{1,9}")) { lang().send(sender, "news.usage"); return; }
-                s.delete(sender, Integer.parseInt(args[2].replace("#", "")));
+                int id = Integer.parseInt(args[2].replace("#", ""));
+                var post = s.board.get(id);
+                if (post.isEmpty()) { lang().send(sender, "news.unknown", "id", id); return; }
+                if (sender instanceof Player p) {
+                    if (args.length == 3) s.confirmDelete(p, post.get(), "vystorm_core.admin");
+                    else lang().send(p, "news.usage");
+                } else if (args.length == 3 || args.length == 4 && args[3].equalsIgnoreCase("confirm")) s.delete(sender, id);
+                else lang().send(sender, "news.usage");
             }
             case "list" -> s.list(sender);
             default -> lang().send(sender, "news.usage");
         }
+    }
+
+    static boolean validLength(CommandSender sender, String[] fields) {
+        for (int i = 0; i < fields.length; i++) {
+            int limit = i == 0 ? NewsBoard.MAX_TITLE : NewsBoard.MAX_TEXT;
+            int excess = fields[i].length() - limit;
+            if (excess <= 0) continue;
+            lang().send(sender, "news.too-long", "field", lang().plain(sender, i == 0 ? "news.input-title" : "news.input-text"), "limit", limit, "excess", excess);
+            return false;
+        }
+        return true;
     }
 
     private void list(CommandSender sender) {
@@ -332,6 +413,7 @@ public final class NewsService implements Listener {
         News.Post post;
         try { post = s.board.post(plugin.getName(), title, text, System.currentTimeMillis(), s.maxPosts(), s.maxAgeDays()); }
         catch (IllegalArgumentException empty) { throw new IllegalArgumentException("title is blank"); }
+        catch (IllegalStateException failed) { return Optional.empty(); }
         if (s.core.isEnabled()) s.core.getServer().getScheduler().runTask(s.core, () -> s.announce(post));
         return Optional.of(post);
     }

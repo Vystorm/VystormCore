@@ -68,6 +68,14 @@ class ScreenHudTest {
         verify(model.player, never()).setGameMode(any());
     }
 
+    @Test void givenHideHudSetting_whenReadingScreenProjection_thenFovFollowsSetting() {
+        ScreenRuntime.install(runtime);
+        var profile = Vystorm.vystorm_core.screen.ScreenProfile.DEFAULT;
+        assertEquals(2 * Math.tan(Math.toRadians(77) / 2), profile.screenViewHeight(), 1e-12);
+        enabled.set(false);
+        assertEquals(profile.viewHeight(), profile.screenViewHeight());
+    }
+
     @Test void givenSettingOff_whenOpened_thenNothingIsSent() {
         enabled.set(false);
         PaperPlayerModel model = new PaperPlayerModel(world);

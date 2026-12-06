@@ -210,6 +210,7 @@ class ApiManagersTest {
         assertSame(ClientBiomesInterface.DEFAULT, packages.clientBiomes());
         assertSame(ClientChunksInterface.DEFAULT, packages.clientChunks());
         assertSame(Vystorm.vystorm_core.packet.ClientBlocksInterface.DEFAULT, packages.clientBlocks());
+        assertSame(Vystorm.vystorm_core.packet.ClientAttributesInterface.DEFAULT, packages.clientAttributes());
         assertSame(ClientDisplaysInterface.DEFAULT, packages.clientDisplays());
 
         AdminInterface admin = legacy(AdminInterface.class);

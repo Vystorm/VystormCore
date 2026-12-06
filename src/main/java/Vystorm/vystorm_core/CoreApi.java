@@ -164,10 +164,24 @@ public final class CoreApi {
          * {@code api.packages().packetView()}: one shared pair of handlers per connection that rewrites chunk, light,
          * section and block packets through registered layers (MASK layers in this version: hidden cells, their light and
          * block entities, object packets in hidden cells); each chunk is decoded and encoded once per viewer; handlers
-         * only while a layer is registered; Paper, Purpur and Spigot 26.2 and 26.3 after a self-test
+         * while a layer is registered or the viewer has a client attribute override; Paper, Purpur and Spigot 26.2 and 26.3 after a self-test
          * ({@code supported()}). @since 0.73.0
          */
         public static final String PACKET_VIEW = "packet-view";
+        /** Packet-only item displays for individual viewers. @since 0.79.0 */
+        public static final String CLIENT_ITEM_DISPLAYS = "client-item-displays";
+        /** Exact vanilla block looks and server-thread pick-block providers. @since 0.79.0 */
+        public static final String FIXED_BLOCK_LOOKS = "fixed-block-looks";
+        /** Client-only attribute bases for individual viewers. @since 0.79.0 */
+        public static final String CLIENT_ATTRIBUTES = "client-attributes";
+        /** State-aware packet decoration and reserved custom block looks. @since 0.79.0 */
+        public static final String PACKET_VIEW_CONTENT = "packet-view-content";
+        /**
+         * {@code blockLooks().claimShaped(...)}: slab, stairs and wall looks on whole reserved carrier types (every
+         * orientation), {@code fallback(...)} per look for players without the pack, viewer-aware {@code LookSource}
+         * calls, the stone-sound family {@code LookFamily.STONE} and {@code LookFamily.sound()}. @since 0.82.0
+         */
+        public static final String SHAPED_BLOCK_LOOKS = "shaped-block-looks";
         /**
          * {@code api.admin().actions()}: admin action runner with preview (human line, API call, equivalent vanilla
          * command), copy as command, confirm, the family permission rule, monthly audit log ({@code /vadmin actions}),
@@ -189,6 +203,8 @@ public final class CoreApi {
          * {@code api.ressource().packs().packId()/exclusive()/minecraftFiles()}. @since 0.73.1
          */
         public static final String PACK_STACK = "pack-stack";
+        /** Serve the resource pack over HTTP on the game port. @since 0.80.0 */
+        public static final String PACK_GAME_PORT = "pack-game-port";
         /**
          * Core finds other server packs by itself (server.properties, packs other plugins push, merge.sources, known pack
          * plugins' zips), lists them in {@code /vadmin pack sources} and, with {@code resource-pack.yml merge.enabled}, merges
@@ -249,6 +265,22 @@ public final class CoreApi {
          * through region flags. Without a protection plugin every flag is allowed. @since 0.74.0
          */
         public static final String AREA_FLAGS = "area-flags";
+        /** {@code api.items().looks()}: own item and armor looks (item texture, worn layers) in Core's pack, applied to
+         * item stacks for players and mobs on every supported version. @since 0.75.0 */
+        public static final String ITEM_LOOKS = "item-looks";
+        /** {@code api.mobs().models()}: Blockbench models with animations on any mob (display entities riding it,
+         * interaction boxes, automatic states, vanilla mob for players without the pack). @since 0.75.0 */
+        public static final String MOB_MODELS = "mob-models";
+        /**
+         * Situation map in panels ({@code Ui.map(id, MapView)}, {@code MapView}, {@code MapMarker}): terrain, markers with
+         * distances and a facing arrow on Vystorm Screens, text lines (label, distance, direction) on every other route.
+         * @since 0.76.0
+         */
+        public static final String PANEL_MAP = "panel-map";
+        /** Provider-backed storage and crafting terminal. @since 0.78.0 */
+        public static final String STORAGE_TERMINAL = "storage-terminal";
+        /** Chest menu screens with movable player inventory slots. @since 0.77.0 */
+        public static final String INVENTORY_COMBO = "inventory-combo";
         /** Shared Bukkit/Spigot adapters, native persistence and portable client events. @since 0.51.0 */
         public static final String BUKKIT_COMPAT = "bukkit-compat";
         /** Cross-server network via a Velocity/BungeeCord hub: {@link #network()}, {@code /vnet}, server selector. @since 0.53.0 */
@@ -293,6 +325,10 @@ public final class CoreApi {
         public static final String UPDATE_CHECK = "update-check";
         /** {@code lifecycle.UpdateSources.spigot(plugin, id)}: plugins register their own SpigotMC resource for the update check. @since 0.40.2 */
         public static final String UPDATE_SOURCES = "update-sources";
+        /** Shared inventory tabs, menu compass and equipment sidebar. @since 0.79.0 */
+        public static final String MENU_HUB = "menu-hub";
+        /** Selected-tab inventory input, per-viewer redraws and localized tab labels. @since 0.79.0 */
+        public static final String MENU_HUB_INPUT = "menu-hub-input";
         /** {@code playermenu.PlayerMenu}: entries in the shift-right-click menu about another player, {@code /menu player}. @since 0.43.0 */
         public static final String PLAYER_MENU = "player-menu";
         /** {@code news.News}: server news board, {@code /vmenu news}; plugins may post. @since 0.44.0 */
@@ -309,6 +345,8 @@ public final class CoreApi {
         public static final String SCREENS = "screens";
         /** HUD corner window: {@link Vystorm.vystorm_core.screen.Huds}, {@link Vystorm.vystorm_core.screen.HudCard}. @since 0.59.0 */
         public static final String HUD_WINDOW = "hud-window";
+        /** HUD dock: {@link Vystorm.vystorm_core.screen.Dock} tiles pinned per player in the hub, target view, HUD card as top tile. @since 0.82.0 */
+        public static final String HUD_DOCK = "hud-dock";
         /** {@code ScreenSession.setMap} sends only the changed rectangle of each map tile, at most {@code Screens.MAP_BYTES_PER_TICK} per viewer and tick. @since 0.72.0 */
         public static final String SCREEN_MAP_PARTIAL = "screen-map-partial";
         /** {@code ScreenSession.trackPointer} and {@code ScreenInput.Pointer}: pointer samples over a widget, at most one per tick. @since 0.72.0 */
@@ -341,6 +379,9 @@ public final class CoreApi {
         public static final String REGIONS = "regions";
         public static final String CURVES = "curves";
         public static final String PARTY = "party";
+        /** Player quest definitions, objectives, rotations and journals. @since 0.80.0 */
+        public static final String QUESTS = "quests";
+        public static final String QUEST_STAGES = "quest-stages";
         public static final String REWARD_ELIGIBILITY = "reward-eligibility";
         public static final String PARTY_ACTIVITIES = "party-activities";
         public static final String SETTINGS = "settings";
@@ -521,6 +562,8 @@ public final class CoreApi {
         since.put(Capability.UNDERGROUND_TREE_ROOTS, "0.39.1");
         since.put(Capability.UPDATE_CHECK, "0.40.0");
         since.put(Capability.UPDATE_SOURCES, "0.40.2");
+        since.put(Capability.MENU_HUB, "0.79.0");
+        since.put(Capability.MENU_HUB_INPUT, "0.79.0");
         since.put(Capability.PLAYER_MENU, "0.43.0");
         since.put(Capability.NEWS, "0.44.0");
         since.put(Capability.NEWS_EDIT, "0.46.0");
@@ -536,6 +579,7 @@ public final class CoreApi {
         since.put(Capability.PROFILES, "0.56.0");
         since.put(Capability.SCREENS, "0.57.0");
         since.put(Capability.HUD_WINDOW, "0.59.0");
+        since.put(Capability.HUD_DOCK, "0.82.0");
         since.put(Capability.SCREEN_MAP_PARTIAL, "0.72.0");
         since.put(Capability.SCREEN_POINTER, "0.72.0");
         since.put(Capability.SCREEN_PRESS, "0.72.0");
@@ -550,6 +594,8 @@ public final class CoreApi {
         since.put(Capability.MYTHIC_BRIDGE, "0.3.0");
         since.put(Capability.REGIONS, "0.4.0");
         since.put(Capability.CURVES, "0.5.0");
+        since.put(Capability.QUESTS, "0.80.0");
+        since.put(Capability.QUEST_STAGES, "0.80.0");
         since.put(Capability.PARTY, "0.6.0");
         since.put(Capability.PARTY_ACTIVITIES, "0.26.5");
         since.put(Capability.REWARD_ELIGIBILITY, "0.26.5");
@@ -636,10 +682,16 @@ public final class CoreApi {
         since.put(Capability.EDIT_ASK_OWN_REGIONS, "0.71.0");
         since.put(Capability.CLIENT_BLOCKS, "0.72.0");
         since.put(Capability.PACKET_VIEW, "0.73.0");
+        since.put(Capability.CLIENT_ITEM_DISPLAYS, "0.79.0");
+        since.put(Capability.CLIENT_ATTRIBUTES, "0.79.0");
+        since.put(Capability.FIXED_BLOCK_LOOKS, "0.79.0");
+        since.put(Capability.PACKET_VIEW_CONTENT, "0.79.0");
+        since.put(Capability.SHAPED_BLOCK_LOOKS, "0.82.0");
         since.put(Capability.ADMIN_ACTIONS, "0.73.0");
         since.put(Capability.GAME_RULES, "0.73.0");
         since.put(Capability.RULE_CLAIMS, "0.73.0");
         since.put(Capability.PACK_STACK, "0.73.1");
+        since.put(Capability.PACK_GAME_PORT, "0.80.0");
         since.put(Capability.PACK_MERGE, "0.74.0");
         since.put(Capability.PACK_ASK, "0.74.0");
         since.put(Capability.SCREEN_LAYOUT, "0.74.0");
@@ -655,6 +707,11 @@ public final class CoreApi {
         since.put(Capability.TREE_POPLAR, "0.74.0");
         since.put(Capability.SCREEN_MAP_HOLES, "0.74.0");
         since.put(Capability.AREA_FLAGS, "0.74.0");
+        since.put(Capability.ITEM_LOOKS, "0.75.0");
+        since.put(Capability.MOB_MODELS, "0.75.0");
+        since.put(Capability.STORAGE_TERMINAL, "0.78.0");
+        since.put(Capability.INVENTORY_COMBO, "0.77.0");
+        since.put(Capability.PANEL_MAP, "0.76.0");
         SINCE = Collections.unmodifiableMap(since);
     }
 

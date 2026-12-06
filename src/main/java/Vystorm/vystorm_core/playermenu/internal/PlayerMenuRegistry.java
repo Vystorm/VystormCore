@@ -68,11 +68,10 @@ public final class PlayerMenuRegistry {
 
     public Optional<Registered> find(String key) { return Optional.ofNullable(key == null ? null : entries.get(key)); }
 
-    /** Visible entries with their icons, sorted, at most {@link PlayerMenu#MAX_ENTRIES}. */
+    /** Visible entries with their icons, sorted by priority across all pages. */
     public List<Rendered> render(Player viewer, Player target) {
         List<Rendered> out = new ArrayList<>();
         for (Registered registered : sorted()) {
-            if (out.size() >= PlayerMenu.MAX_ENTRIES) break;
             if (!visible(registered, viewer, target)) continue;
             ItemStack icon = icon(registered, viewer, target);
             if (icon != null) out.add(new Rendered(registered, icon));

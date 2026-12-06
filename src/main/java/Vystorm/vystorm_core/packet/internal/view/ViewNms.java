@@ -31,7 +31,8 @@ public final class ViewNms {
     // the client's world and the pipeline (Netty thread)
     final Class<?> respawnPacket, loginPacket, startConfiguration, bundlePacket, packetBase;
     private final Method respawnInfo, loginInfo, spawnDimension, levelDimension, subPackets;
-    private final Constructor<?> bundleCtor;
+    private final Constructor<?> blockUpdateCtor, bundleCtor;
+    private final Method blockUpdateState;
     /** Play packet ids of the chunk, light and section packets, and the highest clientbound configuration packet id. */
     final int chunkId, lightId, sectionId, maxConfigurationId;
     private final Method blockUpdatePos, blockEntityPos, blockEventPos, blockDestructionPos, levelEventPos, levelEventGlobal,
@@ -154,6 +155,8 @@ public final class ViewNms {
         chunkPacketCtor = chunkPacket.getConstructor(levelChunk, lightEngineType, BitSet.class, BitSet.class);
 
         Class<?> block = cls("net.minecraft.world.level.block.Block"), state = cls("net.minecraft.world.level.block.state.BlockState");
+        blockUpdateCtor = blockUpdate.getConstructor(blockUpdatePos.getReturnType(), state);
+        blockUpdateState = blockUpdate.getMethod("getBlockState");
         stateRegistry = block.getField("BLOCK_STATE_REGISTRY").get(null);
         Class<?> idMapper = stateRegistry.getClass();
         registrySize = idMapper.getMethod("size");
@@ -215,6 +218,13 @@ public final class ViewNms {
 
     /** Chunk x and z of a chunk packet (26.2 getX/getZ, 26.3 record x/z). */
     public int[] chunkPacketPos(Object p) { return new int[] {(int) call(chunkPacketX, p), (int) call(chunkPacketZ, p)}; }
+
+    public int blockUpdateId(Object packet) { return stateId(call(blockUpdateState, packet)); }
+
+    public Object blockUpdateWith(Object packet, int id) {
+        try { return blockUpdateCtor.newInstance(call(blockUpdatePos, packet), call(registryById, stateRegistry, id)); }
+        catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+    }
 
     public int[] blockUpdatePos(Object p) { return pos(call(blockUpdatePos, p)); }
 

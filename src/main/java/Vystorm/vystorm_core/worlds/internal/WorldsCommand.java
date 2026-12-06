@@ -55,7 +55,14 @@ final class WorldsCommand implements TabExecutor {
             }
             case "check" -> {
                 Player target = args.length >= 2 ? Bukkit.getPlayerExact(args[1]) : null;
-                if (target == null) { lang.send(sender, "worlds.admin.player-offline");return true; }
+                if (target == null) {
+                    UUID id = args.length >= 2 ? legacyTarget(args[1]) : null;
+                    if (id == null) { lang.send(sender, "worlds.admin.player-offline"); return true; }
+                    var snapshot = visits.inspect(id);
+                    lang.send(sender, "qol.offline-snapshot", "player", args[1], "snapshot", visits.hasSnapshot(id),
+                            "world", snapshot.map(VisitSnapshot::worldName).orElse("—"), "time", snapshot.map(s -> java.time.Instant.ofEpochMilli(s.createdAt()).toString()).orElse("—"));
+                    return true;
+                }
                 ItemStack hand = target.getInventory().getItemInMainHand();
                 lang.send(sender, "worlds.admin.check", "player", target.getName(), "visit", visits.inVisit(target.getUniqueId()),
                         "marker", env.hasMarker(target), "snapshot", visits.hasSnapshot(target.getUniqueId()),

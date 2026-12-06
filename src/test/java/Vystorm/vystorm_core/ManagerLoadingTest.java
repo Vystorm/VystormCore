@@ -20,6 +20,8 @@ import org.junit.jupiter.api.Test;
  */
 class ManagerLoadingTest {
     private static final List<String> MANAGERS = List.of("API", "compat.CompatInterface", "loot.LootInterface", "web.WebInterface",
+            "quest.QuestInterface", "quest.Quest", "quest.QuestRules", "quest.QuestState", "quest.QuestChangeEvent",
+            "quest.internal.QuestRuntime", "quest.internal.QuestService",
             "item.ItemsInterface", "mob.MobsInterface", "runtime.RuntimeInterface", "singeltons.ManagerHolder",
             "_coreMethods.eventRegulator.EventStage", "_coreMethods.eventRegulator.EventStages",
             "_coreMethods.eventRegulator.PriorityInterface", "_advancedMethods.placeholderHandler.PlaceholderInterface",

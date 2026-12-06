@@ -183,7 +183,12 @@ public final class ViewTap {
 
     /** Sharable only so that {@link #repairOrder} can put the same instance back; it is in one pipeline at a time. */
     @ChannelHandler.Sharable
-    final class ObjectSide extends ChannelOutboundHandlerAdapter {
+    final class ObjectSide extends io.netty.channel.ChannelDuplexHandler {
+        @Override public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
+            if (!Vystorm.vystorm_core.packet.internal.looks.LookRuntime.get().inbound(viewer, msg, ctx))
+                ctx.fireChannelRead(msg);
+        }
+
         ViewTap tap() { return ViewTap.this; }
 
         @Override public void write(ChannelHandlerContext ctx, Object msg, ChannelPromise promise) {

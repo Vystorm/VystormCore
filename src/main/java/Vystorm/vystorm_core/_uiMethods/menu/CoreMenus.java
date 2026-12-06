@@ -25,6 +25,10 @@ public final class CoreMenus {
         for (MenuCategory category : List.of(MenuCategory.CHARACTER, MenuCategory.ECONOMY, MenuCategory.COMMUNITY,
                 MenuCategory.WORLD, MenuCategory.BUILDING)) category(api, core, category);
         var lang = Vystorm.vystorm_core.lang.Localization.get().core();
+        gui.registerMenu(core, "players", lang.ref("qol.players"), Material.PLAYER_HEAD,
+                p -> p.hasPermission(Vystorm.vystorm_core.playermenu.PlayerMenu.PERMISSION)
+                        && Vystorm.vystorm_core.playermenu.internal.PlayerMenuTrigger.enabled(core),
+                p -> p.performCommand("vmenu player"), "", lang.ref("qol.players"));
         gui.registerMenu(core, "settings", lang.ref("menu.settings.title"), Material.COMPARATOR, p -> true,
                 p -> {
                     // Natives Panel (ohne Mod: dessen fallback = openOverview); ist es nicht registriert, wie bisher der Dialog.

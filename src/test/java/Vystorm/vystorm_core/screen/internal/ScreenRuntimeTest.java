@@ -103,6 +103,7 @@ class ScreenRuntimeTest {
     @BeforeEach void setUp() {
         airStacks = mockConstruction(org.bukkit.inventory.ItemStack.class, (stack, context) -> when(stack.getType()).thenReturn(Material.AIR));
         when(core.getName()).thenReturn("vystorm_core");
+        when(core.namespace()).thenReturn("vystorm_core");
         when(core.getLogger()).thenReturn(Logger.getLogger("test"));
         Block air = mock(Block.class);
         when(air.getType()).thenReturn(Material.AIR);
@@ -120,6 +121,44 @@ class ScreenRuntimeTest {
         when(p.isOnGround()).thenReturn(true);
         when(p.isOnline()).thenReturn(true);
         return p;
+    }
+
+    @Test void givenNarrowPinnedPanel_whenShown_thenLabelEndsInFittingEllipsisAtTheMinimumScale() {
+        var label = ScreenWidget.label("name", 0, 0, .06, .08, "Warehouse Warehouse");
+        var tiny = ScreenWidget.label("tiny", .1, 0, .01, .08, "Warehouse");
+        var layout = new ScreenLayout(.9, .55, List.of(label, tiny));
+        assertTrue(runtime.open(core, player(0, 0), ScreenSpec.builder("test:panel", layout).build()).opened());
+        assertTrue(textsAtShow.values().stream().flatMap(List::stream)
+                .anyMatch(t -> t.equals("…")), textsAtShow::toString);
+        assertTrue(textsAtShow.values().contains(List.of("")), textsAtShow::toString);
+    }
+
+    @Test void givenChatLabelsJustOverOnePixelStep_whenRendered_thenKeepEveryGlyph() {
+        List<String> captions = List.of("Send on this channel", "Write here", "Private messages",
+                "Announcements", "Chat settings", "Report a player", "Ignored players", "Keywords",
+                "Chat moderation", "You read this channel");
+        List<ScreenWidget> widgets = new ArrayList<>();
+        for (String caption : captions) {
+            // Tight footer or icon-label box, with enough room at 95% of the panel's small text height.
+            double width = ScreenRuntime.textWidth(caption) * ScreenRuntime.PIXEL * (.034 / .25 * .8) * .95;
+            widgets.add(ScreenWidget.label(caption, 0, widgets.size() * .04, width, .034, caption));
+        }
+        var layout = new ScreenLayout(2.25, .6, widgets);
+        assertTrue(runtime.open(core, player(0, 0), ScreenSpec.builder("panel:chat", layout).build()).opened());
+        assertCompleteSpawns(0, captions.toArray(String[]::new));
+    }
+
+    @Test void givenProfileHeightAndHudState_whenProjecting_thenOneStepSpansOnePixel() {
+        Player player = player(0, 0);
+        var prefs = mock(PersistentDataContainer.class);
+        when(player.getPersistentDataContainer()).thenReturn(prefs);
+        double flight = 2 * Math.tan(Math.toRadians(77) / 2);
+        assertEquals(flight / 504, ScreenProfiles.terminalPixelStep(core, player, true) * ScreenRuntime.PIXEL, 1e-12);
+        var heightKey = new org.bukkit.NamespacedKey(core, "pref.screen.pixel-height");
+        when(prefs.get(heightKey, org.bukkit.persistence.PersistentDataType.DOUBLE)).thenReturn(720.);
+        assertEquals(flight / 720, ScreenProfiles.terminalPixelStep(core, player, true) * ScreenRuntime.PIXEL, 1e-12);
+        double plain = 2 * Math.tan(Math.toRadians(70) / 2);
+        assertEquals(plain / 720, ScreenProfiles.terminalPixelStep(core, player, false) * ScreenRuntime.PIXEL, 1e-12);
     }
 
     private ScreenSpec spec(AtomicBoolean fallback) {
@@ -176,6 +215,90 @@ class ScreenRuntimeTest {
         ScreenInput.Click click = (ScreenInput.Click) inputs.stream().filter(i -> i instanceof ScreenInput.Click).reduce((a, b) -> b).orElseThrow();
         assertEquals("centre", click.widgetId());
         assertFalse(click.right());
+    }
+
+    /** 0.76.0: a button left of the centre and nothing on the right half. */
+    private ScreenSpec sideSpec() {
+        ScreenLayout layout = new ScreenLayout(0.9, 0.55, List.of(
+                ScreenWidget.button("left", 0.05, 0.235, 0.2, 0.08, "Left")));
+        return ScreenSpec.builder("test:side", layout).onInput((s, i) -> inputs.add(i)).build();
+    }
+
+    private ScreenInput.Click lastClick() {
+        return (ScreenInput.Click) inputs.stream().filter(i -> i instanceof ScreenInput.Click).reduce((a, b) -> b).orElseThrow();
+    }
+
+    @Test void givenShaderPackMirror_whenFourClicksFavorTheMirroredButton_thenTheControlsAreInverted() {
+        List<Player> detected = new ArrayList<>();
+        runtime.followPointer(p -> false, p -> true, detected::add);
+        Player p = player(0, 0);
+        runtime.open(core, p, sideSpec());
+        TextDisplay shaderPointer = (TextDisplay) spawned.get(spawned.size() - 1);
+        verify(shaderPointer).setBillboard(org.bukkit.entity.Display.Billboard.FIXED);
+        // the shader pack shows the world-fixed glyph: to put it on "left" the player turns RIGHT
+        p.getLocation().setYaw(17f);
+        now += 1_000; runtime.onClick(p, box(), false);
+        assertNull(lastClick().widgetId());
+        for (int i = 0; i < 2; i++) { now += 1_000; runtime.onClick(p, box(), false); }
+        assertTrue(detected.isEmpty(), "the first three clicks must not switch the pointer");
+        now += 1_000; runtime.onClick(p, box(), false);
+        assertEquals(List.of(p), detected);
+        // 0.79.0 (owner): the shader glyph stays; clicks are read where the glyph stands (both directions inverted)
+        assertFalse(removed.contains(shaderPointer), "the shader pointer stays");
+        now += 1_000; runtime.onClick(p, box(), false);
+        assertEquals("left", lastClick().widgetId());
+    }
+
+    @Test void givenMirrorChosen_whenOpened_thenTurningRightReachesTheLeftButtonAndNothingIsWatched() {
+        List<Player> detected = new ArrayList<>();
+        runtime.followPointer(p -> false, p -> true, detected::add);
+        runtime.mirrorPointer(p -> true);
+        Player p = player(0, 0);
+        runtime.open(core, p, sideSpec());
+        TextDisplay pointer = (TextDisplay) spawned.get(spawned.size() - 1);
+        verify(pointer).setBillboard(org.bukkit.entity.Display.Billboard.FIXED);
+        p.getLocation().setYaw(17f);
+        now += 1_000; runtime.onClick(p, box(), false);
+        assertEquals("left", lastClick().widgetId());
+        for (int i = 0; i < 4; i++) { now += 1_000; runtime.onClick(p, box(), false); }
+        assertTrue(detected.isEmpty());
+    }
+
+    @Test void givenThreeMirroredClicks_whenLayoutReplaced_thenEvidenceStartsOver() {
+        List<Player> detected = new ArrayList<>();
+        runtime.followPointer(p -> false, p -> true, detected::add);
+        Player p = player(0, 0);
+        runtime.open(core, p, sideSpec());
+        p.getLocation().setYaw(17f);
+        for (int i = 0; i < 3; i++) { now += 1_000; runtime.onClick(p, box(), false); }
+        runtime.session(p).orElseThrow().setLayout(sideSpec().layout());
+        for (int i = 0; i < 3; i++) { now += 1_000; runtime.onClick(p, box(), false); }
+        assertTrue(detected.isEmpty());
+        now += 1_000; runtime.onClick(p, box(), false);
+        assertEquals(List.of(p), detected);
+    }
+
+    @Test void givenVanillaPlayer_whenClicksLandOnTheButton_thenNoSwitch() {
+        List<Player> detected = new ArrayList<>();
+        runtime.followPointer(p -> false, p -> true, detected::add);
+        Player p = player(0, 0);
+        runtime.open(core, p, sideSpec());
+        p.getLocation().setYaw(-17f);
+        for (int i = 0; i < 4; i++) { now += 1_000; runtime.onClick(p, box(), false); }
+        assertEquals("left", lastClick().widgetId());
+        assertTrue(detected.isEmpty());
+    }
+
+    @Test void givenFollowChosen_whenOpened_thenTheServerPointerIsUsedAndNothingIsWatched() {
+        List<Player> detected = new ArrayList<>();
+        runtime.followPointer(p -> true, p -> false, detected::add);
+        Player p = player(0, 0);
+        runtime.open(core, p, sideSpec());
+        TextDisplay pointer = (TextDisplay) spawned.get(spawned.size() - 1);
+        verify(pointer).setBillboard(org.bukkit.entity.Display.Billboard.CENTER);
+        p.getLocation().setYaw(17f);
+        for (int i = 0; i < 3; i++) { now += 1_000; runtime.onClick(p, box(), false); }
+        assertTrue(detected.isEmpty());
     }
 
     @Test void givenPitch90_whenMove_thenNoExceptionAndNoHover() {
@@ -609,6 +732,87 @@ class ScreenRuntimeTest {
         assertEquals(6, spawned.stream().filter(e -> e instanceof TextDisplay).count());
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = ScreenInput.Reason.class, names = {"PLAYER", "TELEPORT", "DEATH", "QUIT"})
+    void givenBlackRoom_whenUpdatedAndClosed_thenExactCellsAndFacesRestoredForViewer(ScreenInput.Reason reason) {
+        var air = mock(org.bukkit.block.data.BlockData.class);
+        var light = mock(org.bukkit.block.data.BlockData.class);
+        var real = mock(org.bukkit.block.data.BlockData.class);
+        var block = mock(Block.class);
+        when(world.getBlockAt(any(Location.class))).thenReturn(block);
+        Player p = player(0, 0);
+        Player bystander = player(0, 0);
+        when(bystander.getWorld()).thenReturn(world);
+        var frames = mock(ScreenMapFrames.class);
+        when(p.getWorld()).thenReturn(world);
+        var remove = mock(Runnable.class);
+        when(frames.showRoom(eq(p), anyList())).thenReturn(remove);
+        runtime.useMaps(frames);
+        try (var bukkit = mockStatic(org.bukkit.Bukkit.class)) {
+            bukkit.when(() -> org.bukkit.Bukkit.createBlockData(Material.AIR)).thenReturn(air);
+            bukkit.when(() -> org.bukkit.Bukkit.createBlockData(Material.PEARLESCENT_FROGLIGHT)).thenReturn(light);
+            var spec = spec(new AtomicBoolean());
+            assertTrue(runtime.open(core, p, spec).opened());
+            runtime.session(p).orElseThrow().setLayout(new ScreenLayout(1, .6, spec.layout().widgets()));
+            var changes = org.mockito.ArgumentCaptor.<java.util.Map<Location, org.bukkit.block.data.BlockData>>captor();
+            verify(p).sendMultiBlockChange(changes.capture());
+            var sent = changes.getValue();
+            assertEquals(343, sent.size());
+            var expectedFaces = new java.util.HashSet<ScreenMapCodec.Placement>();
+            for (int x = -3; x <= 3; x++) for (int y = -3; y <= 3; y++) for (int z = -3; z <= 3; z++) {
+                boolean inside = Math.abs(x) < 3 && Math.abs(y) < 3 && Math.abs(z) < 3;
+                assertSame(inside ? air : light, sent.get(new Location(world, 10+x, 65+y, 10+z)));
+                if (!inside) continue;
+                for (var face : List.of(org.bukkit.block.BlockFace.NORTH, org.bukkit.block.BlockFace.SOUTH,
+                        org.bukkit.block.BlockFace.WEST, org.bukkit.block.BlockFace.EAST,
+                        org.bukkit.block.BlockFace.DOWN, org.bukkit.block.BlockFace.UP)) {
+                    if (Math.abs(x-face.getModX()) == 3 || Math.abs(y-face.getModY()) == 3 || Math.abs(z-face.getModZ()) == 3)
+                        expectedFaces.add(new ScreenMapCodec.Placement(10+x, 65+y, 10+z, face, 0));
+                }
+            }
+            var faces = org.mockito.ArgumentCaptor.<List<ScreenMapCodec.Placement>>captor();
+            verify(frames).showRoom(eq(p), faces.capture());
+            assertEquals(150, faces.getValue().size());
+            assertEquals(expectedFaces, new java.util.HashSet<>(faces.getValue()));
+            when(block.getBlockData()).thenReturn(real);
+            var sign = mock(org.bukkit.block.Sign.class);
+            var signBlock = mock(Block.class);
+            var signAt = new Location(world, 10, 64, 10);
+            when(world.getBlockAt(signAt)).thenReturn(signBlock);
+            when(signBlock.getBlockData()).thenReturn(real);
+            when(signBlock.getState()).thenReturn(sign);
+            runtime.close(p, reason);
+            verify(p, times(2)).sendMultiBlockChange(changes.capture());
+            assertEquals(sent.keySet(), changes.getValue().keySet());
+            assertTrue(changes.getValue().values().stream().allMatch(data -> data == real));
+            verify(remove).run();
+            verify(p).sendBlockUpdate(signAt, sign);
+            // packets only: the world is never written and nobody else gets a block change
+            verify(block, never()).setBlockData(any());
+            verify(block, never()).setBlockData(any(), anyBoolean());
+            verify(block, never()).setType(any());
+            verify(bystander, never()).sendMultiBlockChange(any());
+            verify(bystander, never()).sendBlockChange(any(Location.class), any(org.bukkit.block.data.BlockData.class));
+        }
+    }
+
+    @Test void givenBlackRoomFramesUnavailable_whenOpened_thenNoRoomAndNearBlocksHiddenAsBefore() {
+        Block stone = mock(Block.class);
+        when(stone.getType()).thenReturn(Material.STONE);
+        when(world.getBlockAt(any(Location.class))).thenReturn(stone);
+        Player p = player(0, 0);
+        var frames = mock(ScreenMapFrames.class);
+        when(frames.showRoom(any(), anyList())).thenReturn(null);
+        runtime.useMaps(frames);
+        try (var bukkit = mockStatic(org.bukkit.Bukkit.class)) {
+            bukkit.when(() -> org.bukkit.Bukkit.createBlockData(any(Material.class))).thenReturn(mock(org.bukkit.block.data.BlockData.class));
+            assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
+            verify(frames).showRoom(eq(p), anyList());
+            verify(p, never()).sendMultiBlockChange(any());
+            verify(p, atLeastOnce()).sendBlockChange(any(Location.class), any(org.bukkit.block.data.BlockData.class));
+        }
+    }
+
     @Test void givenWallNextToPlayer_whenBlackBackdrop_thenHiddenAndRestoredOnClose() {
         Block stone = mock(Block.class);
         when(stone.getType()).thenReturn(Material.STONE);
@@ -638,12 +842,12 @@ class ScreenRuntimeTest {
         assertTrue(inputs.contains(new ScreenInput.Hover(null)));
     }
 
-    @Test void givenOpenSession_whenSetLayout_thenOldWidgetsRemovedAndNewSpawned() {
+    @Test void givenOpenSession_whenFrameResizes_thenOldWidgetsRemovedAndNewSpawned() {
         Player p = player(0, 0);
         runtime.open(core, p, spec(new AtomicBoolean()));
         var session = runtime.session(p).orElseThrow();
         int before = removed.size(), spawnedBefore = spawned.size();
-        session.setLayout(new ScreenLayout(0.9, 0.55, List.of(
+        session.setLayout(new ScreenLayout(0.91, 0.55, List.of(
                 ScreenWidget.icon("i", 0.1, 0.1, 0.1, 0.1, Material.COMPASS),
                 ScreenWidget.button("b", 0.3, 0.3, 0.2, 0.08, "B"))));
         assertEquals(before + 4, removed.size(), "label, button box, button text and the pointer are removed");
@@ -688,6 +892,52 @@ class ScreenRuntimeTest {
         assertCompleteSpawns(from, "Page two", "Next");
     }
 
+    @Test void givenTwoButtonRows_whenOneIsRemovedAndTheOtherMoves_thenOnlyTheMovedRowRemains() {
+        Player p = player(0, 0);
+        var first = ScreenWidget.button("first", .1, .05, .3, .08, "First");
+        var second = ScreenWidget.button("second", .1, .20, .3, .08, "Second");
+        runtime.open(core, p, ScreenSpec.builder("test:rows", new ScreenLayout(.9, .55, List.of(first, second))).build());
+        var firstText = spawned.stream().filter(e -> texts(e).contains("First")).findFirst().orElseThrow();
+        var secondText = spawned.stream().filter(e -> texts(e).contains("Second")).findFirst().orElseThrow();
+        var firstBox = spawned.get(spawned.indexOf(firstText) - 1);
+        var secondBox = spawned.get(spawned.indexOf(secondText) - 1);
+        clearInvocations(secondBox, secondText);
+        int count = spawned.size();
+        var moved = ScreenWidget.button("second", .1, .05, .3, .08, "Second");
+        runtime.session(p).orElseThrow().setLayout(new ScreenLayout(.9, .55, List.of(moved)));
+        assertEquals(count, spawned.size());
+        assertEquals(java.util.Set.of(firstBox, firstText), java.util.Set.copyOf(removed));
+        verify((TextDisplay) secondText).setTransformation(any());
+        verify((TextDisplay) secondBox).setTransformation(any());
+        assertEquals("second", runtime.layoutOf(p).hit(-.20, .185).orElseThrow().id());
+        assertTrue(runtime.layoutOf(p).hit(-.20, .035).isEmpty());
+    }
+
+    @Test void givenStableWidgetIds_whenOneLabelChanges_thenOnlyThatDisplayGetsMetadata() {
+        Player p = player(0, 0);
+        ScreenLayout initial = sideLayout("Title", "Go");
+        runtime.open(core, p, ScreenSpec.builder("test:diff", initial).build());
+        var session = runtime.session(p).orElseThrow();
+        var counts = spawned.stream().map(ScreenRuntimeTest::writes).toList();
+        int from = events.size();
+        session.setLayout(sideLayout("Title", "Go"));
+        assertEquals(from, events.size());
+        assertEquals(counts, spawned.stream().map(ScreenRuntimeTest::writes).toList());
+        var label = initial.widgets().getFirst();
+        session.setLayout(new ScreenLayout(initial.width(), initial.height(),
+                List.of(label.withText("Clock"), initial.widgets().getLast())));
+        assertEquals(from, events.size());
+        for (int i = 0; i < spawned.size(); i++) {
+            Entity display = spawned.get(i);
+            if (textsAtShow.getOrDefault(display, List.of()).contains("Title")) assertTrue(texts(display).contains("Clock"));
+            else assertEquals(counts.get(i), writes(display));
+        }
+        session.setLayout(new ScreenLayout(initial.width(), initial.height(),
+                List.of(ScreenWidget.label("new", .05, .02, .8, .08, "Different"), initial.widgets().getLast())));
+        assertEquals(1, shownAfter(from).size());
+        assertEquals(1, removed.size());
+    }
+
     /** One button under the centre of the view, as on a tab change where the new page reuses the id for another widget. */
     private static ScreenLayout centreButton(String text) {
         return new ScreenLayout(0.9, 0.55, List.of(
@@ -702,7 +952,7 @@ class ScreenRuntimeTest {
         assertTrue(inputs.contains(new ScreenInput.Hover("same")));
         int from = events.size();
         List<Entity> before = List.copyOf(spawned);
-        runtime.session(p).orElseThrow().setLayout(centreButton("New"));
+        runtime.session(p).orElseThrow().setLayout(new ScreenLayout(.91, .55, centreButton("New").widgets()));
         List<Event> relayout = List.copyOf(events.subList(from, events.size()));
         int lastShow = -1, firstRemove = Integer.MAX_VALUE;
         for (int i = 0; i < relayout.size(); i++) {
@@ -747,7 +997,10 @@ class ScreenRuntimeTest {
         });
         Player p = player(0, 0);
         runtime.open(core, p, mapSpec());
-        runtime.session(p).orElseThrow().setLayout(mapSpec().layout());
+        var layout = mapSpec().layout();
+        runtime.session(p).orElseThrow().setLayout(layout);
+        assertEquals(List.of("show 1"), order);
+        runtime.session(p).orElseThrow().setLayout(new ScreenLayout(layout.width() + .1, layout.height(), layout.widgets()));
         assertEquals(List.of("show 1", "show 2", "remove 1"), order);
     }
 

@@ -85,6 +85,7 @@ public final class MenuExplorer {
         }
         if (page > 0) buttons.add(new DialogButton(lang.component(p, "common.previous"), (v, r) -> open(v, gui, query, mode, page - 1)));
         if (page + 1 < pages) buttons.add(new DialogButton(lang.component(p, "common.next"), (v, r) -> open(v, gui, query, mode, page + 1)));
+        buttons.add(new DialogButton(lang.component(p, "menu.home"), (viewer, r) -> viewer.performCommand("vmenu")));
         main.getApi().dialogs().open(main.getPlugin(), p, new DialogRequest(lang.component(p, "menu.explorer.title"),
                 List.of(DialogBody.plainMessage(lang.component(p, "menu.explorer.summary", "count", visible.size(), "page", page + 1, "pages", pages))),
                 List.of(DialogInput.text("query", lang.component(p, "menu.explorer.search")).initial(query).maxLength(80).build()),

@@ -106,6 +106,8 @@ public final class VisitEngine implements VisitService {
         return result;
     }
 
+    java.util.Optional<VisitSnapshot> inspect(UUID player) { return store.load(player, false); }
+
     @Override public boolean hasSnapshot(UUID player) { return store.exists(player); }
 
     @Override public boolean isTool(ItemStack stack) { return !PlayerStates.empty(stack) && env.isTool(stack, null); }

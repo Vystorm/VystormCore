@@ -41,7 +41,7 @@ final class WorldsListener implements Listener {
     public void onJoin(PlayerJoinEvent event) { visits.recover(event.getPlayer()); }
 
     @EventHandler(priority = EventPriority.LOWEST)
-    public void onQuit(PlayerQuitEvent event) { visits.exit(event.getPlayer(), ExitReason.QUIT); }
+    public void onQuit(PlayerQuitEvent event) { lastHint.remove(event.getPlayer().getUniqueId()); visits.exit(event.getPlayer(), ExitReason.QUIT); }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
     public void onCommandPreCancel(PlayerCommandPreprocessEvent event) {
@@ -130,28 +130,38 @@ final class WorldsListener implements Listener {
         return managed != null && managed.spec().protects(protection) && !visits.bypass(player, managed);
     }
 
+    private final java.util.Map<java.util.UUID, Long> lastHint = new java.util.HashMap<>();
+    private void hint(Player player) {
+        long now = System.currentTimeMillis();
+        if (now - lastHint.getOrDefault(player.getUniqueId(), 0L) < 10000) return;
+        lastHint.put(player.getUniqueId(), now);
+        env.message(player, "qol.visit-locked");
+    }
+    private void deny(Cancellable event, Player player) { cancel(event); hint(player); }
+
     private static void cancel(Cancellable event) { event.setCancelled(true); }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onInteract(PlayerInteractEvent event) {
         Player player = event.getPlayer();
         if (locked(player) || guarded(player, player.getWorld(), Protection.EDITS)) {
+            hint(player);
             event.setUseInteractedBlock(Event.Result.DENY);
             event.setUseItemInHand(Event.Result.DENY);
         }
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
-    public void onBreak(BlockBreakEvent event) { if (locked(event.getPlayer()) || guarded(event.getPlayer(), event.getBlock().getWorld(), Protection.EDITS)) cancel(event); }
+    public void onBreak(BlockBreakEvent event) { if (locked(event.getPlayer()) || guarded(event.getPlayer(), event.getBlock().getWorld(), Protection.EDITS)) deny(event, event.getPlayer()); }
 
     @EventHandler(priority = EventPriority.LOWEST)
-    public void onPlace(BlockPlaceEvent event) { if (locked(event.getPlayer()) || guarded(event.getPlayer(), event.getBlock().getWorld(), Protection.EDITS)) cancel(event); }
+    public void onPlace(BlockPlaceEvent event) { if (locked(event.getPlayer()) || guarded(event.getPlayer(), event.getBlock().getWorld(), Protection.EDITS)) deny(event, event.getPlayer()); }
 
     @EventHandler(priority = EventPriority.LOWEST)
-    public void onBucket(PlayerBucketEmptyEvent event) { if (locked(event.getPlayer()) || guarded(event.getPlayer(), event.getBlock().getWorld(), Protection.EDITS)) cancel(event); }
+    public void onBucket(PlayerBucketEmptyEvent event) { if (locked(event.getPlayer()) || guarded(event.getPlayer(), event.getBlock().getWorld(), Protection.EDITS)) deny(event, event.getPlayer()); }
 
     @EventHandler(priority = EventPriority.LOWEST)
-    public void onBucketFill(PlayerBucketFillEvent event) { if (locked(event.getPlayer()) || guarded(event.getPlayer(), event.getBlock().getWorld(), Protection.EDITS)) cancel(event); }
+    public void onBucketFill(PlayerBucketFillEvent event) { if (locked(event.getPlayer()) || guarded(event.getPlayer(), event.getBlock().getWorld(), Protection.EDITS)) deny(event, event.getPlayer()); }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onHanging(HangingPlaceEvent event) {
@@ -185,10 +195,10 @@ final class WorldsListener implements Listener {
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
-    public void onClick(InventoryClickEvent event) { if (event.getWhoClicked() instanceof Player player && locked(player)) cancel(event); }
+    public void onClick(InventoryClickEvent event) { if (event.getWhoClicked() instanceof Player player && locked(player)) deny(event, player); }
 
     @EventHandler(priority = EventPriority.LOWEST)
-    public void onDrag(InventoryDragEvent event) { if (event.getWhoClicked() instanceof Player player && locked(player)) cancel(event); }
+    public void onDrag(InventoryDragEvent event) { if (event.getWhoClicked() instanceof Player player && locked(player)) deny(event, player); }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onSwap(PlayerSwapHandItemsEvent event) { if (locked(event.getPlayer())) cancel(event); }

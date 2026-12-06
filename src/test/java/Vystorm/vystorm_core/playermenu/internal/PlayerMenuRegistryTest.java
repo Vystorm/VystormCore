@@ -142,12 +142,12 @@ class PlayerMenuRegistryTest {
         assertFalse(registry.visible(registered, viewer, target));
     }
 
-    @Test void givenMoreEntriesThanFit_whenRendered_thenCappedByPriority() {
+    @Test void givenMoreEntriesThanFit_whenRendered_thenAllPagesRemainInPriorityOrder() {
         for (int i = 0; i < PlayerMenu.MAX_ENTRIES + 5; i++) registry.register(party, entry("e" + i, 100 - i));
 
         var rendered = registry.render(viewer, target);
 
-        assertEquals(PlayerMenu.MAX_ENTRIES, rendered.size());
+        assertEquals(PlayerMenu.MAX_ENTRIES + 5, rendered.size());
         assertEquals("party:e" + (PlayerMenu.MAX_ENTRIES + 4), rendered.getFirst().key());
     }
 
