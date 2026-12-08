@@ -186,5 +186,15 @@ void main() {
         vec3 second = mention ? vec3(1.0, 1.0, 0.333) : vec3(1.0, 1.0, 1.0);
         vertexColor = vec4(phase < 0.5 ? first : second, Color.a);
     }
+    // Vystorm chat look (Vystorm Core 0.83.0): tab chip backgrounds of the chat tab line in #F7C803 (unread) and
+    // #F75004 (mention or private message) pulse between two dark panel tints at the same pace as the labels.
+    if (vystormHud.r == 247 && ((vystormHud.g == 200 && vystormHud.b == 3) || (vystormHud.g == 80 && vystormHud.b == 4)) && Color.a > 0.0) {
+        bool mention = vystormHud.b == 4;
+        float ticks = GameTime * 24000.0;
+        float phase = mod(floor(ticks / (mention ? 5.0 : 10.0)), 2.0);
+        vec3 first = mention ? vec3(0.333, 0.110, 0.086) : vec3(0.208, 0.235, 0.290);   // #551C16 / #353C4A (the normal chip)
+        vec3 second = mention ? vec3(0.588, 0.188, 0.114) : vec3(0.478, 0.369, 0.118);  // #96301D / #7A5E1E
+        vertexColor = vec4(phase < 0.5 ? first : second, Color.a);
+    }
 #endif
 }

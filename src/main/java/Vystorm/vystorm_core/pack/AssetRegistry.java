@@ -63,6 +63,17 @@ public final class AssetRegistry {
             throw new IllegalArgumentException("Path " + path + " is outside the registered namespaces " + namespaces);
     }
 
+    /** Removes one module of {@code owner}; false when it is not registered or belongs to another plugin. @since 0.83.0 */
+    public synchronized boolean unregister(Plugin owner, String moduleId) {
+        String id = moduleId.toLowerCase(Locale.ROOT);
+        Module module = modules.get(id);
+        if (module == null || module.owner() != owner) return false;
+        modules.remove(id);
+        module.namespaces().forEach(namespaceOwner::remove);
+        revision++;
+        return true;
+    }
+
     public synchronized void unregisterAll(Plugin owner) {
         modules.values().removeIf(module -> {
             if (module.owner() != owner) return false;

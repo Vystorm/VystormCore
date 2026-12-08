@@ -2127,6 +2127,7 @@ Capability names are strings in `CoreApi.Capability` (use the constants, e.g. `C
 | `MENU_EXPLORER` | `menu-explorer` | 0.26.5 | `_uiMethods.menu.MenuExplorer.open`, `_uiMethods.autoGui.GuiInteface.menuEntries` |
 | `MENU_HISTORY_CLEAR` | `menu-history-clear` | 0.49.0 | `_uiMethods.menu.MenuExplorer.clearRecent` |
 | `MENU_ACCESS_DIAGNOSTICS` | `menu-access-diagnostics` | 0.26.5 | `_uiMethods.autoGui.GuiInteface.inspectMenus`, `_uiMethods.autoGui.GuiInteface.menuAccessReason`, `_uiMethods.autoGui.GuiInteface.menuRequiredPermission` |
+| `CHAT_LOOK` | `chat-look` | 0.83.0 | `chat.ChatLook.enable`, `disable`, `shows`, `bar`, `chip`, `chipWidth`, `space`: Vystorm look for the vanilla chat |
 | `CHAT_CHANNELS` | `chat-channels` | 0.26.6 | `chat.ChatChannels.tag`, `chat.ChatChannels.send`: tag ordinary chat; callers select recipients |
 | `ONBOARDING` | `onboarding` | 0.26.5 | `_uiMethods.tutorial.CoreOnboarding.markFeature` |
 | `ROUTINE_MESSAGES` | `routine-messages` | 0.26.5 | `_uiMethods.notifications.RoutineMessages.send` |
@@ -5868,6 +5869,22 @@ prevents all delivery; modified content is delivered after a fresh sender permis
 this event or block the command: command-based trade chat is not `AsyncChatEvent` or signed player chat. The command
 also follows normal Bukkit command dispatch/preprocess rules. There is no new persistent chat store or provider registry.
 VystormParties 1.4.5 tags its existing authorized party/spying recipients; Core does not duplicate party membership.
+
+## Chat look (0.83.0)
+
+`chat.ChatLook` gives the vanilla chat the Vystorm look. A chat plugin calls `ChatLook.enable(plugin, onChange)` once
+(server thread); unless `screens.chat-look` is false, Core adds the pack module `vystorm_chat` and the personal setting
+"Vystorm chat look" (`onChange` runs when a player switches it). The module replaces `core/gui.vsh` and `gui.fsh`: plain
+black fills at the exact places of the chat line backgrounds (default chat scale and line spacing) and of the input field
+are drawn as a Vystorm panel; every other GUI fill keeps its vanilla colour. Text parts, only for players where
+`ChatLook.shows(player)` is true (pack with the module loaded, setting on):
+
+- `Component bar(TextColor)`: a 2 px bar over the full line height at the start of the line; put it first, the text follows `BAR_ADVANCE` (4) px later.
+- `Component chip(Component label, int labelWidth, Chip state)`: a chip background `chipWidth(labelWidth)` px wide behind
+  the label; `Chip.NORMAL`, `SELECTED`, `UNREAD` and `MENTION` (the last two pulse).
+- `Component space(int px)`: positive or negative space in the same font.
+
+`ChatLook.disable(plugin)` removes the module again (plugin switch off).
 
 
 ## Visuals (0.29.0)

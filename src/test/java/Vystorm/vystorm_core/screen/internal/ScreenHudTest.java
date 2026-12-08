@@ -36,6 +36,9 @@ class ScreenHudTest {
         boolean hookable = true, sendable = true;
         @Override public boolean gameMode(Player player, int id) { if (!sendable) return false; sent.add(id); return true; }
         @Override public boolean listen(Player player, Runnable key) { if (!hookable) return false; attackKey = key; return true; }
+        final List<String> chat = new ArrayList<>();
+        @Override public void holdChat(Player player) { chat.add("hold"); }
+        @Override public void releaseChat(Player player) { chat.add("release"); }
     }
 
     @BeforeEach void setUp() {
@@ -66,6 +69,24 @@ class ScreenHudTest {
         assertFalse(runtime.hudHidden(model.player));
         verify(model.player).setAllowFlight(false);   // the server's own abilities packet again
         verify(model.player, never()).setGameMode(any());
+    }
+
+    @Test void givenPinnedScreen_whenOpenedReplacedAndClosed_thenChatIsHeldOnceAndReleasedAtTheClose() {
+        PaperPlayerModel model = new PaperPlayerModel(world);
+        runtime.open(core, model.player, spec("test:a"));
+        assertEquals(List.of("hold"), client.chat);
+        runtime.open(core, model.player, spec("test:b"));
+        assertEquals(List.of("hold"), client.chat, "a replacing screen keeps the hold");
+        runtime.close(model.player, ScreenInput.Reason.PLAYER);
+        assertEquals(List.of("hold", "release"), client.chat);
+    }
+
+    @Test void givenSettingOff_whenOpened_thenChatIsNotHeld() {
+        enabled.set(false);
+        PaperPlayerModel model = new PaperPlayerModel(world);
+        runtime.open(core, model.player, spec("test:a"));
+        runtime.close(model.player, ScreenInput.Reason.PLAYER);
+        assertTrue(client.chat.isEmpty());
     }
 
     @Test void givenHideHudSetting_whenReadingScreenProjection_thenFovFollowsSetting() {

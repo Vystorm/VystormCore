@@ -1273,8 +1273,9 @@ public final class ScreenRuntime {
             later.accept(() -> {
                 if (!open) return;
                 // 0.74.0: the game shows "Press Left Shift to dismount" for 3 s after every mount, over the screen's
-                // footer; an empty action bar replaces that overlay at once
-                if (mount != null) Vystorm.vystorm_core.compat.PlatformCompat.sendActionBar(player, net.kyori.adventure.text.Component.empty());
+                // footer; an empty action bar replaces that overlay at once. 0.83.1: also any action bar text a plugin
+                // sent before the screen opened (further text is held back while the HUD is hidden, see ChatHold)
+                if (mount != null || hud.holds(player)) Vystorm.vystorm_core.compat.PlatformCompat.sendActionBar(player, net.kyori.adventure.text.Component.empty());
                 Location seated = player.getEyeLocation().clone();
                 seated.setYaw(anchorYaw);
                 seated.setPitch(eye.getPitch());

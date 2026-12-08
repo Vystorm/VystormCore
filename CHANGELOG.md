@@ -1,3 +1,15 @@
+## 0.83.1 - 2026-12-07
+
+- 0.83.0 was not released on its own; 0.83.1 includes it (see the 0.83.0 notes below).
+
+- Chat and action bar no longer lie over an open screen. While a screen fills the view (with the HUD hidden, screens.hide-hud), new chat lines wait and follow in their order as soon as the screen closes, or at once when the player types in chat; action bar text from plugins is not shown over the screen, and the latest one shows again when the screen closes. Chat lines that were already on screen when it opened still fade out as usual.
+
+- Fixed: the config editor (`/vadmin config`) showed an empty inventory grid under its buttons on Vystorm Screens and only about three values at a time. Since 0.77.0 every mirrored chest menu got the player's inventory below it, also this list of values, where it has nothing to do. The config editor uses the whole panel height again; other mirrored chest menus and the hub keep the inventory as before.
+
+## 0.83.0 - 2026-12-07
+
+- Vystorm look for the vanilla chat (new pack module vystorm_chat, used by Vystorm Chat 1.26.0): the chat box is drawn as a Vystorm panel (dark panel with a frame and a gold line at the bottom) instead of the black box, the chat input field gets the same panel with a gold underline, every channel line can carry a bar in its channel colour at the left edge, and the channel tab line shows its tabs as chips (selected gold, unread and mentions pulse). Only the chat's own fills are changed; inventories, menus, boss bars and the scoreboard keep their look. Server switch screens.chat-look, personal setting "Vystorm chat look". The box style applies at the default chat scale and line spacing.
+
 ## 0.82.0 - 2026-12-06
 
 - Block looks for slabs, stairs and walls: a plugin claims a look by shape (api.packages().blockLooks().claimShaped) and every orientation of its real slab, stair or wall shows its own texture, with the client physics of a real slab, stair or wall. Each shaped look takes one rarely used carrier block type (petrified oak and waxed cut copper slabs, waxed cut copper stairs, end stone brick, red nether brick and prismarine walls); real copper and petrified slabs and stairs keep their normal look. Core writes the blockstates and models into its pack.

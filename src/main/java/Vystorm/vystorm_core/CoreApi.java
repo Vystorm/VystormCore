@@ -347,6 +347,8 @@ public final class CoreApi {
         public static final String HUD_WINDOW = "hud-window";
         /** HUD dock: {@link Vystorm.vystorm_core.screen.Dock} tiles pinned per player in the hub, target view, HUD card as top tile. @since 0.82.0 */
         public static final String HUD_DOCK = "hud-dock";
+        /** Vystorm look for the vanilla chat: {@link Vystorm.vystorm_core.chat.ChatLook} (panel box, channel bars, tab chips). @since 0.83.0 */
+        public static final String CHAT_LOOK = "chat-look";
         /** {@code ScreenSession.setMap} sends only the changed rectangle of each map tile, at most {@code Screens.MAP_BYTES_PER_TICK} per viewer and tick. @since 0.72.0 */
         public static final String SCREEN_MAP_PARTIAL = "screen-map-partial";
         /** {@code ScreenSession.trackPointer} and {@code ScreenInput.Pointer}: pointer samples over a widget, at most one per tick. @since 0.72.0 */
@@ -580,6 +582,7 @@ public final class CoreApi {
         since.put(Capability.SCREENS, "0.57.0");
         since.put(Capability.HUD_WINDOW, "0.59.0");
         since.put(Capability.HUD_DOCK, "0.82.0");
+        since.put(Capability.CHAT_LOOK, "0.83.0");
         since.put(Capability.SCREEN_MAP_PARTIAL, "0.72.0");
         since.put(Capability.SCREEN_POINTER, "0.72.0");
         since.put(Capability.SCREEN_PRESS, "0.72.0");

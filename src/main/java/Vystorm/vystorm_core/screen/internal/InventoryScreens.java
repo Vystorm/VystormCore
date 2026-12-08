@@ -225,6 +225,18 @@ public final class InventoryScreens implements Listener {
 
     private static InventoryListLayout.Spec list(Inventory inventory) { return InventoryListLayout.of(inventory); }
 
+    /**
+     * Whether a mirrored menu shows the player's inventory and hotbar below it (0.77.0). The hub always does; settings
+     * lists ({@link InventoryListLayout}, the config editor) never do, because their rows are
+     * values, not item slots, and the four inventory rows took most of the list's height (fixed in 0.83.1). Every other
+     * mirrored chest follows {@code screens.player-inventory}.
+     */
+    static boolean combined(boolean hub, boolean settingsList, boolean playerInventorySetting) {
+        if (hub) return true;
+        if (settingsList) return false;
+        return playerInventorySetting;
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onOpen(InventoryOpenEvent event) {
         if (!(event.getPlayer() instanceof Player player)) return;
@@ -254,7 +266,7 @@ public final class InventoryScreens implements Listener {
         if (!packets.hide(player)) return;   // no packet hook: the chest opens normally
         Mirror mirror = new Mirror(player);
         mirror.top = top;
-        mirror.combo = core.getConfig().getBoolean("screens.player-inventory", true);
+        mirror.combo = combined(false, list(top) != null, core.getConfig().getBoolean("screens.player-inventory", true));
         mirror.owner = owner;
         mirrors.put(player.getUniqueId(), mirror);
         // the screen opens one tick later, after the server finished opening the menu
@@ -485,7 +497,7 @@ public final class InventoryScreens implements Listener {
     private InventoryScreenLayout.Result layout(Mirror mirror) {
         Player player = mirror.player;
         mirror.hub = InventoryCompat.menuHolder(mirror.top) instanceof HubScreen hub ? hub : null;
-        mirror.combo = mirror.hub != null || core.getConfig().getBoolean("screens.player-inventory",true);
+        mirror.combo = combined(mirror.hub != null, list(mirror.top) != null, core.getConfig().getBoolean("screens.player-inventory",true));
         mirror.sidebar = mirror.hub == null ? sidebar(mirror.top,player) : SidebarView.EMPTY;
         var profile = Screens.of(core).profile(player);
         return InventoryScreenLayout.withSidebar(body(mirror, profile),mirror.sidebar,profile);

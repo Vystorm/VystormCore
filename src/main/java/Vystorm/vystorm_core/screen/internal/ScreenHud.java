@@ -61,6 +61,18 @@ final class ScreenHud {
          */
         boolean listen(Player player, Runnable attackKey);
 
+        /**
+         * 0.83.1: from now on chat lines are queued and action bar text is not shown for this player (see
+         * {@link ChatHold}); only after {@link #listen} succeeded.
+         */
+        default void holdChat(Player player) { }
+
+        /** 0.83.1: the queued chat goes out in order (and a recent action bar text), then everything passes again. */
+        default void releaseChat(Player player) { }
+
+        /** 0.83.1: Core stops: every held chat goes out. */
+        default void releaseAllChat() { }
+
         Client NONE = new Client() {
             @Override public boolean gameMode(Player player, int gameTypeId) { return false; }
             @Override public boolean listen(Player player, Runnable attackKey) { return false; }
@@ -116,6 +128,7 @@ final class ScreenHud {
         try { sent = c.gameMode(player, SPECTATOR); } catch (RuntimeException | LinkageError failed) { sent = false; }
         if (!sent) { presented.remove(id); return false; }
         held.put(id, new Held(holder, flying));
+        try { c.holdChat(player); } catch (RuntimeException | LinkageError noHold) { }
         return true;
     }
 
@@ -142,6 +155,7 @@ final class ScreenHud {
         for (Player player : online) release(player);
         held.clear();
         presented.clear();
+        try { client.releaseAllChat(); } catch (RuntimeException | LinkageError noHold) { }
     }
 
     /**
@@ -160,6 +174,7 @@ final class ScreenHud {
         UUID id = player.getUniqueId();
         held.remove(id);
         presented.remove(id);
+        try { client.releaseChat(player); } catch (RuntimeException | LinkageError noHold) { }
         boolean online;
         try { online = player.isOnline(); } catch (RuntimeException | LinkageError unknown) { online = true; }
         if (!online) return;   // a rejoin sends the real game mode in the login packet
@@ -189,6 +204,8 @@ final class ScreenHud {
         static final List<String> ATTACK_KEY = List.of("ServerboundSpectatorActionPacket");
 
         private final Map<UUID, Runnable> listeners = new ConcurrentHashMap<>();
+        /** 0.83.1: the tap of every hooked player, for holding chat. */
+        private final Map<UUID, Tap> taps = new ConcurrentHashMap<>();
         private volatile Object changeGameMode;
         private volatile Constructor<?> eventPacket;
         private volatile boolean broken;
@@ -228,25 +245,30 @@ final class ScreenHud {
             try {
                 Channel channel = channel(player);
                 listeners.put(id, attackKey);
-                if (channel.pipeline().get(HANDLER) != null) return true;
-                channel.pipeline().addBefore("packet_handler", HANDLER, new ChannelDuplexHandler() {
-                    @Override public void channelRead(ChannelHandlerContext context, Object packet) throws Exception {
-                        if (ATTACK_KEY.contains(packet.getClass().getSimpleName())) {
-                            Runnable r = listeners.get(id);
-                            if (r != null) { try { r.run(); } catch (RuntimeException ignored) { } }
-                        }
-                        super.channelRead(context, packet);
-                    }
-                    @Override public void channelInactive(ChannelHandlerContext context) throws Exception {
-                        listeners.remove(id);
-                        super.channelInactive(context);
-                    }
-                });
+                if (channel.pipeline().get(HANDLER) instanceof Tap tap && taps.get(id) == tap) return true;
+                if (channel.pipeline().get(HANDLER) != null) channel.pipeline().remove(HANDLER);   // left by an earlier Core
+                Tap tap = new Tap(channel.eventLoop(), () -> listeners.get(id), () -> { listeners.remove(id); taps.remove(id); });
+                channel.pipeline().addBefore("packet_handler", HANDLER, tap);
+                taps.put(id, tap);
                 return true;
             } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
                 listeners.remove(id);
                 return false;
             }
+        }
+
+        @Override public void holdChat(Player player) {
+            Tap tap = taps.get(player.getUniqueId());
+            if (tap != null) tap.hold();
+        }
+
+        @Override public void releaseChat(Player player) {
+            Tap tap = taps.get(player.getUniqueId());
+            if (tap != null) tap.release();
+        }
+
+        @Override public void releaseAllChat() {
+            for (Tap tap : taps.values()) tap.release();
         }
 
         private static Channel channel(Player player) throws ReflectiveOperationException {
@@ -268,4 +290,98 @@ final class ScreenHud {
             throw new NoSuchFieldException(object.getClass().getName() + "." + name);
         }
     }
+
+    /**
+     * The handler in one player's connection: turns the spectator attack key into a left click and, while a screen
+     * holds it (0.83.1), keeps chat and action bar text back ({@link ChatHold}). Everything that touches the hold runs
+     * on the channel's event loop, so queued chat leaves in exactly the order it came.
+     */
+    static final class Tap extends ChannelDuplexHandler {
+        private final java.util.function.Supplier<Runnable> attackKey;
+        private final Runnable gone;
+        private final java.util.function.LongSupplier clock;
+        private final io.netty.util.concurrent.EventExecutor loop;
+        private volatile ChannelHandlerContext context;
+        /** Read and written on the event loop only. */
+        private ChatHold hold;
+
+        Tap(io.netty.util.concurrent.EventExecutor loop, java.util.function.Supplier<Runnable> attackKey, Runnable gone) {
+            this(loop, attackKey, gone, System::currentTimeMillis);
+        }
+
+        /** {@code loop}: the channel's event loop (the handler's context arrives on it later than this handler). */
+        Tap(io.netty.util.concurrent.EventExecutor loop, java.util.function.Supplier<Runnable> attackKey, Runnable gone, java.util.function.LongSupplier clock) {
+            this.loop = loop;
+            this.attackKey = attackKey;
+            this.gone = gone;
+            this.clock = clock;
+        }
+
+        @Override public void handlerAdded(ChannelHandlerContext context) { this.context = context; }
+
+        /** Starts holding (any thread); packets already on their way before this pass. */
+        void hold() { onLoop(() -> { if (hold == null) hold = new ChatHold(); }); }
+
+        /** Stops holding (any thread): the queue goes out in order, after every packet written before this call. */
+        void release() {
+            onLoop(() -> {
+                ChatHold h = hold;
+                hold = null;
+                if (h != null) send(h.release(clock.getAsLong()));
+            });
+        }
+
+        boolean holding() { return hold != null; }
+
+        private void onLoop(Runnable task) {
+            if (loop.inEventLoop()) task.run();
+            else { try { loop.execute(task); } catch (RuntimeException rejected) { } }
+        }
+
+        /** Writes held packets towards the client (past this handler), with their own promise where they kept one. */
+        private void send(List<ChatHold.Held> packets) {
+            ChannelHandlerContext c = context;
+            if (c == null || packets.isEmpty()) return;
+            for (ChatHold.Held held : packets) {
+                if (held.promise() instanceof io.netty.channel.ChannelPromise promise) c.write(held.packet(), promise);
+                else c.write(held.packet(), c.voidPromise());
+            }
+            c.flush();
+        }
+
+        @Override public void write(ChannelHandlerContext context, Object packet, io.netty.channel.ChannelPromise promise) throws Exception {
+            ChatHold h = hold;
+            if (h != null) {
+                java.util.List<List<ChatHold.Held>> early = new java.util.ArrayList<>(1);
+                boolean held;
+                try { held = h.offer(packet, promise, clock.getAsLong(), early::add); }
+                catch (RuntimeException failed) { held = false; }
+                for (List<ChatHold.Held> batch : early) send(batch);
+                if (held) {
+                    if (ChatHold.kind(packet) != ChatHold.Kind.CHAT) promise.trySuccess();   // a hidden bar is done
+                    return;
+                }
+            }
+            super.write(context, packet, promise);
+        }
+
+        @Override public void channelRead(ChannelHandlerContext context, Object packet) throws Exception {
+            if (ATTACK_KEY_PACKETS.contains(packet.getClass().getSimpleName())) {
+                Runnable r = attackKey.get();
+                if (r != null) { try { r.run(); } catch (RuntimeException ignored) { } }
+            }
+            ChatHold h = hold;
+            if (h != null && ChatHold.chatInput(packet)) send(h.chatUsed());
+            super.channelRead(context, packet);
+        }
+
+        @Override public void channelInactive(ChannelHandlerContext context) throws Exception {
+            hold = null;   // the client is gone: nothing left to show
+            gone.run();
+            super.channelInactive(context);
+        }
+    }
+
+    /** Simple names of the packet a local spectator sends for the attack key (26.x). */
+    static final List<String> ATTACK_KEY_PACKETS = Live.ATTACK_KEY;
 }

@@ -395,8 +395,14 @@ screens:
   # told it is in spectator mode, so it draws no hotbar, hearts, food, XP bar, hand or held item over the screen. The
   # server keeps the real game mode (no flying, no walking through blocks, inventory and damage unchanged); closing the
   # screen, a rejoin, a respawn and a world change give the game its real mode back. Left clicks then arrive as a
-  # spectator's "attack key" packet, which Core reads from the connection. false = the HUD stays visible over screens.
+  # spectator's "attack key" packet, which Core reads from the connection. 0.83.1: chat lines that arrive meanwhile wait
+  # and follow in order when the screen closes (at once when the player types in chat), and action bar text is not
+  # shown over the screen. false = the HUD, chat and action bar stay visible over screens.
   hide-hud: true
+  # 0.83.0: Vystorm look for the vanilla chat when a chat plugin asks for it (Vystorm Chat): the chat box and input
+  # field as a Vystorm panel, channel bars and tab chips (pack module vystorm_chat). Players switch bars and chips off in
+  # their personal settings. false = the module is never added and the chat stays vanilla.
+  chat-look: true
   # 0.71.1: Vystorm Core 0.71.0 and older could leave a player invisible for good (a screen opened in spectator mode or
   # under an invisibility potion). Such players are named in the console at join, admins among them get a chat line,
   # and /vadmin visible <player> makes them visible. true = every player who joins invisible without an invisibility

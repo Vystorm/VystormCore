@@ -66,6 +66,23 @@ class InventoryListLayoutTest {
     }
 
     @Test
+    void givenSettingsList_whenMirrored_thenNoPlayerInventoryAndTheListFillsThePanel() {
+        // 0.83.1 regression: the config editor got the 0.77.0 inventory rows below its list and showed only 3 values
+        assertFalse(InventoryScreens.combined(false, true, true), "a settings list never gets the player's inventory");
+        assertFalse(InventoryScreens.combined(false, true, false));
+        assertTrue(InventoryScreens.combined(true, false, false), "the hub always shows the inventory");
+        assertTrue(InventoryScreens.combined(false, false, true), "other mirrored chests follow screens.player-inventory");
+        assertFalse(InventoryScreens.combined(false, false, false));
+
+        InventoryScreenLayout.Result r = layout(spec(4, 10), ScreenProfile.DEFAULT, 0);
+        assertTrue(r.layout().widgets().stream().noneMatch(w -> w.id().equals("inventory-line") || w.id().equals("hotbar-line")),
+                "no inventory grid under the button bar");
+        String hint = ScreenListLayout.plain(r.hint());
+        int shown = Integer.parseInt(hint.replaceAll(".*1 to (\\d+) of.*", "$1"));
+        assertTrue(shown >= 8, "the list uses the panel height: " + hint);
+    }
+
+    @Test
     void givenRegisteredMenu_whenAsked_thenItsSpecElseNull() {
         Object menu = new Object();
         assertNull(InventoryListLayout.of(menu));
