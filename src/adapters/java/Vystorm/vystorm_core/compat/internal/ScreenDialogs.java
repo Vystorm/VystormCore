@@ -12,6 +12,7 @@ import Vystorm.vystorm_core.screen.ScreenSession;
 import Vystorm.vystorm_core.screen.ScreenSpec;
 import Vystorm.vystorm_core.screen.ScreenWidget;
 import Vystorm.vystorm_core.screen.Screens;
+import Vystorm.vystorm_core.screen.internal.ScreenProfiles;
 import Vystorm.vystorm_core.screen.internal.ScreenRuntime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -41,6 +42,10 @@ public final class ScreenDialogs implements Vystorm.vystorm_core._uiMethods.dial
     };
     private final Vystorm.vystorm_core._uiMethods.dialog.DialogInterface delegate;
     private final Map<UUID, ScreenSession> open = new HashMap<>();
+    /** 0.84.0: the tooltip shown in the hint area of a player's open dialog screen (plain text, null = idle line). */
+    private final Map<UUID, String> hints = new HashMap<>();
+    /** 0.84.0: the tooltip of the button just clicked; the next dialog keeps showing it when it has the same tooltip (a toggled row). */
+    private final Map<UUID, String> carried = new HashMap<>();
 
     public ScreenDialogs(Vystorm.vystorm_core._uiMethods.dialog.DialogInterface delegate) { this.delegate = delegate; }
 
@@ -147,7 +152,7 @@ public final class ScreenDialogs implements Vystorm.vystorm_core._uiMethods.dial
             }
             case TEXT -> { type(player, request, values, input); return; }
         }
-        if (session.isOpen()) session.setLayout(layout(Screens.of(Vystorm.vystorm_core.main.getPlugin()).profile(player), player, request, values));
+        if (session.isOpen()) session.setLayout(layout(Screens.of(Vystorm.vystorm_core.main.getPlugin()).profile(player), player, request, values, hints.get(player.getUniqueId())));
     }
 
     /** Typing happens in a one-field Paper dialog (a screen cannot read keys); afterwards the screen shows the value. */
@@ -175,6 +180,7 @@ public final class ScreenDialogs implements Vystorm.vystorm_core._uiMethods.dial
 
     private void closeScreen(UUID id) {
         ScreenSession session = open.remove(id);
+        hints.remove(id);
         if (session != null && session.isOpen()) session.close();
     }
 
@@ -185,10 +191,30 @@ public final class ScreenDialogs implements Vystorm.vystorm_core._uiMethods.dial
         Plugin core = Vystorm.vystorm_core.main.getPlugin();
         Screens screens = Screens.of(core);
         boolean[] handled = { false };
-        ScreenSpec spec = ScreenSpec.builder("vystorm_core:dialog", layout(screens.profile(player), player, request, values))
+        UUID uuid = player.getUniqueId();
+        String carriedTip = carried.remove(uuid);
+        String start = carriedTip != null && request.buttons().stream().anyMatch(b -> carriedTip.equals(tooltip(b, player))) ? carriedTip : null;
+        if (start == null) hints.remove(uuid); else hints.put(uuid, start);
+        // a reopened screen puts the pointer back to the view centre and reports that row at once: keep the toggled
+        // row's text over that first, unmoved hover (within a second of opening)
+        long[] keepUntil = { start == null ? 0 : System.nanoTime() + 1_000_000_000L };
+        ScreenSpec spec = ScreenSpec.builder("vystorm_core:dialog", layout(screens.profile(player), player, request, values, start))
                 .onInput((session, input) -> {
+                    if (input instanceof ScreenInput.Hover hover) {
+                        // 0.84.0: the hovered button's tooltip goes into the hint area; it stays until another one is hovered
+                        if (keepUntil[0] != 0) {
+                            boolean early = System.nanoTime() < keepUntil[0];
+                            keepUntil[0] = 0;
+                            if (early) return;
+                        }
+                        String tip = hoveredTooltip(request, hover.widgetId(), player);
+                        if (tip == null || tip.equals(hints.get(uuid)) || !session.isOpen()) return;
+                        hints.put(uuid, tip);
+                        session.setLayout(layout(screens.profile(player), player, request, values, tip));
+                        return;
+                    }
                     if (input instanceof ScreenInput.Closed) {
-                        open.remove(player.getUniqueId(), session);
+                        if (open.remove(player.getUniqueId(), session)) hints.remove(uuid);
                         if (!handled[0]) { handled[0] = true; run(request.cancel()); }
                         return;
                     }
@@ -211,6 +237,8 @@ public final class ScreenDialogs implements Vystorm.vystorm_core._uiMethods.dial
                     session.close();
                     if (!request.valid().test(player)) return;
                     DialogButton button = request.buttons().get(index);
+                    String tip = tooltip(button, player);
+                    if (tip != null) carried.put(uuid, tip); else carried.remove(uuid);
                     button.action().accept(player, values.isEmpty() ? EMPTY : response(values));
                 })
                 .build();
@@ -221,6 +249,47 @@ public final class ScreenDialogs implements Vystorm.vystorm_core._uiMethods.dial
                 new Vystorm.vystorm_core.screen.internal.ScreenRuntime.Origin(key, p -> { if (request.valid().test(p)) open(core, p, request); }, false)).opened()) return false;
         screens.session(player).ifPresent(session -> open.put(player.getUniqueId(), session));
         return true;
+    }
+
+    /** The plain tooltip of a button, null without one. */
+    static String tooltip(DialogButton button, Player player) {
+        if (button.tooltip() == null) return null;
+        String text = plain(button.tooltip(), player).strip();
+        return text.isEmpty() ? null : text;
+    }
+    /** The tooltip of the hovered widget when it is a dialog button ({@code b<index>}) with one. */
+    static String hoveredTooltip(Vystorm.vystorm_core.compat.dialog.DialogRequest request, String widgetId, Player player) {
+        if (widgetId == null || !widgetId.matches("b[0-9]{1,4}")) return null;
+        int index = Integer.parseInt(widgetId.substring(1));
+        return index < request.buttons().size() ? tooltip(request.buttons().get(index), player) : null;
+    }
+    /** True when any button carries a tooltip: only then the dialog reserves its hint area. */
+    static boolean hasTooltips(Vystorm.vystorm_core.compat.dialog.DialogRequest request) {
+        return request.buttons().stream().anyMatch(b -> b.tooltip() != null);
+    }
+    /** The viewer's framebuffer pixel step for text measuring; 0 without a player or Core (tests). */
+    private static double pixelStep(Player player) {
+        if (player == null) return 0;
+        try {
+            Plugin core = Vystorm.vystorm_core.main.getPlugin();
+            return core == null ? 0 : ScreenProfiles.terminalPixelStep(core, player, ScreenRuntime.hideHudEnabled());
+        }
+        catch (RuntimeException | LinkageError unknown) { return 0; }
+    }
+    /** Lines of the hint area under the buttons (0.84.0). */
+    static final int HINT_LINES = 4;
+    /** The hint area's lines: the tooltip wrapped to the width, at most {@link #HINT_LINES} (the last one ends in "…" when cut). */
+    static List<String> hintLines(String text, double width, double lineHeight) { return hintLines(text, width, lineHeight, 0); }
+    static List<String> hintLines(String text, double width, double lineHeight, double pixelStep) {
+        List<String> lines = new ArrayList<>(wrap(text, width, lineHeight, pixelStep));
+        lines.removeIf(String::isBlank);
+        if (lines.size() <= HINT_LINES) return lines;
+        List<String> out = new ArrayList<>(lines.subList(0, HINT_LINES));
+        String last = out.get(HINT_LINES - 1);
+        double limit = width * WRAP_SHARE;
+        while (!last.isEmpty() && measure(last + "…", lineHeight, pixelStep) > limit) last = last.substring(0, last.length() - 1);
+        out.set(HINT_LINES - 1, last.stripTrailing() + "…");
+        return out;
     }
 
     private static void run(Runnable action) { if (action != null) action.run(); }
@@ -243,6 +312,15 @@ public final class ScreenDialogs implements Vystorm.vystorm_core._uiMethods.dial
     }
 
     static ScreenLayout layout(ScreenProfile profile, Player player, Vystorm.vystorm_core.compat.dialog.DialogRequest request, Map<String, Object> values) {
+        return layout(profile, player, request, values, null);
+    }
+
+    /**
+     * {@code hint}: the tooltip shown in the hint area (plain text), null for the idle line. Dialogs without any tooltip
+     * get no hint area and keep the layout of before 0.84.0.
+     */
+    static ScreenLayout layout(ScreenProfile profile, Player player, Vystorm.vystorm_core.compat.dialog.DialogRequest request, Map<String, Object> values,
+                               String hint) {
         int columns = Math.max(1, Math.min(4, request.columns()));
         int rows = (request.buttons().size() + columns - 1) / columns;
         int fields = values.isEmpty() ? 0 : request.inputs().size();
@@ -250,7 +328,10 @@ public final class ScreenDialogs implements Vystorm.vystorm_core._uiMethods.dial
         double fieldsUnit = fields == 0 ? 0 : fields * (fieldUnit + gapUnit) + 0.01;
         double buttonsUnit = rows * (buttonUnit + gapUnit);
         // Reserve the header, separator and footer spacing, all controls, and one body line if needed.
-        double fixedUnit = 0.1 + 0.03 + fieldsUnit + 0.02 + buttonsUnit + 0.03;
+        boolean hinted = hasTooltips(request);
+        double pixelStep = pixelStep(player);
+        double hintUnit = hinted ? 0.02 + HINT_LINES * lineUnit * 1.15 : 0;
+        double fixedUnit = 0.1 + 0.03 + fieldsUnit + 0.02 + buttonsUnit + 0.03 + hintUnit;
         double bodyGap = request.body().isEmpty() ? 0 : 0.02;
         double minHeight = fixedUnit + bodyGap + (request.body().isEmpty() ? 0 : lineUnit * 1.15);
         double maxH = profile.viewHeight() * 0.85, maxW = profile.viewWidth() * 0.85;
@@ -274,7 +355,7 @@ public final class ScreenDialogs implements Vystorm.vystorm_core._uiMethods.dial
                 @SuppressWarnings("deprecation") String name = meta != null && meta.hasDisplayName() ? org.bukkit.ChatColor.stripColor(meta.getDisplayName()) : body.item().getType().name().toLowerCase().replace('_', ' ');
                 lines.add("• " + name);
             } else {
-                lines.addAll(wrap(plain(body.contents(), player), textW, line));
+                lines.addAll(wrap(plain(body.contents(), player), textW, line, pixelStep));
             }
         }
         double available = maxH - (fixedUnit + bodyGap) * s;
@@ -332,20 +413,53 @@ public final class ScreenDialogs implements Vystorm.vystorm_core._uiMethods.dial
             widgets.add(ScreenWidget.button("b" + i, margin + c * (bw + gap), y + r * (bh + gap), bw, bh,
                     Component.text(plain(button.label(), player))).withTextHeight(0.034 * s));
         }
-        double h = y + buttonsH + 0.03 * s;
+        double end = y + buttonsH;
+        if (hinted) {
+            // 0.84.0: a fixed block of lines under the buttons, so hovering never changes the frame size
+            widgets.add(ScreenWidget.fill("hline", 0, end + 0.004 * s, w, 0.004 * s, 0xFF343B47));
+            boolean idle = hint == null || hint.isBlank();
+            String text = idle ? plain(Localization.get().core().component(player, "menu.screen.hover-hint"), player) : hint;
+            double hy = end + 0.02 * s;
+            List<String> shown = hintLines(text, textW, line, pixelStep);
+            for (int k = 0; k < shown.size(); k++)
+                widgets.add(ScreenWidget.label("h" + k, margin, hy + k * line * 1.15, textW, line,
+                        Component.text(shown.get(k)).color(TextColor.color(idle ? 0x8A93A3 : 0xE6D9A8))).withAlign(ScreenWidget.Align.START));
+            end += hintUnit * s;
+        }
+        double h = end + 0.03 * s;
         return new ScreenLayout(w, h, widgets);
     }
 
+    /**
+     * Share of the label width a wrapped line may fill. The renderer pads labels and snaps the text scale to whole
+     * framebuffer pixels (it can round up), so a line filled to 100 % by this estimate was ellipsized in the client
+     * ("menus and admin tools alrea…" in the setup intro, 0.84.0).
+     */
+    static final double WRAP_SHARE = 0.94;
+
     /** Word wrap by the default font's widths; keeps the text's own line breaks. */
-    static List<String> wrap(String text, double width, double lineHeight) {
-        double perPx = (1.0 / 40) * (lineHeight / 0.25 * 0.8);
+    static List<String> wrap(String text, double width, double lineHeight) { return wrap(text, width, lineHeight, 0); }
+
+    /**
+     * Width of a body line in panel units. With the viewer's framebuffer pixel step (0.84.0) it is measured at the
+     * snapped text scale the runtime really draws: on a 720 px window the scale snaps up by a third, and lines wrapped
+     * by the unsnapped estimate were cut ("Choose which ones shoul…").
+     */
+    static double measure(String text, double lineHeight, double pixelStep) {
+        if (pixelStep > 0) return ScreenRuntime.naturalTextWidth(text, lineHeight, pixelStep);
+        return ScreenRuntime.textWidth(text) * (1.0 / 40) * (lineHeight / 0.25 * 0.8);
+    }
+
+    /** {@code pixelStep}: the viewer's framebuffer pixel step, 0 if unknown (then the unsnapped estimate). */
+    static List<String> wrap(String text, double width, double lineHeight, double pixelStep) {
+        width *= WRAP_SHARE;
         List<String> out = new ArrayList<>();
         for (String paragraph : text.split("\n", -1)) {
             if (paragraph.isBlank()) { out.add(""); continue; }
             StringBuilder current = new StringBuilder();
             for (String word : paragraph.strip().split(" ")) {
                 String candidate = current.isEmpty() ? word : current + " " + word;
-                if (ScreenRuntime.textWidth(candidate) * perPx > width && !current.isEmpty()) {
+                if (measure(candidate, lineHeight, pixelStep) > width && !current.isEmpty()) {
                     out.add(current.toString());
                     current = new StringBuilder(word);
                 } else current = new StringBuilder(candidate);

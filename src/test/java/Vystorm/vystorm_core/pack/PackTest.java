@@ -99,7 +99,7 @@ class PackTest {
         assertEquals("base", zip.get("assets/minecraft/shaders/core/text.vsh"));
         assertEquals("new", zip.get("vystorm_26_3/assets/minecraft/shaders/core/text.vsh"));
         assertEquals("{\"pack\":{\"min_format\":88,\"max_format\":" + PackBuilder.MAX_FORMAT + ",\"description\":\"Vystorm\"},"
-                + "\"overlays\":{\"entries\":[{\"min_format\":97,\"max_format\":" + PackBuilder.MAX_FORMAT + ",\"directory\":\"vystorm_26_3\"}]}}",
+                + "\"overlays\":{\"entries\":[{\"min_format\":97,\"max_format\":103,\"directory\":\"vystorm_26_3\"}]}}",
                 zip.get("pack.mcmeta"));
     }
 

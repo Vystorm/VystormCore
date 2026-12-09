@@ -142,6 +142,24 @@ class ScreenDrawOrderTest {
         assertTrue(background > section && section > box && box > label, background + " > " + section + " > " + box + " > " + label);
     }
 
+    @Test void givenFloatingScreen_whenBoxesOverlap_thenEachLayerHasItsOwnDepth() {
+        // /screen classic on: FLOATING. Until 0.84.0 every box lay at the same depth, so a button on a filled section
+        // z-fought with it (diagonal half-quads in the client, worse at an angle and under Iris)
+        ScreenRuntime classic = new ScreenRuntime(core, fake, System::currentTimeMillis, p -> true, p -> true);
+        ScreenLayout layout = new ScreenLayout(1.6, 0.9, List.of(
+                ScreenWidget.fill("section", 0.8, 0.1, 0.75, 0.75, 0xFF303844),
+                ScreenWidget.button("on", 1.0, 0.3, 0.3, 0.1, "On section")));
+        assertEquals(ScreenSpec.Mode.FLOATING, classic.open(core, player(), ScreenSpec.builder("test:floating", layout)
+                .onInput((s, i) -> { }).fallback(p -> { }).build()).mode());
+        // FLOATING has no backdrop: background, section box, button box, button label (pointer may follow)
+        float background = last(texts.get(0)).getTranslation().z, section = last(texts.get(1)).getTranslation().z;
+        float box = last(texts.get(2)).getTranslation().z, label = last(texts.get(3)).getTranslation().z;
+        // the display faces the viewer along +z: later layers lie nearer, by more than float noise at 2.5 blocks
+        assertTrue(background < section && section < box && box < label, background + " < " + section + " < " + box + " < " + label);
+        assertTrue(section - background >= 0.002 && box - section >= 0.002 && label - box >= 0.002, "layer gaps of a few millimetres");
+        assertTrue(label < 0.01, "labels stay behind the item icons (0.01)");
+    }
+
     @Test void givenOverlaps_whenLayered_thenEachWidgetLiesAboveWhatIsBelowIt() {
         int[][] layers = ScreenGeometry.layers(
                 List.of(new double[] { 0, 0, 1, 1 }, new double[] { 0.1, 0.1, 0.2, 0.2 }, new double[] { 1, 0, 1, 1 }, new double[] { 0.15, 0.15, 0.1, 0.1 }),

@@ -3,9 +3,10 @@ package Vystorm.vystorm_core.packet.internal.view;
 import org.bukkit.Bukkit;
 
 /**
- * Which servers the packet view runs on: Paper and Purpur 26.2 and 26.3, Spigot 26.2 and 26.3. Everything else keeps the
- * view off ({@code supported()} false, no handler attached). Passing this check only means "worth trying": the
- * self-test with a real chunk decides. Internal: not part of the public API (moved from VystormAntiXray).
+ * Which servers the packet view runs on: Paper, Purpur and Spigot 26.2 and newer 26.x (26.4 since 0.84.0). Everything
+ * else keeps the view off ({@code supported()} false, no handler attached). Passing this check only means "worth
+ * trying": the self-test with a real chunk (the server's own codec writes and reads it) decides, so a later 26.x that
+ * changes the chunk format turns the view off by itself. Internal: not part of the public API (moved from VystormAntiXray).
  */
 public final class ViewPlatform {
     private ViewPlatform() {}
@@ -14,7 +15,7 @@ public final class ViewPlatform {
     public enum Kind { PAPER, SPIGOT, OTHER }
 
     /** The line that names what is supported (part of every "stays off" reason). */
-    public static final String SUPPORTED = "the packet view runs on Paper, Purpur and Spigot 26.2 and 26.3 only";
+    public static final String SUPPORTED = "the packet view runs on Paper, Purpur and Spigot 26.2 and newer 26.x only";
 
     /** The Minecraft version of the server ("26.3", "26.2.1", "1.20.6" ...). */
     public static String minecraft() {
@@ -40,10 +41,17 @@ public final class ViewPlatform {
 
     /** The decision itself (tested without a server). */
     static String check(Kind kind, String serverName, String mc) {
-        boolean version = mc.equals("26.2") || mc.startsWith("26.2.") || mc.equals("26.3") || mc.startsWith("26.3.");
+        boolean version = supportedVersion(mc);
         if (kind == Kind.OTHER) return SUPPORTED + " (server: " + serverName + " " + mc + ").";
         if (!version) return SUPPORTED + "; Minecraft " + mc + " is not supported (server: " + serverName + " " + mc + ").";
         return null;
+    }
+
+    /** 26.2 and every later 26.x ("26.2", "26.3.1", "26.4" ...); not 1.x, not 27. The self-test guards the format. */
+    static boolean supportedVersion(String mc) {
+        String[] parts = mc.split("\\.");
+        if (parts.length < 2 || !parts[0].equals("26")) return false;
+        try { return Integer.parseInt(parts[1]) >= 2; } catch (NumberFormatException notANumber) { return false; }
     }
 
     public static String describe() {

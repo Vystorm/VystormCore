@@ -1,0 +1,10 @@
+# Resource-pack and datapack text ships byte for byte inside generated packs; the pack hash (and the proof suite's
+# verified pack overrides) must not depend on the checkout's core.autocrlf. Every checkout gets LF.
+*.fsh  text eol=lf
+*.vsh  text eol=lf
+*.glsl text eol=lf
+*.mcmeta text eol=lf
+src/main/resources/screens/*.txt text eol=lf
+src/main/resources/hub-pack/**/*.json text eol=lf
+src/main/resources/pausemenu/**/*.json text eol=lf
+src/main/resources/block-looks-*.json text eol=lf

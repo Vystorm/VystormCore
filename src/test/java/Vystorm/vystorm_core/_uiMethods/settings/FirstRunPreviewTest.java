@@ -41,7 +41,7 @@ class FirstRunPreviewTest {
             core.when(main::getApi).thenReturn(api);
             configs.when(ConfigEditor::service).thenReturn(editor);
             var definition = new SetupDefinition(Map.of(), questions);
-            FirstRunSetup.preview(viewer, owner, definition, answers, 0);
+            FirstRunSetup.preview(viewer, owner, definition, Map.of(), answers, 0);
             shown.get().buttons().get(8).action().accept(viewer, null);
             shown.get().buttons().get(9).action().accept(viewer, null);
             shown.get().buttons().get(4).action().accept(viewer, null);

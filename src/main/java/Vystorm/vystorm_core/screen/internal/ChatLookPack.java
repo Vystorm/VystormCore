@@ -37,6 +37,9 @@ public final class ChatLookPack {
         files.put("assets/minecraft/shaders/core/gui.fsh", fsh.getBytes(StandardCharsets.UTF_8));
         files.put(ScreenShader.OVERLAY_26_3 + "/assets/minecraft/shaders/core/gui.vsh", vertexFor263(vsh).getBytes(StandardCharsets.UTF_8));
         files.put(ScreenShader.OVERLAY_26_3 + "/assets/minecraft/shaders/core/gui.fsh", fragmentFor263(fsh).getBytes(StandardCharsets.UTF_8));
+        // 26.4 (0.84.0): vanilla gui.vsh/gui.fsh now use #include like the 26.3 form; the overlays do not overlap
+        files.put(ScreenShader.OVERLAY_26_4 + "/assets/minecraft/shaders/core/gui.vsh", vertexFor263(vsh).getBytes(StandardCharsets.UTF_8));
+        files.put(ScreenShader.OVERLAY_26_4 + "/assets/minecraft/shaders/core/gui.fsh", fragmentFor263(fsh).getBytes(StandardCharsets.UTF_8));
         files.put("assets/vystorm_chat/textures/bar.png", ScreenShader.png(BAR_WIDTH, LINE));
         // chips leave the bottom row of the line free: lines stay apart and the gold bottom line of the box stays visible
         for (int i = 0; i < CHIP_PIECES; i++) files.put("assets/vystorm_chat/textures/chip" + (1 << i) + ".png", ScreenShader.band(1 << i, LINE, 0, LINE - 1));

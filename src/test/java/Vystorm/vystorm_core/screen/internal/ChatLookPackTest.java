@@ -32,6 +32,7 @@ class ChatLookPackTest {
     @Test void givenPack_thenBaseShadersOverlayShadersFontAndTexturesExist() {
         for (String path : new String[] { "assets/minecraft/shaders/core/gui.vsh", "assets/minecraft/shaders/core/gui.fsh",
                 ScreenShader.OVERLAY_26_3 + "/assets/minecraft/shaders/core/gui.vsh", ScreenShader.OVERLAY_26_3 + "/assets/minecraft/shaders/core/gui.fsh",
+                ScreenShader.OVERLAY_26_4 + "/assets/minecraft/shaders/core/gui.vsh", ScreenShader.OVERLAY_26_4 + "/assets/minecraft/shaders/core/gui.fsh",
                 "assets/vystorm_chat/font/chat.json", "assets/vystorm_chat/textures/bar.png", "assets/vystorm_chat/textures/chip128.png" })
             assertTrue(files.containsKey(path), path);
         assertFalse(files.containsKey("assets/minecraft/shaders/core/text.vsh"), "text.vsh belongs to vystorm_screens");

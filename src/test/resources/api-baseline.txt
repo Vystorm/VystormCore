@@ -10055,3 +10055,49 @@ Vystorm.vystorm_core.packet.looks.ShapedLook method instance shown(org.bukkit.bl
 Vystorm.vystorm_core.packet.looks.ShapedLook method instance toString()java.lang.String
 Vystorm.vystorm_core.packet.looks.ShapedLook method static shownState(java.lang.String,java.lang.String)java.lang.String
 Vystorm.vystorm_core.packet.looks.ShapedLook type record final
+Vystorm.vystorm_core.CoreApi$Capability field static GAMEPLAY_SETUP:java.lang.String
+Vystorm.vystorm_core._uiMethods.settings.SettingsInterface interface-method default setupHint(org.bukkit.command.CommandSender,org.bukkit.plugin.Plugin)net.kyori.adventure.text.Component
+Vystorm.vystorm_core._uiMethods.settings.SettingsInterface interface-method default setupPending(org.bukkit.plugin.Plugin)boolean
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition constructor (java.util.Map,java.util.List,Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay)
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition field static ALL:java.lang.String
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition field static NONE:java.lang.String
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition field static RECOMMENDED:java.lang.String
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method instance choice(java.lang.String,java.util.function.Function)java.util.Map
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method instance gameplay()Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method static fromResources(java.nio.file.Path)Vystorm.vystorm_core._uiMethods.settings.SetupDefinition
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay constructor (java.util.List,java.util.Map,java.util.List)
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay field static NONE:Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance declared()boolean
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance equals(java.lang.Object)boolean
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance group(java.lang.String)Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance groups()java.util.List
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance groupsOf(java.lang.String)java.util.Set
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance hashCode()int
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance inert()java.util.Map
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance inertValues()java.util.Map
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance preset(java.lang.String)Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Preset
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance presets()java.util.List
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance switches()java.util.Set
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance toString()java.lang.String
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance values(java.util.Set,java.util.function.Function)java.util.Map
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay type record final
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group constructor (java.lang.String,java.util.Map,java.util.Map,boolean,java.util.List,java.util.Map)
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group method instance description()java.util.Map
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group method instance equals(java.lang.Object)boolean
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group method instance hashCode()int
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group method instance id()java.lang.String
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group method instance inert()java.util.Map
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group method instance label()java.util.Map
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group method instance recommended()boolean
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group method instance switches()java.util.List
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group method instance toString()java.lang.String
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group type record final
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Preset constructor (java.lang.String,java.util.Map,java.util.List)
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Preset method instance equals(java.lang.Object)boolean
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Preset method instance groups()java.util.List
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Preset method instance hashCode()int
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Preset method instance id()java.lang.String
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Preset method instance label()java.util.Map
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Preset method instance toString()java.lang.String
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Preset type record final
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method static parse(java.lang.String,java.util.function.Function,java.util.function.Predicate,java.util.function.Consumer)Vystorm.vystorm_core._uiMethods.settings.SetupDefinition

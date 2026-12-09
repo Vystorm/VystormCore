@@ -18,7 +18,7 @@ import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
 
 /**
- * Version-isolated adapter for client-only chunk packets on Paper/Purpur 1.21.8 to 26.3 (Mojang mappings).
+ * Version-isolated adapter for client-only chunk packets on Paper/Purpur 1.21.8 to 26.4 (Mojang mappings).
  *
  * <p>A client-only chunk is built as a detached {@code LevelChunk} (never added to the server's chunk map, no
  * ticking, no saving): blocks go into its sections, biomes come from a {@code BiomeResolver}, the heightmaps are
@@ -27,7 +27,9 @@ import org.bukkit.entity.Player;
  * reads nothing from the server's light engine) and the sky light computed by {@link ChunkLight} is put into the
  * packet's light data. Differences between versions handled here: 26.3 made the packet and its light data records
  * ({@code lightData()}, {@code skyYMask()} instead of {@code getLightData()}, {@code getSkyYMask()}) and dropped the
- * climate sampler from {@code BiomeResolver}/{@code fillBiomesFromNoise}.
+ * climate sampler from {@code BiomeResolver}/{@code fillBiomesFromNoise}; 26.4 stores one biome per block and renamed
+ * them to {@code fillBiomes} and {@code BiomeResolver.getBiome(x, y, z)} in BLOCK coordinates (quart coordinates before),
+ * with default methods ({@code fillSection}) that the resolver proxy hands to the interface.
  *
  * <p>Everything except {@link #send} may run on any thread; the adapter itself is built on the server thread.
  */
@@ -39,6 +41,8 @@ public final class ChunkPackets {
     private final Field connection;
     private final Class<?> resolverType, typesClass;
     private final boolean resolverHasSampler;
+    /** 26.4: the resolver is asked per block ({@code getBiome}), before per quart cell ({@code getNoiseBiome}). */
+    private final boolean blockBiomes;
     private final Method encode, readableBytes, readBytes;
     private final Constructor<?> friendlyBuf;
     private final Method unpooled;
@@ -59,13 +63,19 @@ public final class ChunkPackets {
         setBlockState = section.getMethod("setBlockState", int.class, int.class, int.class, state, boolean.class);
         resolverType = nms("world.level.biome.BiomeResolver");
         Method fill = null;
-        for (Method m : chunkAccess.getMethods()) {
-            if (!m.getName().equals("fillBiomesFromNoise") || m.getParameterCount() < 1 || m.getParameterTypes()[0] != resolverType) continue;
-            if (fill == null || m.getParameterCount() < fill.getParameterCount()) fill = m;
+        for (String name : new String[] {"fillBiomesFromNoise", "fillBiomes"}) {
+            for (Method m : chunkAccess.getMethods()) {
+                if (!m.getName().equals(name) || m.getParameterCount() < 1 || m.getParameterTypes()[0] != resolverType) continue;
+                if (fill == null || m.getParameterCount() < fill.getParameterCount()) fill = m;
+            }
+            if (fill != null) break;
         }
-        if (fill == null) throw new NoSuchMethodException("ChunkAccess.fillBiomesFromNoise");
+        if (fill == null) throw new NoSuchMethodException("ChunkAccess.fillBiomesFromNoise / fillBiomes");
         fillBiomes = fill;
         resolverHasSampler = fill.getParameterCount() == 2;
+        boolean noise = hasAbstract(resolverType, "getNoiseBiome"), block = hasAbstract(resolverType, "getBiome");
+        if (noise == block) throw new NoSuchMethodException("BiomeResolver: neither getNoiseBiome nor getBiome (or both) is abstract");
+        blockBiomes = block;
         getHeightmaps = chunkAccess.getMethod("getHeightmaps");
         typesClass = nms("world.level.levelgen.Heightmap$Types");
         prime = nms("world.level.levelgen.Heightmap").getMethod("primeHeightmaps", chunkAccess, java.util.Set.class);
@@ -128,11 +138,18 @@ public final class ChunkPackets {
             cols[qz * 4 + qx] = h != null ? h : plains;
         }
         int qx0 = chunkX * 4, qz0 = chunkZ * 4;
+        int bx0 = chunkX * 16, bz0 = chunkZ * 16;
         Object resolver = Proxy.newProxyInstance(resolverType.getClassLoader(), new Class<?>[]{resolverType}, (proxy, m, args) -> {
-            if (m.getName().equals("getNoiseBiome")) {
+            if (!blockBiomes && m.getName().equals("getNoiseBiome")) {
                 int qx = Math.floorMod((Integer) args[0] - qx0, 4), qz = Math.floorMod((Integer) args[2] - qz0, 4);
                 return cols[qz * 4 + qx];
             }
+            if (blockBiomes && m.getName().equals("getBiome") && m.getParameterCount() == 3) {
+                int qx = Math.floorMod((Integer) args[0] - bx0, 16) >> 2, qz = Math.floorMod((Integer) args[2] - bz0, 16) >> 2;
+                return cols[qz * 4 + qx];
+            }
+            // 26.4 default methods (fillSection, getBiome(BlockPos)) call back into getBiome
+            if (m.isDefault()) return java.lang.reflect.InvocationHandler.invokeDefault(proxy, m, args);
             return switch (m.getName()) {
                 case "hashCode" -> System.identityHashCode(proxy);
                 case "equals" -> proxy == args[0];
@@ -152,6 +169,12 @@ public final class ChunkPackets {
         mask.or(sky.mask()); empty.or(sky.empty()); updates.addAll(sky.data());
         byte[] wire = encode(packet);
         return new Built(packet, wire.length, deflated(wire));
+    }
+
+    /** True when {@code type} declares an abstract method of that name (the one a resolver must implement). */
+    private static boolean hasAbstract(Class<?> type, String name) {
+        for (Method m : type.getMethods()) if (m.getName().equals(name) && java.lang.reflect.Modifier.isAbstract(m.getModifiers())) return true;
+        return false;
     }
 
     private void primeHeightmaps(Object chunk) {

@@ -14,16 +14,18 @@ import org.bukkit.scheduler.BukkitTask;
 /**
  * Owner-bound client-only snowy biome views. All methods require the server thread.
  * Uses vanilla snowy_plains (including its colours); never edits saved biomes or blocks.
- * Does not enable precipitation. Only Paper/Purpur 26.2 and 26.3 are supported. @since 0.33.0
+ * Does not enable precipitation. Only Paper/Purpur 26.2, 26.3 and 26.4 are supported. @since 0.33.0
  * <p>Preferred access: {@code api.packages().clientBiomes()}.
  */
 public final class ClientBiomes {
     /**
      * Minecraft versions whose biome packet and palette wire format the adapter was checked against. 26.3 keeps the
      * 26.2 format (ChunkBiomeData constructors, ChunkPos + byte array codec, unchanged PalettedContainer/palettes);
-     * only the packet ids moved, and those are resolved by the server.
+     * only the packet ids moved, and those are resolved by the server. 26.4 (0.84.0) keeps the packet and the palette
+     * classes but stores one biome per block (4096 cells, palettes up to 8 bits): the codec takes that layout from the
+     * server's biome strategy ({@code BiomeLayout}) and stays off when it cannot read it.
      */
-    static final Set<String> VERIFIED_VERSIONS = Set.of("26.2", "26.3");
+    static final Set<String> VERIFIED_VERSIONS = Set.of("26.2", "26.3", "26.4");
     private static final Map<UUID, View> VIEWS = new HashMap<>();
     private static BukkitTask task;
     private static int cursor;
@@ -74,7 +76,7 @@ public final class ClientBiomes {
     /** Core lifecycle wiring; starts one shared budgeted sender. */
     public static void initialize(Plugin core) {
         thread(); if (task != null) return;
-        if (!supported()) core.getLogger().info("Client-only biome effects unavailable: the packet codec is verified only for 26.2/26.3.");
+        if (!supported()) core.getLogger().info("Client-only biome effects unavailable: the packet codec is verified only for 26.2 to 26.4.");
         Bukkit.getPluginManager().registerEvents(new Listener() {
             @EventHandler public void quit(PlayerQuitEvent e) { VIEWS.remove(e.getPlayer().getUniqueId()); ProjectedBiomes.forget(e.getPlayer()); }
             @EventHandler public void world(PlayerChangedWorldEvent e) { VIEWS.remove(e.getPlayer().getUniqueId()); ProjectedBiomes.forget(e.getPlayer()); }

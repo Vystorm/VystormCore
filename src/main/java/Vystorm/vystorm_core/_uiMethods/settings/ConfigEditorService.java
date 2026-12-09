@@ -615,7 +615,7 @@ final class ConfigEditorService {
         return binding == null ? null : binding.config().get(path, binding.schema.get(path));
     }
     /** Writes the changes of a setup; each file is saved once. Every target is checked before anything is written. */
-    boolean applyBatch(Player player, String plugin, Map<SetupDefinition.Target, Object> changes) {
+    boolean applyBatch(CommandSender player, String plugin, Map<SetupDefinition.Target, Object> changes) {
         PluginState state = byName(plugin);
         if (state == null || !allowed(state, player)) { lang().send(player, "common.settings-gone"); return false; }
         LinkedHashMap<FileBinding, List<Map.Entry<SetupDefinition.Target, Object>>> byFile = new LinkedHashMap<>();

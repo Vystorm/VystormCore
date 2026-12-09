@@ -507,6 +507,8 @@ public final class CoreApi {
         public static final String SETTINGS_DRAFTS = "settings-drafts";
         /** @since 0.26.5 */
         public static final String SETTINGS_PROFILES = "settings-profiles";
+        /** Gameplay features start off until the first-run setup ({@code setup.yml} section {@code gameplay}), {@code /vadmin setup <plugin> <choice>}, {@code api.settings().setupPending/setupHint}. @since 0.84.0 */
+        public static final String GAMEPLAY_SETUP = "gameplay-setup";
         /** Guided, selective cross-plugin settings presets. @since 0.52.0 */
         public static final String SETUP_WIZARD = "setup-wizard";
         /** @since 0.26.5 */
@@ -583,6 +585,7 @@ public final class CoreApi {
         since.put(Capability.HUD_WINDOW, "0.59.0");
         since.put(Capability.HUD_DOCK, "0.82.0");
         since.put(Capability.CHAT_LOOK, "0.83.0");
+        since.put(Capability.GAMEPLAY_SETUP, "0.84.0");
         since.put(Capability.SCREEN_MAP_PARTIAL, "0.72.0");
         since.put(Capability.SCREEN_POINTER, "0.72.0");
         since.put(Capability.SCREEN_PRESS, "0.72.0");

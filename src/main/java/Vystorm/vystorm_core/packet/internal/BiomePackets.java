@@ -7,8 +7,12 @@ import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.NamespacedKey;
 import Vystorm.vystorm_core.visual.BlockPosition;
+import Vystorm.vystorm_core.packet.internal.wire.BiomeLayout;
 
-/** Version-isolated, read-only 26.2 adapter. Never writes a server biome or shared packet. */
+/**
+ * Version-isolated, read-only adapter (26.2 to 26.4). Never writes a server biome or shared packet. The biome cell
+ * layout (quart cells until 26.3, one biome per block on 26.4) comes from the server ({@link BiomeLayout}).
+ */
 public final class BiomePackets {
     /** Structural probe in addition to the verified wire-format version allowlist. */
     public static boolean available() { return Features.AVAILABLE; }
@@ -22,7 +26,7 @@ public final class BiomePackets {
                 data.getMethod("buffer"); data.getMethod("pos");
                 type("core.RegistryAccess").getMethod("lookupOrThrow", type("resources.ResourceKey"));
                 type("world.level.chunk.status.ChunkStatus").getField("FULL");
-                return true;
+                return BiomeLayout.problem() == null;
             } catch (ReflectiveOperationException | LinkageError unavailable) { return false; }
         }
     }
@@ -30,12 +34,15 @@ public final class BiomePackets {
     private final Method chunkHandle, dataBuffer, dataPos, send, getId, getKey, size;
     private final Object fullStatus, registry;
     private final int bits;
+    private final BiomeLayout layout;
     private final int[] winter;
     private final Map<String, Integer> biomeIds = new HashMap<>();
     public BiomePackets(World world, Set<String> excluded) throws ReflectiveOperationException {
         Class<?> chunk = type("world.level.chunk.LevelChunk"), status = type("world.level.chunk.status.ChunkStatus");
         Class<?> data = type("network.protocol.game.ClientboundChunksBiomesPacket$ChunkBiomeData");
         Class<?> reg = type("core.Registry"), idMap = type("core.IdMap");
+        layout = BiomeLayout.current();
+        if (BiomeLayout.problem() != null) throw new IllegalStateException(BiomeLayout.problem());
         Object level = world.getClass().getMethod("getHandle").invoke(world);
         Object access = type("world.level.Level").getMethod("registryAccess").invoke(level);
         Object biomeKey = type("core.registries.Registries").getField("BIOME").get(null);
@@ -83,11 +90,15 @@ public final class BiomePackets {
         Object original = dataFromChunk.newInstance(chunkHandle.invoke(chunk, fullStatus));
         if (!snowy && overrides.isEmpty()) return original;
         byte[] source = (byte[])dataBuffer.invoke(original);
-        byte[] changed = BiomePaletteCodec.remapCells(source, bits, (cell, id) -> {
+        int per = layout.perAxis(), size = layout.cellSize(), minY = chunk.getWorld().getMinHeight();
+        int baseX = chunk.getX() * 16, baseZ = chunk.getZ() * 16;
+        byte[] changed = BiomePaletteCodec.remapCells(source, bits, layout, (cell, id) -> {
             if (id < 0 || id >= winter.length) throw new IllegalArgumentException("Unknown biome ID " + id);
-            BlockPosition position = new BlockPosition(chunk.getX() * 16 + (cell & 3) * 4,
-                    chunk.getWorld().getMinHeight() + (cell >> 4) * 4,
-                    chunk.getZ() * 16 + ((cell >> 2) & 3) * 4);
+            if (overrides.isEmpty()) return snowy ? winter[id] : id;
+            // overrides are keyed by quart cells (4-block aligned) on every version; per-block cells (26.4) use theirs
+            BlockPosition position = new BlockPosition(baseX + ((cell % per) * size & ~3),
+                    minY + ((cell / (per * per)) * size & ~3),
+                    baseZ + (((cell / per) % per) * size & ~3));
             NamespacedKey biome = overrides.get(position);
             if (biome != null) {
                 Integer replacement = biomeIds.get(biome.toString());

@@ -113,6 +113,8 @@ public final class MenuScreen {
             used += rows.get(i).height(m);
             count++;
         }
+        // a heading never stays alone at the bottom of a page: its tiles are on the next one
+        if (count > 1 && offset + count < rows.size() && rows.get(offset + count - 1).title() != null) count--;
         return count;
     }
 

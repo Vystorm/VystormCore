@@ -269,6 +269,7 @@ class PackStackTest {
                 "assets/minecraft/shaders/core/text.vsh (vystorm_screens)",
                 "assets/minecraft/textures/gui/sprites/boss_bar/white_background.png (vystorm_screens)",
                 "assets/minecraft/textures/gui/sprites/boss_bar/white_progress.png (vystorm_screens)",
-                "vystorm_26_3/assets/minecraft/shaders/core/text.vsh (vystorm_screens)"), ResourcePacks.minecraftFiles(registry.modules()));
+                "vystorm_26_3/assets/minecraft/shaders/core/text.vsh (vystorm_screens)",
+                "vystorm_26_4/assets/minecraft/shaders/core/text.vsh (vystorm_screens)"), ResourcePacks.minecraftFiles(registry.modules()));
     }
 }

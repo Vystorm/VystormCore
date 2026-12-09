@@ -75,7 +75,9 @@ public final class CoreAdminDashboard implements TabExecutor {
             return true;
         }
         // 0.65.0: diagnostics.enabled and loot.enabled switch their admin commands
-        if (switchedOff(sender, args[0])) return true;
+        // 0.84.0: "/vadmin setup <plugin|*> <choice>" also works with setup.enabled off (plugins still install inert)
+        boolean setupChoice = args[0].equalsIgnoreCase("setup") && args.length > 2;
+        if (!setupChoice && switchedOff(sender, args[0])) return true;
         if (args[0].equalsIgnoreCase("migration")) {
             var keys = Vystorm.vystorm_core.storage.MigrationPreviews.keys();
             if (args.length != 2 || !keys.contains(args[1])) {
@@ -120,10 +122,14 @@ public final class CoreAdminDashboard implements TabExecutor {
             screens(sender, args);
             return true;
         }
+        if (setupChoice) {
+            Vystorm.vystorm_core._uiMethods.settings.FirstRunSetup.console(sender, args[1], args[2]);
+            return true;
+        }
         if (args[0].equalsIgnoreCase("setup")) {
             if (sender instanceof Player p)
                 Vystorm.vystorm_core._uiMethods.settings.FirstRunSetup.open(p, args.length > 1 ? args[1] : null);
-            else lang().send(sender, "admin.ingame-only");
+            else lang().send(sender, "setup-flow.console-usage");
             return true;
         }
         if (args[0].equalsIgnoreCase("news")) {
@@ -420,6 +426,7 @@ public final class CoreAdminDashboard implements TabExecutor {
                     out.addAll(Vystorm.vystorm_core._uiMethods.settings.ConfigEditor.plugins(s));
                 }
                 case "features" -> out.addAll(Vystorm.vystorm_core._uiMethods.settings.ConfigEditor.plugins(s));
+                case "setup" -> out.addAll(Vystorm.vystorm_core._uiMethods.settings.FirstRunSetup.setupPlugins(s));
                 case "screens" -> {
                     if (a.length == 2) out.addAll(List.of("all", "on", "off"));
                     else if (a.length == 3 && a[1].equalsIgnoreCase("all")) out.addAll(List.of("on", "off"));
@@ -442,6 +449,8 @@ public final class CoreAdminDashboard implements TabExecutor {
             Vystorm.vystorm_core.news.internal.NewsService.currentPosts().forEach(post -> out.add(String.valueOf(post.id())));
         } else if (sub.equals("news") && a.length == 4 && a[1].equalsIgnoreCase("delete") && !(s instanceof Player)) {
             out.add("confirm");
+        } else if (a.length == 3 && sub.equals("setup")) {
+            out.addAll(Vystorm.vystorm_core._uiMethods.settings.FirstRunSetup.choices(s, a[1]));
         } else if (a.length >= 3 && sub.equals("trace")) {
             out.add("off");
             for (var kind : Vystorm.vystorm_core.trace.EventTrace.Kind.values()) out.add(kind.id());

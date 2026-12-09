@@ -78,6 +78,52 @@ class ScreenShaderTest {
         assertEquals(base.substring(base.indexOf("void main()")).replace("\r\n", "\n"), s.substring(s.indexOf("void main()")));
     }
 
+    private String shader264() { return new String(files.get(ScreenShader.OVERLAY_26_4 + "/assets/minecraft/shaders/core/text.vsh"), StandardCharsets.UTF_8); }
+
+    /**
+     * Declarations of the vanilla 26.4 core/text.vsh (client 26.4, resource format 104): fog, lightmap, UV2 and the two
+     * distances only under AFFECTED_BY_FOG_AND_LIGHT, the only define 26.4 sets for text besides IS_GRAYSCALE. GUI and
+     * see-through text pipelines bind no Fog: a shader that still reads Fog there fails to compile and the pack fails.
+     */
+    private static final String[] VANILLA_264 = {
+            "#version 330\n#extension GL_ARB_separate_shader_objects : require\n",
+            "#ifdef AFFECTED_BY_FOG_AND_LIGHT\n#include <minecraft:fog.glsl>\n#include <minecraft:sample_lightmap.glsl>\n#endif",
+            "#include <minecraft:dynamictransforms.glsl>", "#include <minecraft:projection.glsl>",
+            "layout(location = 0) in vec3 Position;", "layout(location = 1) in vec4 Color;", "layout(location = 2) in vec2 UV0;",
+            "#ifdef AFFECTED_BY_FOG_AND_LIGHT\nlayout(location = 3) in ivec2 UV2;\n#endif",
+            "layout(location = 0) out float sphericalVertexDistance;", "layout(location = 1) out float cylindricalVertexDistance;",
+            "layout(location = 2) out vec4 vertexColor;", "layout(location = 3) out vec2 texCoord0;",
+    };
+
+    @Test void given26_4Overlay_thenShaderUsesTheVanilla26_4DefinesAndNoRemovedOnes() {
+        String s = shader264();
+        assertTrue(s.startsWith(VANILLA_264[0]), "version and extension line first");
+        for (String line : VANILLA_264) assertTrue(s.contains(line), "missing: " + line);
+        assertFalse(s.contains("IS_GUI") || s.contains("IS_SEE_THROUGH"), "26.4 defines neither");
+        assertFalse(s.contains("#moj_import"));
+        // Fog and the lightmap are only used where 26.4 binds them
+        int guard = s.indexOf("#ifdef AFFECTED_BY_FOG_AND_LIGHT\n    sphericalVertexDistance = fog_spherical_distance(Position);");
+        assertTrue(guard > 0, "fog distances only for world text");
+        assertTrue(s.contains("vystormWord(0) == 46499") && s.indexOf("vystormWord(0) == 46499") > s.lastIndexOf("#ifdef AFFECTED_BY_FOG_AND_LIGHT"),
+                "map tiles stay world text only");
+    }
+
+    @Test void given26_4Overlay_thenGuiOnlyPartsUseTheRuntimeGuiCheck() {
+        String s = shader264();
+        assertTrue(s.contains("bool vystormGuiText() { return ProjMat[2][3] == 0.0 && ProjMat[3][3] == 1.0; }"));
+        assertTrue(s.contains("if (!vystormGuiText() && all(equal(ivec3(round(Color.rgb * 255.0)), ivec3(254, 254, 254))))"), "pointer: world text");
+        assertTrue(s.contains("ivec3 vystormHud = vystormGuiText() ? ivec3(round(Color.rgb * 255.0)) : ivec3(-1);"), "HUD, dock, chat blink: GUI text");
+        for (String part : new String[] { "vystormHudColor(vystormHud.b)", "vystormDockColor(vystormHud.b)", "GameTime * 24000.0" })
+            assertTrue(s.contains(part), part);
+        // #if / #endif stay balanced after removing the GUI blocks
+        long opens = s.lines().filter(l -> l.startsWith("#if")).count(), ends = s.lines().filter(l -> l.startsWith("#endif")).count();
+        assertEquals(opens, ends);
+    }
+
+    @Test void givenShaderWithoutAConverted264Line_thenConversionFailsLoudly() {
+        assertThrows(IllegalStateException.class, () -> ScreenShader.textFor264("#version 330\nvoid main() {}\n"));
+    }
+
     @Test void given26_2Base_thenUnchanged() {
         assertTrue(shader().contains("#moj_import <minecraft:fog.glsl>"));
         assertFalse(shader().contains("layout(location"));

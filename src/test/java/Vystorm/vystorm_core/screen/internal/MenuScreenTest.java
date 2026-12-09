@@ -45,6 +45,15 @@ class MenuScreenTest {
         assertEquals(rows.size(), max + MenuScreen.visibleRows(rows, max, DEFAULT), "last page shows the last row");
     }
 
+    @Test void givenManySections_thenNoPageEndsOnAHeading() {
+        List<MenuScreen.Row> rows = new ArrayList<>();
+        for (int s = 0; s < 8; s++) MenuScreen.addSection(rows, Component.text("S" + s), entries(1 + s * 3), DEFAULT.columns());
+        for (int offset = 0; offset <= MenuScreen.maxOffset(rows, DEFAULT); offset++) {
+            int shown = MenuScreen.visibleRows(rows, offset, DEFAULT);
+            if (shown > 1) assertNull(rows.get(offset + shown - 1).title(), "heading alone at the end of the page at offset " + offset);
+        }
+    }
+
     @Test void givenFewEntries_thenNoScrolling() {
         List<MenuScreen.Row> rows = new ArrayList<>();
         MenuScreen.addSection(rows, Component.text("General"), entries(5), DEFAULT.columns());

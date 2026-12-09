@@ -173,16 +173,16 @@ class ClientBiomesTest {
     }
 
     @Test
-    void givenVerifiedVersionsWhenCheckingSupportThenOnly262And263AreSupported() {
+    void givenVerifiedVersionsWhenCheckingSupportThenOnly262To264AreSupported() {
         try (Fixture fixture = new Fixture()) {
-            for (String version : List.of("26.2", "26.3")) {
+            for (String version : List.of("26.2", "26.3", "26.4")) {
                 fixture.bukkit.when(Bukkit::getMinecraftVersion).thenReturn(version);
                 assertTrue(ClientBiomes.supported(), version);
             }
             fixture.features.when(BiomePackets::available).thenReturn(false);
             assertFalse(ClientBiomes.supported(), "A version match alone must not enable an unavailable packet adapter");
             fixture.features.when(BiomePackets::available).thenReturn(true);
-            for (String version : List.of("26.1", "26.4", "1.21.8", "1.20.6")) {
+            for (String version : List.of("26.1", "26.5", "1.21.8", "1.20.6")) {
                 fixture.bukkit.when(Bukkit::getMinecraftVersion).thenReturn(version);
                 assertFalse(ClientBiomes.supported(), version);
             }

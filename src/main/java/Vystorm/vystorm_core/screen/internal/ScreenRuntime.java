@@ -1350,7 +1350,7 @@ public final class ScreenRuntime {
                 return new Transformation(new Vector3f((float) (x * f), (float) (bottomY * f), (float) (-PINNED_DISTANCE * f)),
                         new Quaternionf(), new Vector3f(s, s, s), new Quaternionf());
             }
-            Vector3f translation = new Vector3f((float) (x * k), (float) (bottomY * k), 0f);
+            Vector3f translation = new Vector3f((float) (x * k), (float) (bottomY * k), (float) ScreenGeometry.floatingDepth(layer));
             float s = (float) (scale * k);
             return new Transformation(translation, new Quaternionf(), new Vector3f(s, s, s), new Quaternionf());
         }
@@ -1513,7 +1513,9 @@ public final class ScreenRuntime {
                 d.setTransformation(new Transformation(new Vector3f(x * f, y * f, (float) (-z * f)), new Quaternionf(), new Vector3f(sx * f, sy * f, f), new Quaternionf()));
                 return;
             }
-            Vector3f translation = pinned ? new Vector3f(x, y, (float) -(PINNED_DISTANCE + depth)) : new Vector3f(x, y, (float) (-depth * k));
+            // FLOATING: a stacking layer gets its own depth (0.84.0), so overlapping boxes no longer z-fight
+            Vector3f translation = pinned ? new Vector3f(x, y, (float) -(PINNED_DISTANCE + depth))
+                    : new Vector3f(x, y, (float) (layer >= 0 ? ScreenGeometry.floatingDepth(layer) : -depth * k));
             d.setTransformation(new Transformation(translation, new Quaternionf(), new Vector3f(sx, sy, 1f), new Quaternionf()));
         }
 
@@ -1817,7 +1819,7 @@ public final class ScreenRuntime {
                 d.setTransformation(new Transformation(new Vector3f((float) x * f, y * f, (float) -PINNED_DISTANCE * f), new Quaternionf(), new Vector3f(s * f, s * f, s * f), new Quaternionf()));
                 return;
             }
-            Vector3f translation = new Vector3f((float) (x * k), y, 0f);
+            Vector3f translation = new Vector3f((float) (x * k), y, (float) ScreenGeometry.floatingDepth(contentLayer(widget)));
             d.setTransformation(new Transformation(translation, new Quaternionf(), new Vector3f(s, s, s), new Quaternionf()));
         }
 
@@ -1835,7 +1837,7 @@ public final class ScreenRuntime {
             boolean pinned = mode == ScreenSpec.Mode.PINNED;
             double k = pinned ? 1.0 : FLOATING_DISTANCE;
             float s = (float) (Math.min(widget.width(), widget.height()) * k);
-            Vector3f translation = pinned ? new Vector3f((float) x, (float) y, (float) -(PINNED_DISTANCE - 0.01)) : new Vector3f((float) (x * k), (float) (y * k), 0.01f);
+            Vector3f translation = pinned ? new Vector3f((float) x, (float) y, (float) -(PINNED_DISTANCE - 0.01)) : new Vector3f((float) (x * k), (float) (y * k), (float) Math.max(0.01, ScreenGeometry.floatingDepth(contentLayer(widget))));
             d.setTransformation(new Transformation(translation, new Quaternionf(), new Vector3f(s, s, s), new Quaternionf()));
         }
 

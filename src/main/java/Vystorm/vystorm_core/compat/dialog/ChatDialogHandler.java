@@ -82,8 +82,10 @@ public final class ChatDialogHandler implements DialogInterface, Listener {
         } else {
             for (int i = 0; i < s.request.buttons().size(); i++) {
                 DialogButton button = s.request.buttons().get(i);
-                Vystorm.vystorm_core.compat.PlatformCompat.sendMessage(s.player, lang.render(s.player, button.label())
-                        .clickEvent(ClickEvent.runCommand(COMMAND + s.token + " " + i)));
+                Component line = lang.render(s.player, button.label()).clickEvent(ClickEvent.runCommand(COMMAND + s.token + " " + i));
+                // 0.84.0: the button's tooltip (a setup feature's description) shows when hovering the chat line
+                if (button.tooltip() != null) line = line.hoverEvent(lang.render(s.player, button.tooltip()));
+                Vystorm.vystorm_core.compat.PlatformCompat.sendMessage(s.player, line);
             }
         }
         Component cancel = DialogRequest.DEFAULT_CANCEL.equals(s.request.cancelLabel())

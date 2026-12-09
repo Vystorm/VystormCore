@@ -37,11 +37,20 @@ public final class ScreenShader {
      */
     public static final String OVERLAY_26_3 = "vystorm_26_3";
 
+    /**
+     * Pack overlay for 26.4 clients and newer (resource format 104 and up, 0.84.0). 26.4 builds its text pipelines from
+     * variants: world text gets the define AFFECTED_BY_FOG_AND_LIGHT (and only then the Fog and lightmap bindings), GUI
+     * and see-through text get no define at all (IS_GUI and IS_SEE_THROUGH are gone). The 26.3 shader made every GUI
+     * text pipeline fail ("Unable to find shader defined uniform (Fog)"), so the whole pack failed (FAILED_RELOAD).
+     */
+    public static final String OVERLAY_26_4 = "vystorm_26_4";
+
     public static Map<String, byte[]> packFiles() {
         Map<String, byte[]> files = new LinkedHashMap<>();
         String text = new String(resource("screens/text.vsh"), StandardCharsets.UTF_8);
         files.put("assets/minecraft/shaders/core/text.vsh", text.getBytes(StandardCharsets.UTF_8));
         files.put(OVERLAY_26_3 + "/assets/minecraft/shaders/core/text.vsh", textFor263(text).getBytes(StandardCharsets.UTF_8));
+        files.put(OVERLAY_26_4 + "/assets/minecraft/shaders/core/text.vsh", textFor264(text).getBytes(StandardCharsets.UTF_8));
         files.put("assets/vystorm_screens/textures/pointer.png", resource("screens/pointer.png"));
         files.put("assets/vystorm_screens/textures/solid.png", resource("screens/solid.png"));
         String font = "{\"providers\":["
@@ -90,6 +99,40 @@ public final class ScreenShader {
         }
         if (!out.contains("#moj_import")) throw new IllegalStateException("text.vsh has no #moj_import to convert for 26.3");
         return out.replace("#moj_import", "#include");
+    }
+
+    /** Compile-time checks of the 26.3 shader and their 26.4 form (vanilla 26.4 {@code core/text.vsh}). */
+    private static final String[][] TO_26_4 = {
+            // world text (not GUI, not see-through): the only variant with fog, lightmap, UV2 and the map sampler work
+            { "#if !defined(IS_GUI) && !defined(IS_SEE_THROUGH)", "#ifdef AFFECTED_BY_FOG_AND_LIGHT" },
+            // the pointer runs for all world text (also see-through); GUI text is told apart at run time below
+            { "#ifndef IS_GUI\n    if (all(equal(ivec3(round(Color.rgb * 255.0)), ivec3(254, 254, 254)))) {",
+              "    if (!vystormGuiText() && all(equal(ivec3(round(Color.rgb * 255.0)), ivec3(254, 254, 254)))) {" },
+            { "        vertexColor = vec4(1.0);\n    }\n#endif\n", "        vertexColor = vec4(1.0);\n    }\n" },
+            // HUD window, dock and chat blink: GUI text only
+            { "#ifdef IS_GUI\n    ivec3 vystormHud = ivec3(round(Color.rgb * 255.0));",
+              "    ivec3 vystormHud = vystormGuiText() ? ivec3(round(Color.rgb * 255.0)) : ivec3(-1);" },
+            { "        vertexColor = vec4(phase < 0.5 ? first : second, Color.a);\n    }\n#endif\n}",
+              "        vertexColor = vec4(phase < 0.5 ? first : second, Color.a);\n    }\n}" },
+            { "\nvoid main() {", "\n// 26.4 has no define for GUI text: it is drawn with an orthographic projection (no perspective w), world text\n"
+              + "// (also see-through name tags and Vystorm screens) with a perspective one.\n"
+              + "bool vystormGuiText() { return ProjMat[2][3] == 0.0 && ProjMat[3][3] == 1.0; }\n\nvoid main() {" },
+    };
+
+    /**
+     * The 26.4 form of Core's {@code text.vsh}: the 26.3 form, with the world-text sections under
+     * AFFECTED_BY_FOG_AND_LIGHT and the GUI-only parts behind a run-time projection check. Throws when a line is missing
+     * or a removed define is still used, so a changed shader cannot ship half converted.
+     */
+    static String textFor264(String text) {
+        String out = textFor263(text);
+        for (String[] pair : TO_26_4) {
+            if (!out.contains(pair[0])) throw new IllegalStateException("text.vsh has no '" + pair[0].trim().split("\n")[0] + "' to convert for 26.4");
+            out = out.replace(pair[0], pair[1]);
+        }
+        if (out.contains("IS_GUI") || out.contains("IS_SEE_THROUGH"))
+            throw new IllegalStateException("text.vsh still uses IS_GUI or IS_SEE_THROUGH, which 26.4 never defines");
+        return out;
     }
 
     /** A solid white PNG (tinted by the text colour). */

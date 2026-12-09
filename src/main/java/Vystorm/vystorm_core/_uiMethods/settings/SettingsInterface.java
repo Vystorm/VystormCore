@@ -38,4 +38,17 @@ public interface SettingsInterface {
 
     /** Personal preferences stored on the player ({@link PlayerPrefs}). @since 0.64.0 */
     default Vystorm.vystorm_core._uiMethods.settings.PlayerPrefsInterface prefs() { return Vystorm.vystorm_core._uiMethods.settings.PlayerPrefsInterface.DEFAULT; }
+
+    /**
+     * Whether the plugin's first-run setup ({@code setup.yml}) is still open. A plugin that declares {@code gameplay}
+     * switches runs with them off until then. @since 0.84.0
+     */
+    default boolean setupPending(Plugin plugin) { return plugin != null && FirstRunSetup.pending(plugin.getName()); }
+
+    /**
+     * The clickable line "{plugin} is not set up yet: /vadmin setup {plugin}" for a viewer who may run the setup, to
+     * append to a plugin's own "feature switched off" answer; {@code null} when the setup is done, switched off
+     * ({@code setup.enabled}) or the viewer lacks the editor permission. Players never get it. @since 0.84.0
+     */
+    default net.kyori.adventure.text.Component setupHint(org.bukkit.command.CommandSender viewer, Plugin plugin) { return FirstRunSetup.hint(viewer, plugin); }
 }

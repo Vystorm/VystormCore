@@ -95,6 +95,24 @@ public final class ScreenGeometry {
     /** One text pixel in blocks at display scale 1; a text line is 10 px high minus 1 for the last line. */
     private static final double TEXT_PIXEL = 1.0 / 40;
 
+    // FLOATING screens stand in the world, so their layers need real depth. Until 0.84.0 every box lay 0.01 blocks in
+    // front of the panel and every label on the panel plane: overlapping boxes (slots on the inventory area, a selected
+    // tab on the tab bar, buttons on a section) were coplanar and z-fought as diagonal half-quads, worse at an angle and
+    // under shader packs (seen in the 26.3 client with and without Iris, /screen classic on).
+
+    /** FLOATING: the panel background (layer 0) lies this far behind the screen plane, in blocks. */
+    static final double FLOAT_BACK = 0.02;
+    /** FLOATING: each stacking layer lies this much nearer the viewer than the one below it, in blocks. */
+    static final double FLOAT_GAP = 0.003;
+
+    /**
+     * FLOATING: offset of a stacking layer along the screen normal, in blocks (negative = behind the screen plane, away
+     * from the viewer). Layer 0 is the panel background; every higher layer is {@link #FLOAT_GAP} nearer, without a cap.
+     */
+    public static double floatingDepth(int layer) {
+        return -FLOAT_BACK + Math.max(0, layer) * FLOAT_GAP;
+    }
+
     /** Sort distance of a stacking layer (0 = panel background) at PINNED distance {@code d}. */
     public static double layerDistance(int layer, double d) {
         return d * LAYER_FAR / Math.pow(LAYER_STEP, Math.max(0, Math.min(LAYER_TOP, layer)));

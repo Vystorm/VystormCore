@@ -40,7 +40,7 @@ public final class SectionIndex {
             } else uniform[sec] = -1;
             SectionCodec.skip(r, 4096, 8);
             biomesStart[sec] = r.p;
-            SectionCodec.skip(r, 64, 3);
+            SectionCodec.skip(r, BiomeLayout.current().entries(), BiomeLayout.current().maxIndirect());
             end[sec] = r.p;
         }
         trailing = to - r.p;

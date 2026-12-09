@@ -345,7 +345,7 @@ public final class ClientChunks {
             packets = candidate;
             unsupported = null;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-            unsupported = "client-only chunks need Paper/Purpur 1.21.8 to 26.3 (" + failure.getClass().getSimpleName() + ": " + failure.getMessage() + ")";
+            unsupported = "client-only chunks need Paper/Purpur 1.21.8 to 26.4 (" + failure.getClass().getSimpleName() + ": " + failure.getMessage() + ")";
             ProviderFailures.report("ClientChunks", "core", "probe", failure);
         }
     }
