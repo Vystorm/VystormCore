@@ -232,3 +232,7 @@ Copyright (c) 2026 Esoren
 
 Versions after 0.62.0 are licensed under the GNU Lesser General Public License v3.0 (LGPL-3.0), see [LICENSE](LICENSE) and [COPYING](COPYING). Plugins may link against Vystorm Core without becoming LGPL themselves; changes to Vystorm Core itself must stay under the LGPL.
 Version 0.62.0 and earlier were released under the MIT License ([LICENSE-MIT-until-0.62.0.txt](LICENSE-MIT-until-0.62.0.txt)) and stay available under those terms.
+
+## Support
+
+Questions, bug reports and update news: [Vystorm Discord](https://discord.gg/U9DK6Huv7z)
