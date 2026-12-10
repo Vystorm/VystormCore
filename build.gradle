@@ -5,7 +5,7 @@ plugins {
 }
 
 group = 'Vystorm'
-version = '0.84.0-Vystorm-Core-26.2'
+version = '0.85.0-Vystorm-Core-26.2'
 
 sourceSets {
     main {

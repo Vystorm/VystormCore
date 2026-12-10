@@ -2109,7 +2109,7 @@ Capability names are strings in `CoreApi.Capability` (use the constants, e.g. `C
 | `CLIENT_CHUNKS` | `client-chunks` | 0.45.0 | `packet.ClientChunks`: whole chunks that exist only on one player's client (previews of terrain the server has not generated), Paper/Purpur 1.21.8 to 26.3, runtime check `ClientChunks.supported()` (see "Client-only chunks (0.45.0)" at the end) |
 | `CONFIG_HISTORY` | `config-history` | 0.44.0 | `ConfigEditor.history(viewer, plugin, page)`, `ConfigEditor.undo(viewer, id, force)`: change history of the config editor with undo, `/vadmin config history` (§5.6) |
 | `FEATURE_SWITCHES` | `feature-switches` | 0.60.0 | Feature switches of a plugin as a screen (`/vadmin features`): every boolean `enabled` key of a registered `config.yml` plus `ConfigEditor.feature(owner, path[, label, description])`; `notFeature(owner, path)` excludes a key, `openFeatures(player[, plugin])` opens the screen (§5.6) |
-| `GAMEPLAY_SETUP` | `gameplay-setup` | 0.84.0 | `setup.yml` section `gameplay`: gameplay switches start off on a fresh install until the setup; Features step in the setup dialog, `/vadmin setup <plugin|*> <all|recommended|none|preset>` (console too), Core `setup.unattended` / `-Dvystorm.setup`, `settings().setupPending(plugin)`, `settings().setupHint(viewer, plugin)`, `SetupDefinition.fromResources(dir)` for tests (§5.6) |
+| `GAMEPLAY_SETUP` | `gameplay-setup` | 0.84.0 | `setup.yml` section `gameplay`: gameplay switches the setup can switch off (on by default since 0.85.0; `setup.unattended: ask` = off until the setup); Features step in the setup dialog, `/vadmin setup <plugin|*> <all|recommended|none|preset>` (console too), Core `setup.unattended` / `-Dvystorm.setup`, `settings().setupPending(plugin)`, `settings().setupHint(viewer, plugin)`, `SetupDefinition.fromResources(dir)` for tests (§5.6) |
 | `CONFIG_MENU` | `config-menu` | 0.54.0 | Chest menu for all registered configs, `ConfigEditor.registerAll(owner, reload)`, first-run setups from `setup.yml` in the plugin jar, `/vadmin setup [plugin]` (§5.6) |
 | `LANGUAGE_SELECTION` | `language-selection` | 0.45.0 | `/language` menu and command, `lang/zh_cn.yml`, `Localization.fallbackChain/coverage/selectableLanguages/serverLanguage/forced`, `Lang.coverage/keys/translation/wrappedLines`, `PlayerLanguageChangeEvent`, `CoreLanguage.setChoice`, `TextWidth`, `/vadmin language audit\|export\|import` (§4.3) |
 | `COMMANDS` | `commands` | 0.45.0 | `commands.CoreCommands`, `CommandSpec`, `Arg`, `CommandContext`, `CommandRegistration`, `CommandTesting`: command trees with localized subcommands, keyword values, help and root aliases, `/vhelp`, `/vadmin commands`, plugin.yml adapter (§24) |
@@ -2907,14 +2907,24 @@ questions:
     max: 64
 ```
 
-#### Gameplay features start off (`gameplay` in `setup.yml`, since 0.84.0)
+#### Gameplay features (`gameplay` in `setup.yml`, since 0.84.0; on by default since 0.85.0)
 
 Everything that changes how the game plays (mobs, events, world generation, changed vanilla mechanics, protection that
-blocks players, loot) is declared in a top-level `gameplay` section. On a fresh install (no `config.yml` and no other
-file outside `lang/` in the data folder) Core copies the jar's files into the data folder, comments kept, with every
-listed switch `false` and every `inert` value set, **before the plugin enables**: the plugin keeps reading its own
-config, no read code changes. The setup dialog gets a first step "Features": Everything as shipped / Recommended /
-the plugin's presets / Choose ... (one toggle per group) / Nothing for now; "Skip" keeps everything off.
+blocks players, loot) is declared in a top-level `gameplay` section. Since 0.85.0 a fresh install (no `config.yml`
+and no other file outside `lang/` in the data folder) starts with **everything on** (the jar defaults) and its setup
+counts as done: no join hint. The setup dialog (`/vadmin setup`) and `/vadmin features` are optional ways to switch
+groups off. Its first step "Features": Everything as shipped / Recommended / the plugin's presets / Choose ... (one
+toggle per group) / Nothing for now; "Skip" keeps the values as they are.
+
+Core config `setup.unattended: ask` (or `-Dvystorm.setup=ask`) keeps the 0.84.0 behaviour: on a fresh install Core
+copies the jar's files into the data folder, comments kept, with every listed switch `false` and every `inert` value
+set, **before the plugin enables** (the plugin keeps reading its own config, no read code changes), and waits for an
+admin to choose in the setup.
+
+0.85.0 migration, once per plugin (`migrated: <version>` in `plugins/vystorm_core/setup-state.yml`): a plugin whose
+setup is still open, whose gameplay values are all still in their off form and that has no entry in Core's config
+history (`config-history.yml`) is switched on (`choice("all")`) and marked done, with one console line. Anything an
+admin changed (skipped setup, one value changed, a config editor save) is left alone.
 
 ```yaml
 gameplay:
@@ -2936,12 +2946,15 @@ gameplay:
 - Every switch must exist in the jar file as a boolean, every inert target with a value of the same type; a switch
   belongs to one group; preset ids `all`, `recommended`, `none`, `choose` are reserved. `questions` may be empty
   when `gameplay` has groups; questions run after the Features step and their answers win.
-- Existing installs are never rewritten. A switch added to `gameplay` by a later plugin release is written `false` once
-  where the existing file lacks the key, and admins get a one-time hint (join + console). The first sight of the
-  section on an existing server only records the switches (`known` in `plugins/vystorm_core/setup-state.yml`).
+- Existing installs are never rewritten. A switch added to `gameplay` by a later plugin release is only recorded
+  (`known` in `plugins/vystorm_core/setup-state.yml`); the plugin reads the missing key as on. Only with
+  `setup.unattended: ask` it is written `false` once where the existing file lacks the key, and admins get a one-time
+  hint (join + console). The first sight of the section on an existing server only records the switches.
 - Console and hosts: `/vadmin setup <plugin|*> <all|recommended|none|preset>`; Core config `setup.unattended`
-  (`all`/`recommended`/`none`, empty = wait for an admin) or JVM `-Dvystorm.setup=...` (wins) sets up every
-  pending plugin that declares `gameplay` at start (setups without it keep their questions open).
+  (empty = `all`, `recommended`, `none`, or `ask` = wait for an admin with gameplay off) or JVM `-Dvystorm.setup=...`
+  (wins) decides how every new plugin that declares `gameplay` starts. A fresh setup without `gameplay` (questions
+  only) counts as done unless the value is `ask`; an open one from an earlier start is closed once (no more join
+  hints, still offered in `/vadmin setup`).
 - Admin hint for a plugin's own "feature switched off" answer: `api.settings().setupHint(sender, plugin)` (Component
   or null; players never get it), `api.settings().setupPending(plugin)`.
 - Plugin tests: `SetupDefinition.fromResources(Path.of("src/main/resources"))` parses against the real defaults

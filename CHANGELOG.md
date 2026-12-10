@@ -1,3 +1,10 @@
+## 0.85.0 — 2026-12-10
+
+- Everything is on by default again. A newly installed plugin starts with all its features on, exactly as shipped; there is no "click to set it up" line any more. If you do not want something, switch it off in /vadmin features <plugin>, in the config editor (/vadmin config) or in the setup wizard (/vadmin setup), which is now an optional way to switch things off.
+- Servers that installed plugins with Vystorm Core 0.84.0 and never touched them: on the first start with 0.85.0 those plugins are switched on once (one console line per plugin). A plugin is only switched on when its setup was never finished or skipped, all of its features are still exactly off as 0.84.0 wrote them, and nobody changed any of its settings in the config editor. Anything you chose yourself stays as it is.
+- When a plugin update adds a new feature, it simply runs like the rest; Core no longer writes it off and no longer sends a hint about it.
+- If you want the 0.84.0 behaviour back (new plugins start with their gameplay features off until an admin chooses them), set setup.unattended: ask in Vystorm Core's config.yml (or start Java with -Dvystorm.setup=ask).
+
 ## 0.84.0 - 2026-12-09
 
 - Fixed three small menu glitches: the main menu no longer leaves a group heading (for example "Community") alone at the bottom of a page with its tiles on the next page; the config editor footer no longer says "right click: right click" (and the chest-style hint says what right click does), and the option counter of a config group is short ("0/2 changed") so it is no longer cut off.

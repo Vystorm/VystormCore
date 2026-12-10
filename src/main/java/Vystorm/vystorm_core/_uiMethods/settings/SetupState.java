@@ -19,6 +19,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
  *
  * <p>0.84.0: also the gameplay switches Core already knows per plugin ({@code known}, so a switch added by a later
  * update can be told apart) and the new switches an admin has not been told about yet ({@code notice}).
+ *
+ * <p>0.85.0: {@code migrated} records per plugin that the one-time "everything on" check ran.
  */
 final class SetupState {
     enum Status { PENDING, EXISTING, DONE, SKIPPED }
@@ -77,6 +79,14 @@ final class SetupState {
     void notice(String plugin, Collection<String> switches) throws IOException {
         if (damaged) return;
         data.set("notice." + id(plugin), switches.isEmpty() ? null : new ArrayList<>(switches));
+        save();
+    }
+
+    /** The Core version that ran the one-time "everything on" check for this plugin; null before it ran. @since 0.85.0 */
+    String migrated(String plugin) { return data.getString("migrated." + id(plugin)); }
+    void migrated(String plugin, String version) throws IOException {
+        if (damaged) return;
+        data.set("migrated." + id(plugin), version);
         save();
     }
 

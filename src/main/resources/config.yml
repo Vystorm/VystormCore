@@ -447,9 +447,10 @@ tutorials:
 # of them; the settings stay as they are.
 setup:
   enabled: true
-  # Plugins start with their gameplay features switched off until an admin chooses them in the setup. For servers that
-  # are never opened in game: "all" (everything as shipped), "recommended" or "none" sets up the gameplay features of
-  # every new plugin at start without asking. Empty: wait for an admin. The start option -Dvystorm.setup=all|recommended|none wins over this.
+  # New plugins start with everything on. You can switch features off any time with /vadmin features <plugin> or the
+  # optional setup (/vadmin setup). Empty or "all": everything as shipped. "recommended" or "none": that choice for every
+  # new plugin. "ask": new plugins start with their gameplay features OFF until an admin chooses them in the setup (the
+  # Vystorm Core 0.84.0 behaviour). The start option -Dvystorm.setup=all|recommended|none|ask wins over this.
   unattended: ""
 
 # Admin diagnostics: /vadmin diagnostics, /vmenu access, /vadmin migration and /vadmin trace. Off: these commands are

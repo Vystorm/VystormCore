@@ -180,16 +180,16 @@ class FirstRunGameplayTest {
         verify(editor, never()).applyBatch(any(), anyString(), anyMap());
         assertEquals(SetupState.Status.DONE, status());
     }
-    @Test void givenSkipThenTheInstallStaysInert() {
+    @Test void givenSkipThenTheValuesStayAsTheyAre() {
         FirstRunSetup.open(admin, NAME);
         click("Skip");
         verify(editor, never()).applyBatch(any(), anyString(), anyMap());
         assertEquals(SetupState.Status.SKIPPED, status());
-        // the answer must not claim "the defaults stay in place": the features stay off
+        // the answer says the values stay as they are now (0.85.0: on by default, off only with setup.unattended: ask)
         ArgumentCaptor<net.kyori.adventure.text.Component> said = ArgumentCaptor.forClass(net.kyori.adventure.text.Component.class);
         verify(admin, atLeastOnce()).sendMessage(said.capture());
         String text = PlainTextComponentSerializer.plainText().serialize(said.getValue());
-        assertTrue(text.contains("stay switched off") && text.contains("/vadmin setup " + NAME), text);
+        assertTrue(text.contains("stay as they are now") && text.contains("/vadmin features " + NAME), text);
     }
     @Test void givenConsoleChoiceThenItIsAppliedThroughTheEditorAndTheSetupIsDone() {
         var console = mock(CommandSender.class);

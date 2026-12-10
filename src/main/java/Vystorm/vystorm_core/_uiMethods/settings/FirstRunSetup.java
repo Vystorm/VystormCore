@@ -57,20 +57,26 @@ public final class FirstRunSetup implements Listener {
             String property = System.getProperty("vystorm.setup"), configured = corePlugin.getConfig().getString("setup.unattended", "");
             unattended = GameplayInstall.unattended(property, configured);
             String raw = property != null && !property.isBlank() ? property : configured;
-            if (unattended == null && raw != null && !raw.isBlank())
-                corePlugin.getLogger().warning("Unattended setup '" + raw + "' ignored: use all, recommended or none");
+            if (!GameplayInstall.knownUnattended(raw))
+                corePlugin.getLogger().warning("setup.unattended '" + raw + "' is unknown: use all, recommended, none or ask. Until then new plugins wait for an admin with their gameplay features off.");
         } catch (RuntimeException failure) { corePlugin.getLogger().warning("setup.unattended not read: " + failure); }
+        java.nio.file.Path history = corePlugin.getDataFolder().toPath().resolve("config-history.yml");
         for (Plugin plugin : Bukkit.getPluginManager().getPlugins()) {
             try (InputStream in = plugin.getResource(SetupDefinition.FILE)) {
                 if (in == null) continue;
                 SetupDefinition d = definition(plugin);
-                var result = GameplayInstall.prepare(plugin.getName(), plugin.getDataFolder().toPath(), file -> jarText(plugin, file), d, state, unattended, defaults(plugin));
+                var result = GameplayInstall.prepare(plugin.getName(), plugin.getDataFolder().toPath(), file -> jarText(plugin, file), d, state, unattended, defaults(plugin),
+                        name -> GameplayInstall.historyMentions(history, name), Vystorm.vystorm_core.CoreApi.VERSION);
                 String shown = d == null ? SetupDefinition.prettyName(plugin.getName()) : d.displayName(plugin.getName(), "en");
                 switch (result.kind()) {
                     case INERT -> corePlugin.getLogger().info(shown + " installed with " + result.count()
-                            + " gameplay features off: /vadmin setup " + plugin.getName() + " (or setup.unattended in Vystorm Core's config)");
-                    case UNATTENDED -> corePlugin.getLogger().info(shown + " set up unattended (" + unattended + "), "
-                            + result.count() + " settings written");
+                            + " gameplay features off (setup.unattended: ask). Switch them on with /vadmin setup " + plugin.getName());
+                    case UNATTENDED -> {
+                        if (!SetupDefinition.ALL.equals(unattended)) corePlugin.getLogger().info(shown + " set up unattended (" + unattended + "), "
+                                + result.count() + " settings written");
+                    }
+                    case MIGRATED -> corePlugin.getLogger().info(shown + ": gameplay features switched on (Vystorm Core 0.84.0 had installed them off and nobody changed them). "
+                            + "To switch something off: /vadmin features " + plugin.getName());
                     default -> {}
                 }
             } catch (IOException | RuntimeException failure) { corePlugin.getLogger().warning("Setup state of " + plugin.getName() + ": " + failure); }
@@ -98,11 +104,11 @@ public final class FirstRunSetup implements Listener {
             definitions.clear();
             List<String> open = new ArrayList<>();
             for (Plugin plugin : Bukkit.getPluginManager().getPlugins()) if (plugin.isEnabled() && definition(plugin) != null && pending(plugin.getName())) open.add(name(plugin, null));
-            if (!open.isEmpty()) corePlugin.getLogger().info("First-run setup waiting for an admin to join: " + String.join(", ", open));
+            if (!open.isEmpty()) corePlugin.getLogger().info("Optional setup not done yet (an admin can run it in game with /vadmin setup): " + String.join(", ", open));
             for (Plugin plugin : Bukkit.getPluginManager().getPlugins()) {
                 List<String> fresh = state == null ? List.of() : state.notice(plugin.getName());
                 if (plugin.isEnabled() && !fresh.isEmpty()) corePlugin.getLogger().info(name(plugin, null) + ": " + fresh.size()
-                        + " new gameplay feature(s) from the update are off until you switch them on (/vadmin features " + plugin.getName() + "): " + String.join(", ", fresh));
+                        + " new gameplay feature(s) from the update are off (setup.unattended: ask). Switch them on with /vadmin features " + plugin.getName() + ": " + String.join(", ", fresh));
             }
         });
     }
@@ -220,7 +226,7 @@ public final class FirstRunSetup implements Listener {
                     catch (IOException failure) { core.getLogger().warning("Setup snooze: " + failure); }
                     lang().send(v, "setup-flow.later-note", "plugin", plugin.getName(), "name", name(plugin, v));
                 }),
-                // with a gameplay section "Skip" leaves the features off (written at install), not at the jar defaults
+                // with a gameplay section "Skip" leaves the features as they are now (on by default since 0.85.0)
                 new DialogButton(lang().component(p, "setup-flow.skip"), (v, r) -> finish(v, plugin, SetupState.Status.SKIPPED,
                         gameplay.declared() ? "setup-flow.skipped-inert" : "setup-flow.skipped"))));
         List<Component> body = new ArrayList<>();

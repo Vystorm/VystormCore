@@ -110,15 +110,93 @@ class GameplayInstallTest {
         String questions = """
                 {"version": 1, "questions": [{"id": "d", "text": {"en": "Depth"}, "type": "number", "target": "config.yml:snow.depth"}]}
                 """;
-        assertEquals(GameplayInstall.Kind.NOTHING, prepare(questions, JAR_CONFIG, "all").kind());
-        assertTrue(state().pending("Winter"));
+        assertEquals(GameplayInstall.Kind.NOTHING, prepare(questions, JAR_CONFIG, null).kind());
+        assertTrue(state().pending("Winter"), "ask: the questions stay open");
         assertFalse(Files.exists(plugin().resolve("config.yml")));
     }
-    @Test void givenUnattendedThenAPendingInstallFromAnEarlierStartIsSetUpToo() throws Exception {
-        prepare(SETUP, JAR_CONFIG, null);
-        assertEquals(GameplayInstall.Kind.UNATTENDED, prepare(SETUP, JAR_CONFIG, "all").kind());
+    @Test void givenSetupWithoutGameplayWhenFreshWithDefaultThenNothingIsLeftOpen() throws Exception {
+        String questions = """
+                {"version": 1, "questions": [{"id": "d", "text": {"en": "Depth"}, "type": "number", "target": "config.yml:snow.depth"}]}
+                """;
+        assertEquals(GameplayInstall.Kind.NOTHING, prepare(questions, JAR_CONFIG, "all").kind());
+        assertEquals(SetupState.Status.DONE, state().status("Winter"), "jar defaults apply: no join hint");
+        assertFalse(Files.exists(plugin().resolve("config.yml")));
+    }
+    @Test void givenOpenQuestionOnlySetupFromAnEarlierStartThenItIsClosedOnce() throws Exception {
+        String questions = """
+                {"version": 1, "questions": [{"id": "d", "text": {"en": "Depth"}, "type": "number", "target": "config.yml:snow.depth"}]}
+                """;
+        prepare(questions, JAR_CONFIG, null);                     // 0.84.0 / ask: left open
+        assertTrue(state().pending("Winter"));
+        assertEquals(GameplayInstall.Kind.NOTHING, prepare(questions, JAR_CONFIG, "all").kind());
+        assertEquals(SetupState.Status.DONE, state().status("Winter"), "no more join hints");
+        assertFalse(Files.exists(plugin().resolve("config.yml")), "nothing written");
+    }
+    @Test void givenInertInstallFrom084WhenDefaultThenItIsSwitchedOnOnce() throws Exception {
+        prepare(SETUP, JAR_CONFIG, null);                         // 0.84.0: installed inert, setup still open
+        var result = GameplayInstall.prepare("Winter", plugin(), jar(JAR_CONFIG), definition(SETUP, JAR_CONFIG), state(), "all", defaults(JAR_CONFIG), p -> false, "0.85.0");
+        assertEquals(GameplayInstall.Kind.MIGRATED, result.kind());
         assertTrue(config().getBoolean("snow.enabled"));
         assertEquals(List.of("world"), config().getList("worlds"));
+        assertEquals(SetupState.Status.DONE, state().status("Winter"));
+        assertEquals("0.85.0", state().migrated("Winter"));
+        // the admin switches it off later: the next start leaves it alone
+        Files.writeString(plugin().resolve("config.yml"), Files.readString(plugin().resolve("config.yml")).replace("enabled: true", "enabled: false"));
+        assertEquals(GameplayInstall.Kind.NOTHING, prepare(SETUP, JAR_CONFIG, "all").kind());
+        assertFalse(config().getBoolean("snow.enabled"));
+    }
+    @Test void givenInertInstallWithAnAdminChangeInTheFileThenItIsLeftAlone() throws Exception {
+        prepare(SETUP, JAR_CONFIG, null);
+        Files.writeString(plugin().resolve("config.yml"), Files.readString(plugin().resolve("config.yml")).replace("worlds: []", "worlds:\n- world_nether"));
+        assertEquals(GameplayInstall.Kind.NOTHING, prepare(SETUP, JAR_CONFIG, "all").kind());
+        assertFalse(config().getBoolean("snow.enabled"));
+        assertEquals(List.of("world_nether"), config().getList("worlds"));
+        assertTrue(state().pending("Winter"));
+        assertNotNull(state().migrated("Winter"), "checked once");
+    }
+    @Test void givenInertInstallWithAConfigHistoryEntryThenItIsLeftAloneForGood() throws Exception {
+        prepare(SETUP, JAR_CONFIG, null);
+        Path history = dir.resolve("config-history.yml");
+        Files.writeString(history, "next-id: 2\nentries:\n- id: 1\n  time: 1\n  actor: Admin\n  plugin: winter\n  file: config.yml\n  changes:\n  - path: snow.depth\n    before: 8\n    after: 9\n");
+        assertTrue(GameplayInstall.historyMentions(history, "Winter"));
+        assertFalse(GameplayInstall.historyMentions(history, "Rails"));
+        assertFalse(GameplayInstall.historyMentions(dir.resolve("missing.yml"), "Winter"));
+        var result = GameplayInstall.prepare("Winter", plugin(), jar(JAR_CONFIG), definition(SETUP, JAR_CONFIG), state(), "all", defaults(JAR_CONFIG),
+                p -> GameplayInstall.historyMentions(history, p), "0.85.0");
+        assertEquals(GameplayInstall.Kind.NOTHING, result.kind());
+        assertFalse(config().getBoolean("snow.enabled"));
+        // the check ran once: even without the history entry a later start does not switch it on
+        assertEquals(GameplayInstall.Kind.NOTHING, prepare(SETUP, JAR_CONFIG, "all").kind());
+        assertFalse(config().getBoolean("snow.enabled"));
+    }
+    @Test void givenAskThenAnInertInstallStaysOff() throws Exception {
+        prepare(SETUP, JAR_CONFIG, null);
+        assertEquals(GameplayInstall.Kind.NOTHING, prepare(SETUP, JAR_CONFIG, null).kind());
+        assertFalse(config().getBoolean("snow.enabled"));
+        assertNull(state().migrated("Winter"));
+    }
+    @Test void givenSkippedSetupThenTheMigrationLeavesItOff() throws Exception {
+        prepare(SETUP, JAR_CONFIG, null);
+        state().mark("Winter", SetupState.Status.SKIPPED);
+        assertEquals(GameplayInstall.Kind.NOTHING, prepare(SETUP, JAR_CONFIG, "all").kind());
+        assertFalse(config().getBoolean("snow.enabled"));
+    }
+    @Test void givenUpdateWithNewSwitchByDefaultThenItIsOnlyRecorded() throws Exception {
+        String v2 = JAR_CONFIG + "storms:\n  enabled: true\n";
+        Files.createDirectories(plugin());
+        Files.writeString(plugin().resolve("config.yml"), "snow:\n  enabled: true\nworlds: [world]\n");
+        prepare(SETUP, JAR_CONFIG, "all");
+        assertEquals(GameplayInstall.Kind.NOTHING, prepare(SETUP_V2, v2, "all").kind());
+        assertFalse(config().contains("storms.enabled"), "nothing written: the plugin reads the missing key as on");
+        assertTrue(state().known("Winter").contains("config.yml:storms.enabled"));
+        assertTrue(state().notice("Winter").isEmpty());
+    }
+    @Test void givenFreshInstallByDefaultThenEverythingIsOnAndDone() throws Exception {
+        var result = prepare(SETUP, JAR_CONFIG, GameplayInstall.unattended(null, ""));
+        assertEquals(GameplayInstall.Kind.UNATTENDED, result.kind());
+        assertFalse(Files.exists(plugin().resolve("config.yml")), "jar defaults: the plugin writes its own config");
+        assertEquals(SetupState.Status.DONE, state().status("Winter"));
+        assertFalse(state().pending("Winter"));
     }
     @Test void givenExistingInstallThenUnattendedChangesNothing() throws Exception {
         Files.createDirectories(plugin());
@@ -130,8 +208,13 @@ class GameplayInstallTest {
         assertEquals("all", GameplayInstall.unattended("ALL", "none"));
         assertEquals("none", GameplayInstall.unattended(null, " none "));
         assertEquals("recommended", GameplayInstall.unattended("", "recommended"));
-        assertNull(GameplayInstall.unattended(null, ""));
+        assertEquals("all", GameplayInstall.unattended(null, ""), "0.85.0: blank means everything on");
+        assertNull(GameplayInstall.unattended(null, "ask"));
+        assertNull(GameplayInstall.unattended("ASK", "all"));
         assertNull(GameplayInstall.unattended("everything", "all"), "a typo in the property must not fall back to something else");
+        assertTrue(GameplayInstall.knownUnattended(" Ask "));
+        assertTrue(GameplayInstall.knownUnattended(""));
+        assertFalse(GameplayInstall.knownUnattended("everything"));
     }
     @Test void givenUpdateWithNewSwitchThenItIsWrittenOffOnceWithANotice() throws Exception {
         String v2 = JAR_CONFIG + "storms:\n  enabled: true\n";

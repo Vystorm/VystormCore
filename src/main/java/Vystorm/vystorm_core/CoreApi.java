@@ -507,7 +507,7 @@ public final class CoreApi {
         public static final String SETTINGS_DRAFTS = "settings-drafts";
         /** @since 0.26.5 */
         public static final String SETTINGS_PROFILES = "settings-profiles";
-        /** Gameplay features start off until the first-run setup ({@code setup.yml} section {@code gameplay}), {@code /vadmin setup <plugin> <choice>}, {@code api.settings().setupPending/setupHint}. @since 0.84.0 */
+        /** Gameplay features declared in {@code setup.yml} section {@code gameplay} that the setup can switch off; on by default since 0.85.0 (off until the setup only with Core {@code setup.unattended: ask}), {@code /vadmin setup <plugin> <choice>}, {@code api.settings().setupPending/setupHint}. @since 0.84.0 */
         public static final String GAMEPLAY_SETUP = "gameplay-setup";
         /** Guided, selective cross-plugin settings presets. @since 0.52.0 */
         public static final String SETUP_WIZARD = "setup-wizard";
