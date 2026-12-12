@@ -20,7 +20,7 @@ import org.bukkit.plugin.Plugin;
  * <p>Preferred access: {@code api.events()}.
  */
 public final class WorldEvents {
-    private static final WorldEvents INSTANCE = new WorldEvents(Clock.systemUTC(), RandomGenerator.getDefault());
+    private static final WorldEvents INSTANCE = new WorldEvents(Clock.systemUTC(), new SplittableRandom()); // not RandomGenerator.getDefault(): Paper hides jdk.random on Java 21 (T-504)
     public static WorldEvents get() { return INSTANCE; }
     private final Clock clock;
     private final RandomGenerator random;

@@ -1,3 +1,7 @@
+## 0.85.2 — 2026-12-12
+
+- Fixed: on Java 21, Vystorm Core did not start on Paper 1.20.6 and stopped with "No implementation of the random number generator algorithm". Plugins that need Core did not start either. Servers on Java 25 were not affected.
+
 ## 0.85.1 — 2026-12-12
 
 - Fixed: a click on a question dialog (Confirm, Apply, ...) that had already timed out did nothing at all. The player now gets a short "This question expired. Please try again." notice (in his language) and nothing is carried out. Normally the dialog still closes by itself after 60 seconds; this covers clicks that arrive late, for example when the server lags.
