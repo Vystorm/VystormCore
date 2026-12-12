@@ -709,10 +709,21 @@ public final class ScreenRuntime {
         finally { if (bridge != null) hud.show(player, bridge); }
     }
 
+    /** Players whose open screen is closing right now because another one takes its place. */
+    private final Set<UUID> replacing = new HashSet<>();
+
+    /** 0.85.3: true inside the {@code Closed} input of a screen that another screen replaces (do not open the old one again). */
+    public boolean replacing(Player player) { return replacing.contains(player.getUniqueId()); }
+
     private ScreenOpenResult openReplacing(Plugin owner, Player player, ScreenSpec spec, Origin origin, boolean tellRefusal) {
         // 0.60.0: a new screen replaces the one that is open (like opening another inventory). Before, the open
         // screen made every further open fall back to the classic menu without a word ("/vmenu opens the wrong menu").
-        if (sessions.containsKey(player.getUniqueId())) close(player, ScreenInput.Reason.PLUGIN);
+        if (sessions.containsKey(player.getUniqueId())) {
+            UUID id = player.getUniqueId();
+            boolean first = replacing.add(id);
+            try { close(player, ScreenInput.Reason.PLUGIN); }
+            finally { if (first) replacing.remove(id); }
+        }
         // 0.62.0: the server can switch screens off, all of them or single ones; the fallback (dialog, chest) shows then
         java.util.List<String> keys = keysOf(spec, origin);
         String ownerName = owner == null ? "" : owner.getName();

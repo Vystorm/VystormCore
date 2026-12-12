@@ -60,6 +60,8 @@ final class PanelScreens {
         boolean dirty;
         long lastRender;
         long terrainSeen = -1;
+        /** 0.85.3: the last action handed the player over ({@code closeAndThen}); the panel must not come back then. */
+        boolean handedOver;
         State(PanelHub.Session session) { this.session = session; }
     }
 
@@ -211,10 +213,23 @@ final class PanelScreens {
         return null;
     }
 
+    /**
+     * 0.85.3: the Yes of a confirmation: runs the action and shows the panel again, unless the action handed over
+     * ({@code closeAndThen}) or opened something itself (a second dialog, a screen, a chest). Until 0.85.2 the panel came
+     * back on top of that and closed it, e.g. the payment question of a plot on the Estates market.
+     */
+    private void confirmed(State state, Runnable action) {
+        state.handedOver = false;
+        boolean replaced = OpenedMeanwhile.during(Vystorm.vystorm_core.main.getApi().dialogs(), state.session.player, action);
+        if (!replaced && !state.handedOver) reopen(state);
+    }
+
     /** After a confirmation (its screen replaced the panel): show the panel again. */
     private void reopen(State state) {
         PanelHub.Session s = state.session;
         if (state.screen != null && state.screen.isOpen()) return;
+        // 0.85.3: the confirmation ends because another screen opens: that one stays, the panel does not come back over it
+        if (ScreenRuntime.get().replacing(s.player)) return;
         if (hub.dialogs().takeHandoff(s.player.getUniqueId()) || !s.player.isOnline()) return;
         PanelOpener.open(s.player, s.reg, s.arg);
     }
@@ -309,7 +324,7 @@ final class PanelScreens {
                 String value = right && a.alt() != null ? a.alt() : a.value();
                 if (a.confirm() != null) {
                     Vystorm.vystorm_core.main.getApi().dialogs().open(core, s.player, DialogDowngrade.confirmation(a.confirm(), s.player,
-                            () -> { send(state, a.elementId(), a.kind(), value); reopen(state); }, () -> reopen(state)));
+                            () -> confirmed(state, () -> send(state, a.elementId(), a.kind(), value)), () -> reopen(state)));
                     return;
                 }
                 send(state, a.elementId(), a.kind(), value);
@@ -341,7 +356,7 @@ final class PanelScreens {
                     values.keySet().forEach(state.view.form::remove);
                 };
                 if (f.confirm() != null) {
-                    Vystorm.vystorm_core.main.getApi().dialogs().open(core, s.player, DialogDowngrade.confirmation(f.confirm(), s.player, () -> { submit.run(); reopen(state); }, () -> reopen(state)));
+                    Vystorm.vystorm_core.main.getApi().dialogs().open(core, s.player, DialogDowngrade.confirmation(f.confirm(), s.player, () -> confirmed(state, submit), () -> reopen(state)));
                 } else {
                     submit.run();
                 }
@@ -418,6 +433,7 @@ final class PanelScreens {
     /** Shows the panel again after an action; when the action handed over (closeAndThen), the screen closes. */
     private void refresh(State state, List<String> status) {
         if (hub.dialogs().takeHandoff(state.session.player.getUniqueId())) {
+            state.handedOver = true;
             if (state.screen != null && state.screen.isOpen()) state.screen.close();
             return;
         }

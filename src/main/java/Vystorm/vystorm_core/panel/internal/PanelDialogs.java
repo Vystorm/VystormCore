@@ -108,12 +108,11 @@ final class PanelDialogs {
                 if (b.confirm() != null) {   // erst bestätigen (Final Review Important 8)
                     api.get().open(owner, s.player, DialogDowngrade.confirmation(b.confirm(), s.player, () -> {
                         List<String> after = new ArrayList<>();
-                        addStatus(s, after, action(s, b.elementId(), KIND_CLICK, ""));
-                        show(s, plan.page(), after);
+                        if (!act(s, after, b.elementId(), KIND_CLICK, "")) show(s, plan.page(), after);
                     }, () -> show(s, plan.page(), List.of())));
                     return;
                 }
-                addStatus(s, status, action(s, b.elementId(), KIND_CLICK, ""));
+                if (act(s, status, b.elementId(), KIND_CLICK, "")) return;
             }
             case SUBMIT -> {   // alle Eingaben dieses Formulars zusammen (≤ 3 KiB, Spec §3.2)
                 JsonObject values = new JsonObject();
@@ -122,7 +121,7 @@ final class PanelDialogs {
                     JsonElement value = b.elementId().equals(in.formId()) ? read(in, r, "i" + k) : null;
                     if (value != null) values.add(in.elementId(), value);
                 }
-                addStatus(s, status, action(s, b.elementId(), KIND_SUBMIT, values.toString()));
+                if (act(s, status, b.elementId(), KIND_SUBMIT, values.toString())) return;
             }
             case NAVIGATE -> {
                 PanelRegistry.find(b.target()).ifPresent(reg -> PanelOpener.open(s.player, reg, b.arg()));
@@ -135,7 +134,7 @@ final class PanelDialogs {
             }
             case TAB -> {
                 tabs(s).put(b.elementId(), b.target());
-                if (b.lazy()) addStatusOnError(s, status, action(s, b.elementId(), KIND_TAB, new JsonPrimitive(b.target()).toString()));
+                if (b.lazy() && act(s, status, b.elementId(), KIND_TAB, new JsonPrimitive(b.target()).toString())) return;
             }
             case PAGE -> {
                 show(s, Integer.parseInt(b.target()), status);
@@ -144,6 +143,20 @@ final class PanelDialogs {
             case APPLY -> { }
         }
         show(s, 0, status);
+    }
+
+    /**
+     * 0.85.3: {@link #action} of a button; true when its handler opened something itself (a dialog, a screen, a chest)
+     * without {@code closeAndThen}. The panel dialog then stays away instead of closing it; its answer goes to chat.
+     */
+    private boolean act(PanelHub.Session s, List<String> status, String id, int kind, String valueJson) {
+        boolean replaced = OpenedMeanwhile.during(api.get(), s.player, () -> {
+            Result answer = action(s, id, kind, valueJson);
+            if (kind == KIND_TAB) addStatusOnError(s, status, answer); else addStatus(s, status, answer);
+        });
+        if (handedOff.contains(s.player.getUniqueId())) return false;   // show() ends the handoff and shows nothing
+        if (replaced) status.forEach(line -> PanelOpener.chat(s.player, line));
+        return replaced;
     }
 
     /**

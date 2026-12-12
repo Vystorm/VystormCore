@@ -1,3 +1,11 @@
+## 0.85.3 — 2026-12-12
+
+- Fixed: with screen menus on, a "Yes" that leads to a second question did nothing. The menu came back at once and closed the second question before you could see it. The best known case: a plot could not be bought on the Vystorm Estates market. The second question now stays open, and the purchase goes through. This applies to every menu button with a confirmation, in all plugins.
+- After such a confirmation the menu stays closed when the button started something else (another question, a chest, a teleport). If nothing else opens, you are back in the menu as before, also after "No".
+- Fixed: when a plugin does not fit your server version and its menu breaks on a click, players could take the items out of that menu. Such clicks now stay blocked in all chest menus that run through Vystorm Core, and the console names the plugin (at most once a minute instead of on every click). Plugins that handle their own chests without Vystorm Core are not covered by this.
+- Players on a Minecraft version that cannot load the Vystorm resource pack (older than 26.2, for example 1.20.6) are no longer asked to download it, so they no longer see an error afterwards. They use chest menus and chat forms as before. The console shows one line per Minecraft version. With ViaVersion installed, the player's real version counts. If you set the pack to required, these players can now join without it.
+- New option client-check in resource-pack.yml (default true). Set it to false to offer the pack to every player as before, for example when ViaVersion runs only on your proxy.
+
 ## 0.85.2 — 2026-12-12
 
 - Fixed: on Java 21, Vystorm Core did not start on Paper 1.20.6 and stopped with "No implementation of the random number generator algorithm". Plugins that need Core did not start either. Servers on Java 25 were not affected.

@@ -3960,6 +3960,10 @@ Core builds **one** server resource pack from the asset modules that plugins reg
 - In `resource-pack.yml`, `http.mode: game-port` (default) serves HTTP GET and HEAD for the current hash-named ZIP on the Minecraft TCP port. Each player gets their handshake hostname, with `http.public-host` (or `pack-public-address`) and then `server-ip` as fallbacks. The server-wide `url()` uses the fallback address. The game-port listener accepts up to 8 KiB of headers in five seconds and packs up to 250 MiB, with a 60-second write deadline.
 - When Velocity/BungeeCord owns the public port or the Paper channel hook is unavailable, Core uses `http.bind`, `http.port` (default 8165) and the configured public hostname. Forward that TCP port to the backend. Set `http.mode: own-port` to select this explicitly, or `off` to disable local hosting. Existing `http.enabled: false` also disables local hosting. A valid `public-url` takes precedence in all three modes.
 - It sends the pack on join and tracks a `PackState` per player.
+- Since 0.85.3 a client whose Minecraft version cannot load the pack (its resource format is outside `pack-format` ..
+  the newest format, by default older than 26.2) is not offered it: the state stays `NOT_SENT` and `ensurePack` completes
+  with `FAILED`. The client's real version counts (ViaVersion on this server, else Paper's client protocol, else the
+  server's version). `resource-pack.yml client-check: false` offers it to everyone.
 
 Plugins never assign CustomModelData numbers by hand. Capability: `RESOURCE_PACK` (0.10.0).
 

@@ -82,6 +82,10 @@ public final class ResourcePacks {
      * pack first); false (default) = Core adds its pack beside the others.
      */
     private static volatile boolean exclusive;
+    /** 0.85.3: {@code resource-pack.yml client-check}: false = offer the pack to clients that cannot load it, as before. */
+    private static volatile boolean clientCheck = true;
+    /** Minecraft versions the admin was told about ({@link #offeredTo}). */
+    private static final java.util.Set<String> SKIPPED = ConcurrentHashMap.newKeySet();
     /** 0.74.0: foreign packs Core found (server.properties, pushes, owner list, pack plugins) and the merge settings. */
     static final Vystorm.vystorm_core.pack.internal.PackSources SOURCES = new Vystorm.vystorm_core.pack.internal.PackSources();
     private static volatile Vystorm.vystorm_core.pack.internal.PackSources.MergeSettings merge = Vystorm.vystorm_core.pack.internal.PackSources.MergeSettings.OFF;
@@ -244,6 +248,20 @@ public final class ResourcePacks {
         try { return Bukkit.getServer() == null ? "" : Bukkit.getIp(); } catch (RuntimeException ignored) { return ""; }
     }
 
+    /**
+     * 0.85.3: whether the player's client can load Core's pack at all ({@link PackClients}). When it cannot, nothing is
+     * offered (the state stays {@link PackState#NOT_SENT}, so plugins use their way without the pack) and the admin gets
+     * one line per Minecraft version.
+     */
+    private static boolean offeredTo(Player player, Settings s) {
+        if (!clientCheck) return true;
+        PackClients.Client client = PackClients.of(player);
+        int max = PackBuilder.maxFormat(s.packFormat(), ServerPackFormat.resourceMajor());
+        if (PackClients.covers(client, s.packFormat(), max)) return true;
+        if (SKIPPED.add(client.minecraft())) logger().info(PackClients.skippedLine(player.getName(), client, s.packFormat(), max));
+        return false;
+    }
+
     private static boolean send(Player player) {
         if (gameListener != null && knownHub()) fallback(main.getPlugin(), "proxy hub detected");
         Settings s = endpoint(player);
@@ -251,6 +269,7 @@ public final class ResourcePacks {
         if (s == null || !s.enabled() || current == null) return false;
         String serverIp = serverIp();
         if (!s.required() && Vystorm.vystorm_core._uiMethods.settings.PlayerPrefs.bool(main.getPlugin(), player, "chest-menus", false)) return false;
+        if (!offeredTo(player, s)) return false;
         if (unreachableForRemoteClients(s, serverIp)) {
             var address = player.getAddress();
             if (address == null || address.getAddress() == null || !address.getAddress().isLoopbackAddress()) return false;
@@ -629,6 +648,7 @@ public final class ResourcePacks {
             requestedMode = "own-port";
         }
         exclusive = yaml.getBoolean("exclusive", false);
+        clientCheck = yaml.getBoolean("client-check", true);
         long maxMb = Math.max(1, Math.min(1024, yaml.getLong("merge.max-size-mb", 100)));
         String policyValue = yaml.getString("merge.policy", "ask");
         if (!Vystorm.vystorm_core.pack.internal.PackQuestions.Policy.known(policyValue))
@@ -666,6 +686,8 @@ public final class ResourcePacks {
         yaml.addDefault("http.public-host", "");
         // 0.73.1: false = Core adds its pack beside other server packs; true = Core's send removes all others first.
         yaml.addDefault("exclusive", false);
+        // 0.85.3: true = players whose Minecraft version cannot load the pack (older than pack-format) are not asked to download it.
+        yaml.addDefault("client-check", true);
         // 0.74.0: fold other server packs into Core's pack. merge.policy ask (default) = the admin is asked once per pack;
         // merge / leave = the same answer for every pack, no questions. A merge.enabled: true written by an unreleased
         // 0.74.0 build counts as merge when no policy is set yet.
@@ -987,6 +1009,8 @@ public final class ResourcePacks {
         merge = Vystorm.vystorm_core.pack.internal.PackSources.MergeSettings.OFF;
         lastMerge = null;
         exclusive = false;
+        clientCheck = true;
+        SKIPPED.clear();
         builtModules = List.of();
         included = new PackInclude.Result(Map.of(), List.of());
         published = null;
@@ -999,6 +1023,9 @@ public final class ResourcePacks {
 
     /** Nur für Tests: setzt Einstellungen ohne Dateizugriff. */
     static void configureForTest(Settings s) { settings = s; activeMode = "own-port"; }
+
+    /** Nur für Tests: {@code client-check} ohne Dateizugriff. */
+    static void clientCheckForTest(boolean on) { clientCheck = on; }
 
     /** Nur für Tests: {@code exclusive} ohne Dateizugriff. */
     static void exclusiveForTest(boolean on) { exclusive = on; }

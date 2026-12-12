@@ -19,6 +19,9 @@ final class ManagedGuiRegistry {
     private record Session(Plugin owner, UUID viewer, GuiCallbacks callbacks) {}
     private record Entry(Plugin owner, String key, Function<Player, String> title, Material icon,
                          Predicate<Player> access, Consumer<Player> opener, String group, Function<Player, String> description) {}
+    private static final long REPORT_NANOS = 60_000_000_000L;
+    /** Last report per plugin, handler and error class ({@link #failure}). */
+    private static final Map<String, Long> REPORTED = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<Inventory, Session> sessions = new IdentityHashMap<>();
     private final Map<String, Entry> entries = new LinkedHashMap<>();
     private final Map<String, Function<Player, String>> reasons = new HashMap<>();
@@ -219,7 +222,7 @@ final class ManagedGuiRegistry {
         boolean spectator = spectatorClick(e);
         if (e.isCancelled() && !spectator) return;
         try { s.callbacks.click(e); }
-        catch (RuntimeException ex) { e.setCancelled(true); failure(s, ex); }
+        catch (Throwable ex) { e.setCancelled(true); failure(s, "click", ex); }
         finally { if (spectator) e.setCancelled(true); }
     }
 
@@ -235,7 +238,7 @@ final class ManagedGuiRegistry {
         boolean spectator = spectatorClick(e);
         if (e.isCancelled() && !spectator) return;
         try { s.callbacks.drag(e); }
-        catch (RuntimeException ex) { e.setCancelled(true); failure(s, ex); }
+        catch (Throwable ex) { e.setCancelled(true); failure(s, "drag", ex); }
         finally { if (spectator) e.setCancelled(true); }
     }
     void open(InventoryOpenEvent e) {
@@ -250,7 +253,7 @@ final class ManagedGuiRegistry {
         Bukkit.getScheduler().runTask(s.owner, () -> {
             if (sessions.get(inventory) != s || Vystorm.vystorm_core.compat.InventoryCompat.top(e.getPlayer().getOpenInventory()) == inventory) return;
             sessions.remove(inventory);
-            try { s.callbacks.discarded(inventory); } catch (RuntimeException ex) { failure(s, ex); }
+            try { s.callbacks.discarded(inventory); } catch (Throwable ex) { failure(s, "close", ex); }
         });
     }
     void close(InventoryCloseEvent e) {
@@ -274,7 +277,7 @@ final class ManagedGuiRegistry {
     }
     private void closed(Session s, InventoryCloseEvent e) {
         if (s.viewer != null) sessions.remove(e.getInventory());
-        try { s.callbacks.close(e); } catch (RuntimeException ex) { failure(s, ex); }
+        try { s.callbacks.close(e); } catch (Throwable ex) { failure(s, "close", ex); }
     }
     private static boolean shownTo(org.bukkit.entity.HumanEntity player, Inventory inventory) {
         try {
@@ -282,8 +285,34 @@ final class ManagedGuiRegistry {
                     && Vystorm.vystorm_core.compat.InventoryCompat.top(player.getOpenInventory()) == inventory;
         } catch (RuntimeException failure) { return false; }
     }
-    private static void failure(Session s, RuntimeException ex) {
-        DebugMessages.high("[ManagedGuiRegistry] GUI callback failed; owner=" + s.owner.getName() + "; error=" + ex);
+    /**
+     * 0.85.3: any failure of a plugin's menu handler, also a LinkageError (a plugin built for another server version),
+     * which used to pass by and leave the click allowed. One line without a stack trace (admins also see it in chat), at
+     * most once a minute per plugin, handler and error. A dying virtual machine (out of memory, stack overflow) is
+     * passed on; the click is already cancelled then.
+     */
+    private static void failure(Session s, String handler, Throwable ex) {
+        if (ex instanceof VirtualMachineError fatal) throw fatal;
+        String plugin = s.owner.getName();
+        long now = System.nanoTime();
+        boolean[] first = {false};
+        REPORTED.compute(plugin + '|' + handler + '|' + ex.getClass().getName(), (key, last) -> {
+            first[0] = last == null || now - last >= REPORT_NANOS;
+            return first[0] ? now : last;
+        });
+        if (first[0]) DebugMessages.high(failureLine(plugin, handler, ex));
+    }
+
+    static String failureLine(String plugin, String handler, Throwable ex) {
+        StringBuilder where = new StringBuilder();
+        StackTraceElement[] trace = ex.getStackTrace();
+        for (int i = 0; i < Math.min(3, trace.length); i++)
+            where.append(i == 0 ? " at " : " < ").append(trace[i].getClassName()).append('.').append(trace[i].getMethodName())
+                    .append(':').append(trace[i].getLineNumber());
+        return "[Menus] A menu of " + plugin + " failed on " + handler + "."
+                + (handler.equals("close") ? "" : " The " + handler + " was blocked, no item moved.")
+                + (ex instanceof LinkageError ? " " + plugin + " does not fit this server version, please look for an update of it." : "")
+                + " Repeats are hidden for a minute. Cause: " + ex.getClass().getSimpleName() + ": " + ex.getMessage() + where;
     }
     void release(Inventory inventory) {
         thread();
@@ -291,7 +320,7 @@ final class ManagedGuiRegistry {
         for (var viewer : List.copyOf(inventory.getViewers())) viewer.closeInventory();
         Session s = sessions.remove(inventory);
         if (s != null) {
-            try { s.callbacks.discarded(inventory); } catch (RuntimeException ex) { failure(s, ex); }
+            try { s.callbacks.discarded(inventory); } catch (Throwable ex) { failure(s, "close", ex); }
         }
     }
     void unregister(Plugin owner) {

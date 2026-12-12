@@ -91,6 +91,57 @@ class ManagedGuiRegistryTest {
         create(new GuiCallbacks() { public void click(InventoryClickEvent e) { throw new IllegalStateException("test"); } });
         var e = click(); assertDoesNotThrow(() -> gui.click(e)); verify(e).setCancelled(true);
     }
+    private InventoryDragEvent drag() {
+        var e = mock(InventoryDragEvent.class); when(e.getWhoClicked()).thenReturn(player); when(e.getView()).thenReturn(view); return e;
+    }
+    /** 0.85.3 (T-514): a plugin built against a newer server throws NoSuchMethodError before it cancels the click. */
+    @Test void givenHandlerThatDoesNotFitTheServerThenClickAndDragStayCancelledAndItIsLoggedOnce() {
+        when(owner.getName()).thenReturn("Broken" + UUID.randomUUID());
+        create(new GuiCallbacks() {
+            public void click(InventoryClickEvent e) { throw new NoSuchMethodError("InventoryView.getTopInventory"); }
+            public void drag(InventoryDragEvent e) { throw new IncompatibleClassChangeError("InventoryView"); }
+        });
+        try (var log = mockStatic(Vystorm.vystorm_core._parsersDebuggerEtc.debugger.DebugMessages.class)) {
+            for (int i = 0; i < 5; i++) {
+                var e = click(); assertDoesNotThrow(() -> gui.click(e)); verify(e).setCancelled(true);
+                var d = drag(); assertDoesNotThrow(() -> gui.drag(d)); verify(d).setCancelled(true);
+            }
+            log.verify(() -> Vystorm.vystorm_core._parsersDebuggerEtc.debugger.DebugMessages.high(
+                    matches("\\[Menus\\] A menu of " + owner.getName() + " failed on click\\. The click was blocked, no item moved\\. .*NoSuchMethodError: InventoryView.getTopInventory at .*")), times(1));
+            log.verify(() -> Vystorm.vystorm_core._parsersDebuggerEtc.debugger.DebugMessages.high(
+                    contains(owner.getName() + " failed on drag. The drag was blocked")), times(1));
+            log.verifyNoMoreInteractions();
+        }
+    }
+    @Test void givenHandlerThatAllowedTheClickBeforeItFailedThenTheClickIsStillCancelled() {
+        create(new GuiCallbacks() { public void click(InventoryClickEvent e) { e.setCancelled(false); throw new NoClassDefFoundError("x"); } });
+        var e = click(); assertDoesNotThrow(() -> gui.click(e));
+        var order = inOrder(e); order.verify(e).setCancelled(false); order.verify(e).setCancelled(true);
+    }
+    @Test void givenCloseAndDiscardHandlersThatDoNotFitTheServerThenTheMenuIsStillReleased() {
+        GuiCallbacks broken = new GuiCallbacks() {
+            public void close(InventoryCloseEvent e) { throw new NoSuchMethodError("x"); }
+            public void discarded(Inventory i) { throw new NoSuchMethodError("x"); }
+        };
+        create(broken);
+        var e = mock(InventoryCloseEvent.class); when(e.getInventory()).thenReturn(inventory); when(e.getPlayer()).thenReturn(player);
+        assertDoesNotThrow(() -> gui.close(e)); assertFalse(gui.managed(inventory));
+        create(broken);
+        assertDoesNotThrow(() -> gui.unregister(owner)); assertFalse(gui.managed(inventory));
+    }
+    @Test void givenAFailingVirtualMachineThenTheClickIsCancelledAndTheErrorIsNotSwallowed() {
+        for (VirtualMachineError error : List.of(new OutOfMemoryError("test"), new StackOverflowError("test"))) {
+            create(new GuiCallbacks() {
+                public void click(InventoryClickEvent e) { throw error; }
+                public void drag(InventoryDragEvent e) { throw error; }
+                public void close(InventoryCloseEvent e) { throw error; }
+            });
+            var e = click(); assertSame(error, assertThrows(VirtualMachineError.class, () -> gui.click(e))); verify(e).setCancelled(true);
+            var d = drag(); assertSame(error, assertThrows(VirtualMachineError.class, () -> gui.drag(d))); verify(d).setCancelled(true);
+            var c = mock(InventoryCloseEvent.class); when(c.getInventory()).thenReturn(inventory); when(c.getPlayer()).thenReturn(player);
+            assertSame(error, assertThrows(VirtualMachineError.class, () -> gui.close(c)));
+        }
+    }
     @Test void givenDisabledOwnerThenExistingMenuDoesNotExecute() {
         var cb = mock(GuiCallbacks.class); create(cb); when(owner.isEnabled()).thenReturn(false);
         var e = click(); gui.click(e); verify(e).setCancelled(true); verifyNoInteractions(cb);

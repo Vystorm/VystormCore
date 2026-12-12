@@ -47,12 +47,33 @@ public final class ScreenDialogs implements Vystorm.vystorm_core._uiMethods.dial
     /** 0.84.0: the tooltip of the button just clicked; the next dialog keeps showing it when it has the same tooltip (a toggled row). */
     private final Map<UUID, String> carried = new HashMap<>();
 
+    /** 0.85.3: players a dialog was opened for while {@link #opensDuring} runs; null outside of it. */
+    private java.util.Set<UUID> openedNow;
+
     public ScreenDialogs(Vystorm.vystorm_core._uiMethods.dialog.DialogInterface delegate) { this.delegate = delegate; }
+
+    /**
+     * 0.85.3: runs {@code action} and tells whether it opened a dialog for {@code player} (as a screen, native or in
+     * chat). A panel uses it so it does not come back over the dialog its own button opened. Server thread. Core-internal.
+     */
+    public boolean opensDuring(Player player, Runnable action) {
+        java.util.Set<UUID> outer = openedNow, mine = new java.util.HashSet<>();
+        openedNow = mine;
+        try { action.run(); }
+        finally {
+            openedNow = outer;
+            if (outer != null) outer.addAll(mine);
+        }
+        return mine.contains(player.getUniqueId());
+    }
+
+    private void opened(Player player) { if (openedNow != null && Bukkit.isPrimaryThread()) openedNow.add(player.getUniqueId()); }
 
     public Vystorm.vystorm_core._uiMethods.dialog.DialogInterface delegate() { return delegate; }
 
     @Override
     public void open(Plugin owner, Player player, Vystorm.vystorm_core.compat.dialog.DialogRequest request) {
+        opened(player);
         if ((request.inputs().isEmpty() || inputsEnabled()) && enabled() && Bukkit.isPrimaryThread()) {
             try { if (openScreen(player, request, initialValues(request))) return; }
             catch (RuntimeException | LinkageError unavailable) { /* fall back to the native dialog */ }
@@ -60,17 +81,19 @@ public final class ScreenDialogs implements Vystorm.vystorm_core._uiMethods.dial
         delegate.open(owner, player, request);
     }
 
-    @Override public void open(Plugin owner, Player player, Vystorm.vystorm_core._uiMethods.dialog.DialogRequest request) { delegate.open(owner, player, request); }
+    @Override public void open(Plugin owner, Player player, Vystorm.vystorm_core._uiMethods.dialog.DialogRequest request) { opened(player); delegate.open(owner, player, request); }
     @Override public void close(Player player) { closeScreen(player.getUniqueId()); delegate.close(player); }
     @Override public void removeAll(Plugin owner) { delegate.removeAll(owner); }
     // 0.66.2: the inherited defaults build Paper dialog types (NoClassDefFoundError on Spigot and Paper 1.20.6); the
     // wrapped handler knows the platform (native dialog or chat) and builds the same request as before on Paper.
     @Override public void prompt(Plugin owner, Player player, String title, String question, String initial,
                                  java.util.function.Consumer<String> submit, Runnable cancel, java.util.function.Predicate<Player> valid) {
+        opened(player);
         delegate.prompt(owner, player, title, question, initial, submit, cancel, valid);
     }
     @Override public void confirm(Plugin owner, Player player, String title, String message,
                                   Runnable submit, Runnable cancel, java.util.function.Predicate<Player> valid) {
+        opened(player);
         delegate.confirm(owner, player, title, message, submit, cancel, valid);
     }
     @Override public void clear() { for (UUID id : List.copyOf(open.keySet())) closeScreen(id); delegate.clear(); }
