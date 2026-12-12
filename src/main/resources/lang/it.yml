@@ -18,6 +18,8 @@ dialog:
   close: Chiudi
   apply: Applica
   confirm: Conferma
+  expired-title: 'Domanda scaduta'
+  expired: 'Questa domanda è scaduta. Riprova.'
 chat:
   teleport-hover: 'Clicca qui: teletrasporto'
   coordinates: '<gray>Coordinate: {world} {coords}'

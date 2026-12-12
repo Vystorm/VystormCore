@@ -24,6 +24,8 @@ dialog:
   close: Close
   apply: Apply
   confirm: Confirm
+  expired-title: 'Question expired'
+  expired: 'This question expired. Please try again.'
 
 chat:
   teleport-hover: "Click: teleport there"

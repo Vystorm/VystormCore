@@ -14,6 +14,7 @@ import Vystorm.vystorm_core.main;
 import org.mockito.MockedStatic;
 
 import java.util.List;
+import net.kyori.adventure.key.Key;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -166,6 +167,90 @@ class DefaultDialogHandlerTest {
             secondTimeout.run();
             verify(second, times(1)).run();
         }
+    }
+
+    @Test
+    void givenTimedOutDialogStillOnClient_whenPlayerClicksConfirm_thenExpiredNoticeShowsOnceAndNoActionRuns() throws Exception {
+        // T-462: the client still showed the dialog after the 60 s server timeout; a Confirm click then did nothing.
+        try (Harness h = new Harness()) {
+            java.util.List<Player> notices = new java.util.ArrayList<>();
+            DefaultDialogHandler dialogs = new DefaultDialogHandler(notices::add);
+            Runnable action = mock(Runnable.class);
+            Runnable cancel = mock(Runnable.class);
+            var original = h.request(action);
+            dialogs.open(h.owner, h.player, new DialogRequest(original.title(), original.body(), original.inputs(), original.buttons(), p -> true, cancel));
+            var confirm = h.key(dialogs, 0);
+            var exit = h.key(dialogs, -1);
+            h.later.getLast().run();   // the 60 s timeout
+            verify(cancel, times(1)).run();
+            int tasksBefore = h.tasks.size();
+            dialogs.handle(h.player, exit, null);
+            assertTrue(notices.isEmpty(), "the exit button of an expired dialog only closes");
+            dialogs.handle(h.player, confirm, null);
+            assertEquals(List.of(h.player), notices);
+            dialogs.handle(h.player, confirm, null);
+            assertEquals(1, notices.size(), "one notice per expired dialog");
+            for (Harness.Task task : List.copyOf(h.tasks)) task.runnable.run();
+            verifyNoInteractions(action);
+            verify(cancel, times(1)).run();
+            assertEquals(tasksBefore, h.tasks.size(), "a late click schedules no dispatch");
+        }
+    }
+
+    @Test
+    void givenExpiredDialogsPendingClose_whenNoticeShows_thenTheDeferredCloseDoesNotCloseTheNotice() throws Exception {
+        try (Harness h = new Harness()) {
+            java.util.List<Player> notices = new java.util.ArrayList<>();
+            DefaultDialogHandler dialogs = new DefaultDialogHandler(notices::add);
+            var allowed = new java.util.concurrent.atomic.AtomicBoolean(true);
+            DialogRequest request = h.request(() -> fail("must not run"));
+            dialogs.open(h.owner, h.player, new DialogRequest(request.title(), request.body(), request.inputs(), request.buttons(), p -> allowed.get(), () -> {}));
+            dialogs.handle(h.player, h.key(dialogs, 0), null);
+            Runnable dispatch = h.tasks.getLast().runnable;
+            allowed.set(false);   // the question lost its meaning before dispatch
+            dispatch.run();
+            assertEquals(List.of(h.player), notices);
+            for (Harness.Task task : List.copyOf(h.tasks)) task.runnable.run();
+            verify(h.player, never()).closeDialog();
+        }
+    }
+
+    @Test
+    void givenDialogClosedOrReplacedByThePlugin_whenOldButtonArrives_thenNoNotice() throws Exception {
+        try (Harness h = new Harness()) {
+            java.util.List<Player> notices = new java.util.ArrayList<>();
+            DefaultDialogHandler dialogs = new DefaultDialogHandler(notices::add);
+            dialogs.open(h.owner, h.player, h.request(() -> fail("closed")));
+            var closed = h.key(dialogs, 0);
+            dialogs.close(h.player);
+            dialogs.handle(h.player, closed, null);
+            dialogs.open(h.owner, h.player, h.request(() -> fail("replaced")));
+            var replaced = h.key(dialogs, 0);
+            dialogs.open(h.owner, h.player, h.request(() -> {}));
+            dialogs.handle(h.player, replaced, null);
+            // an expired dialog followed by a new question: the old token stays quiet, the new dialog stays live
+            DialogRequest quiet = h.request(() -> {});
+            dialogs.open(h.owner, h.player, new DialogRequest(quiet.title(), quiet.body(), quiet.inputs(), quiet.buttons(), p -> true, () -> {}));
+            var expiredButNewer = h.key(dialogs, 0);
+            h.later.getLast().run();
+            dialogs.open(h.owner, h.player, h.request(() -> {}));
+            dialogs.handle(h.player, expiredButNewer, null);
+            dialogs.handle(h.player, Key.key("vystorm_core", "dialog/unknown/0"), null);
+            assertTrue(notices.isEmpty());
+            dialogs.clear();
+        }
+    }
+
+    @Test
+    void givenCoreLanguages_whenExpiredNoticeRendered_thenFollowsViewerLanguage() {
+        Player german = mock(Player.class), english = mock(Player.class);
+        when(german.locale()).thenReturn(java.util.Locale.GERMANY);
+        when(english.locale()).thenReturn(java.util.Locale.US);
+        var plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+        var core = Vystorm.vystorm_core.lang.Localization.get().core();
+        assertEquals("This question expired. Please try again.", plain.serialize(core.component(english, "dialog.expired")));
+        assertEquals("Diese Frage ist abgelaufen. Bitte versuche es noch einmal.", plain.serialize(core.component(german, "dialog.expired")));
+        assertEquals("Frage abgelaufen", plain.serialize(core.component(german, "dialog.expired-title")));
     }
 
     private static TextDialogInput text(String key, int max) {

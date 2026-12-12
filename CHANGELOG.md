@@ -1,3 +1,7 @@
+## 0.85.1 — 2026-12-12
+
+- Fixed: a click on a question dialog (Confirm, Apply, ...) that had already timed out did nothing at all. The player now gets a short "This question expired. Please try again." notice (in his language) and nothing is carried out. Normally the dialog still closes by itself after 60 seconds; this covers clicks that arrive late, for example when the server lags.
+
 ## 0.85.0 — 2026-12-10
 
 - Everything is on by default again. A newly installed plugin starts with all its features on, exactly as shipped; there is no "click to set it up" line any more. If you do not want something, switch it off in /vadmin features <plugin>, in the config editor (/vadmin config) or in the setup wizard (/vadmin setup), which is now an optional way to switch things off.

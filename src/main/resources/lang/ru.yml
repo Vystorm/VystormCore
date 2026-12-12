@@ -18,6 +18,8 @@ dialog:
   close: Закрыть
   apply: Применить
   confirm: Подтвердить
+  expired-title: 'Вопрос устарел'
+  expired: 'Время на ответ истекло. Попробуйте ещё раз.'
 chat:
   teleport-hover: 'Оригинальное название: Teleport There'
   coordinates: '<gray>Координаты: {world} {coords}'

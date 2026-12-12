@@ -23,6 +23,8 @@ dialog:
   close: 关闭
   apply: 应用
   confirm: 确认
+  expired-title: '问题已过期'
+  expired: '此问题已过期，请重试。'
 
 chat:
   teleport-hover: "点击：传送到该处"

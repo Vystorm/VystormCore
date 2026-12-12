@@ -18,6 +18,8 @@ dialog:
   close: Fermer
   apply: Appliquer
   confirm: Confirmer
+  expired-title: 'Question expirée'
+  expired: 'Cette question a expiré. Veuillez réessayer.'
 chat:
   teleport-hover: Cliquez ici pour le téléporter
   coordinates: '<gray>Coordonnées: {world} {coords}'

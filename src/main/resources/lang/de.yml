@@ -23,6 +23,8 @@ dialog:
   close: Schließen
   apply: Übernehmen
   confirm: Bestätigen
+  expired-title: 'Frage abgelaufen'
+  expired: 'Diese Frage ist abgelaufen. Bitte versuche es noch einmal.'
 
 chat:
   teleport-hover: "Klicken: dorthin teleportieren"

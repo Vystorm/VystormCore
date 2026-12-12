@@ -34,6 +34,22 @@ public final class DefaultDialogHandler implements DialogInterface {
     static final DialogBase.DialogAfterAction AFTER_ACTION = DialogBase.DialogAfterAction.CLOSE;
     private final Map<UUID, Session> sessions = new HashMap<>();
     private final Map<UUID, Object> closing = new HashMap<>();
+    /**
+     * 0.85.1 (T-462): the last dialog per player that ended without an answer (timeout, lost validity, disabled owner).
+     * The client keeps a dialog on screen until it gets the close, so a late click on it must not go nowhere: it gets
+     * {@link #expiredNotice}. Explicit closes, replacements and {@link #clear()} do not count (the plugin ended them).
+     */
+    private final Map<UUID, Expired> expired = new HashMap<>();
+    private final java.util.function.Consumer<Player> expiredNotice;
+
+    private record Expired(String token, Plugin owner) { }
+
+    public DefaultDialogHandler() { this(DefaultDialogHandler::showExpiredNotice); }
+
+    /** Tests replace the notice (it needs a running server to build a dialog). */
+    DefaultDialogHandler(java.util.function.Consumer<Player> expiredNotice) {
+        this.expiredNotice = Objects.requireNonNull(expiredNotice, "expiredNotice");
+    }
 
     private static final class Session {
         final Plugin owner; final UUID player; final String token; final DialogRequest request;
@@ -60,6 +76,7 @@ public final class DefaultDialogHandler implements DialogInterface {
         cancelTasks(previous);
         Session session = new Session(owner, player.getUniqueId(), token(), request);
         closing.remove(session.player);
+        expired.remove(session.player);
         sessions.put(session.player, session);
         session.expiry = Bukkit.getScheduler().runTaskLater(Vystorm.vystorm_core.main.getPlugin(), () -> timeout(session), EXPIRY_TICKS);
         session.showTask = Bukkit.getScheduler().runTask(Vystorm.vystorm_core.main.getPlugin(), () -> display(session, player));
@@ -121,6 +138,7 @@ public final class DefaultDialogHandler implements DialogInterface {
     @Override public void clear() { requireThread(); remove(null); }
 
     private void remove(Plugin owner) {
+        expired.values().removeIf(e -> owner == null || e.owner == owner);
         for (Session session : List.copyOf(sessions.values())) {
             if (owner == null || session.owner == owner) {
                 sessions.remove(session.player, session);
@@ -135,11 +153,14 @@ public final class DefaultDialogHandler implements DialogInterface {
         requireThread(); Objects.requireNonNull(player, "player"); Objects.requireNonNull(key, "key");
         String[] path = key.value().split("/");
         if (!key.namespace().equals("vystorm_core") || path.length != 3 || !path[0].equals("dialog")) return;
-        Session session = sessions.get(player.getUniqueId());
-        if (session == null || session.consumed || !session.token.equals(path[1])) return;
-        if (!session.owner.isEnabled() || !player.isOnline() || System.nanoTime() - session.openedAt >= EXPIRY_NANOS) { expire(session); return; }
         final int index;
         try { index = Integer.parseInt(path[2]); } catch (NumberFormatException ignored) { return; }
+        Session session = sessions.get(player.getUniqueId());
+        if (session == null || !session.token.equals(path[1])) { lateClick(player, path[1], index); return; }
+        if (session.consumed) return;
+        if (!session.owner.isEnabled() || !player.isOnline() || System.nanoTime() - session.openedAt >= EXPIRY_NANOS) {
+            expire(session); lateClick(player, path[1], index); return;
+        }
         if (index < -1 || index >= session.request.buttons().size()) return;
         if (index >= 0) {
             try {
@@ -153,7 +174,7 @@ public final class DefaultDialogHandler implements DialogInterface {
         session.dispatchTask = Bukkit.getScheduler().runTask(Vystorm.vystorm_core.main.getPlugin(), () -> {
             if (sessions.get(session.player) != session) return;
             if (!session.owner.isEnabled() || !player.isOnline() || !safeValid(session.request, player)
-                    || System.nanoTime() - session.openedAt >= EXPIRY_NANOS) { expire(session); return; }
+                    || System.nanoTime() - session.openedAt >= EXPIRY_NANOS) { expire(session); lateClick(player, session.token, index); return; }
             sessions.remove(session.player, session);
             player.closeDialog();
             try {
@@ -180,8 +201,37 @@ public final class DefaultDialogHandler implements DialogInterface {
         requireThread();
         if (!sessions.remove(session.player, session)) return;
         cancelTasks(session);
+        expired.put(session.player, new Expired(session.token, session.owner));
         Player player = Bukkit.getPlayer(session.player);
         if (player != null) deferClose(player, session);
+    }
+
+    /**
+     * A click on a dialog whose session already ended without an answer (0.85.1, T-462). The client closed that dialog
+     * by itself (after action CLOSE), so the player would see nothing happen: a choice button gets the expired notice
+     * instead. The question is not opened again: its cancel callback already ran at the timeout, so the asking plugin
+     * may have released what the question was about. The exit button only closes, as it would have anyway.
+     */
+    private void lateClick(Player player, String token, int index) {
+        Expired gone = expired.get(player.getUniqueId());
+        if (index < 0 || gone == null || !gone.token.equals(token)) return;
+        expired.remove(player.getUniqueId());
+        if (sessions.containsKey(player.getUniqueId()) || !player.isOnline()) return;
+        closing.remove(player.getUniqueId());   // the pending close of that dialog would close the notice
+        try { expiredNotice.accept(player); } catch (RuntimeException ex) { failure("Expired notice failed", ex); }
+    }
+
+    /** A small notice dialog (vanilla OK button, no server action) that tells the player to ask again. */
+    static void showExpiredNotice(Player player) {
+        var core = Localization.get().core();
+        Component text = core.component(player, "dialog.expired");
+        try {
+            Dialog notice = Dialog.create(factory -> factory.empty().base(DialogBase.create(core.component(player, "dialog.expired-title"), null,
+                    true, false, AFTER_ACTION, List.of(DialogBody.plainMessage(text)), List.of())).type(DialogType.notice()));
+            player.showDialog(notice);
+        } catch (RuntimeException | LinkageError noDialog) {
+            Vystorm.vystorm_core.compat.PlatformCompat.sendActionBar(player, text);
+        }
     }
 
     static boolean validResponse(List<DialogInput> inputs, DialogResponseView response) {
