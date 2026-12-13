@@ -1708,6 +1708,7 @@ file-menus:
     reloaded: "<green>已重新读取菜单：加载 {loaded} 个，跳过 {skipped} 个。"
 feature-off: "<red>此功能在本服务器上已关闭。"
 switches:
+  plugin-land-fix: "在 Minecraft 26.4 上，当前的 Paper 版本会忽略插件的世界生成器；此开关让 Vystorm 插件的世界保留自己的地形。对之后加载的世界生效"
   hub-item: "为玩家提供用于打开共享菜单的指南针"
   pickers: "选择菜单：插件让玩家选择其他玩家（标签、搜索、头颅）或世界中的位置、方块、墙面、容器或实体的通用菜单"
   world-pick: "世界选择：插件让玩家看着位置、方块、墙面、容器或实体并左键点击来选择（也需要开启玩家选择）"
@@ -1748,6 +1749,7 @@ switches:
   screens: "Vystorm 界面；关闭时每个菜单显示其对话框或箱子"
   file-menus: "来自 plugins/vystorm_core/menus 文件的界面菜单"
 switch-names:
+  plugin-land-fix: "26.4 上的自定义地形"
   hub-item: "菜单指南针"
   pickers: "玩家选择"
   world-pick: "世界选择"

@@ -119,6 +119,7 @@ player.sendMessage(core.message().chat().button("Open", "Opens the menu", p -> o
 | `api.area().spawnPoints()` | Fixed spawn points per region | `spawn.SpawnPointService.get()` |
 | `api.worldGenerator().worlds()` | Plugin worlds with rebuild on a changed layout, visits | `worlds.ManagedWorlds` |
 | `api.worldGenerator().environments()` | World profiles and detectors | `world.WorldEnvironmentRegistry.get()` |
+| `api.worldGenerator().pluginLandWorks()` | Whether new chunks really get the land of plugin generators here (Paper 26.4 ignores them; Core corrects that, 0.85.4) | `compat.PluginLand` |
 | `api.particle().visuals()` | Per-player block projections and particles | `visual.Visuals` |
 | `api.particle().paths()` | Point lists for lines and outlines | `visual.ParticlePaths` |
 | `api.packages().clientBiomes()` | Biomes that only one client sees | `packet.ClientBiomes` |

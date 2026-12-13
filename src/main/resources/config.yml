@@ -2,7 +2,7 @@
 # New keys from later Core versions are read from the jar defaults even if they are missing here.
 #
 # Feature switches: every key below that switches a feature on or off is listed in /vadmin features vystorm_core and
-# applies at once, except web, database, metrics and known-players (restart). A switched-off feature answers "This
+# applies at once, except plugin-land-fix (worlds loaded afterwards), web, database, metrics and known-players (restart). A switched-off feature answers "This
 # feature is switched off on this server.". The base the plugins need (main menu, settings, config editor, language
 # system, /vhelp, event order, placeholders, and the loot, world and region services) has no switch.
 
@@ -31,7 +31,7 @@ language:
     zh_hk: zh_tw
 
 # Anonymous statistics through bStats (bstats.org): which Vystorm plugins run on how many servers. Only Core sends them.
-# Switch off here or for all plugins in plugins/bStats/config.yml. Needs a restart.
+# To switch it off, set metrics: false here (or for all plugins in plugins/bStats/config.yml). Needs a restart.
 metrics: true
 
 review-reminder:
@@ -466,6 +466,12 @@ plugin-worlds:
 # /vregion and the region placeholders (%vystorm_region_...%). Off: the command is switched off and the placeholders
 # are empty. The register itself keeps working, because protection plugins rely on it.
 region-register:
+  enabled: true
+
+# Minecraft 26.4: current Paper builds ignore the world generators of plugins, so a void world, a Strata world or a
+# dream world would get normal Minecraft land in new chunks. Core corrects that for the worlds of Vystorm plugins.
+# On other versions this does nothing. A change counts for worlds loaded afterwards; chunks that exist stay as they are.
+plugin-land-fix:
   enabled: true
 
 # World survey (0.68.0): finds the rooms, caves and the surface of the worlds for plugins that need them (an

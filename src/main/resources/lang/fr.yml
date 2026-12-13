@@ -1721,6 +1721,7 @@ file-menus:
     reloaded: "<green>Menus relus : {loaded} chargés, {skipped} ignorés."
 feature-off: "<red>Cette fonctionnalité est désactivée sur ce serveur."
 switches:
+  plugin-land-fix: "Les mondes des plugins Vystorm gardent leur propre terrain sur Minecraft 26.4, où les versions actuelles de Paper ignorent les générateurs des plugins. Vaut pour les mondes chargés ensuite"
   hub-item: "Donne une boussole pour ouvrir le menu partagé"
   pickers: "Menus de choix : les menus communs où les plugins font choisir des joueurs (onglets, recherche, têtes) ou un endroit, un bloc, un mur, un conteneur ou une entité dans le monde"
   world-pick: "Choix dans le monde : les plugins font choisir un endroit, un bloc, un mur, un conteneur ou une entité en le regardant et en faisant un clic gauche (il faut aussi le choix de joueurs)"
@@ -1761,6 +1762,7 @@ switches:
   screens: "Écrans Vystorm ; désactivé : chaque menu affiche son dialogue ou son coffre"
   file-menus: "Menus d'écran tirés des fichiers de plugins/vystorm_core/menus"
 switch-names:
+  plugin-land-fix: "Terrain propre en 26.4"
   hub-item: "Boussole de menu"
   pickers: "Choix de joueurs"
   world-pick: "Choix dans le monde"

@@ -122,6 +122,8 @@ public void onEnable() {
         start("Player picker", () -> Vystorm.vystorm_core.picker.Pickers.start(this));
         start("Placeholders", () -> Vystorm.vystorm_core._advancedMethods.placeholderHandler.internal.PlaceholderRuntime.start(this, api));
         // Screen menus from plugins/vystorm_core/menus (0.65.0); a broken file is skipped, never a reason to stop.
+        // Before any world loads (0.85.4): Paper 26.4 ignores plugin generators
+        start("Plugin land", () -> Vystorm.vystorm_core.compat.PluginLand.start(this, () -> getConfig().getBoolean("plugin-land-fix.enabled", true)));
         start("Quests", () -> Vystorm.vystorm_core.quest.internal.QuestRuntime.start(this, api));
         start("File menus", () -> Vystorm.vystorm_core.menus.internal.FileMenuService.start(this, api));
         // Blockbench models on mobs (0.75.0): display entities riding the mob

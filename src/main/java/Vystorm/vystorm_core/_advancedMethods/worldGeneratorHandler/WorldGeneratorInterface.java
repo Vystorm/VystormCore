@@ -51,4 +51,11 @@ public interface WorldGeneratorInterface {
 
     /** The world environment registry behind {@link #detect} ({@code WorldEnvironmentRegistry.get()}). @since 0.64.0 */
     default WorldEnvironmentRegistry environments() { return WorldEnvironmentRegistry.get(); }
+
+    /**
+     * Whether new chunks really get the land of plugin generators here. Paper 26.4 (seen up to build 64) ignores them;
+     * Core corrects that for its own worlds and those of plugins that depend on Core, unless
+     * {@code plugin-land-fix.enabled} is off. True on every other server. @since 0.85.4
+     */
+    default boolean pluginLandWorks() { return Vystorm.vystorm_core.compat.PluginLand.works(); }
 }

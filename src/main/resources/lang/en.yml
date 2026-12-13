@@ -1710,6 +1710,7 @@ file-menus:
     reloaded: "<green>Menus read again: {loaded} loaded, {skipped} skipped."
 feature-off: "<red>This feature is switched off on this server."
 switches:
+  plugin-land-fix: "Worlds of Vystorm plugins keep their own land on Minecraft 26.4, where current Paper builds ignore plugin generators. Counts for worlds loaded afterwards"
   hub-item: "Give players a compass to open the shared menu"
   pickers: "Pickers: the shared menus where plugins let players choose other players (tabs, search, heads) or a spot, block, wall, container or entity in the world"
   world-pick: "World pick: plugins let players choose a spot, block, wall, container or entity by looking at it and left-clicking (needs the player picker switch too)"
@@ -1750,6 +1751,7 @@ switches:
   screens: "Vystorm screens; off: every menu shows its dialog or chest"
   file-menus: "Screen menus from the files in plugins/vystorm_core/menus"
 switch-names:
+  plugin-land-fix: "Own land on 26.4"
   hub-item: "Menu compass"
   pickers: "Player picker"
   world-pick: "World pick"

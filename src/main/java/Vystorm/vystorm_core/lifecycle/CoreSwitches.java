@@ -59,7 +59,6 @@ public final class CoreSwitches {
             new String[] {"screens.dialogs", "switches.screen-dialogs"},
             new String[] {"screens.dialog-inputs", "switches.screen-dialog-inputs"},
             new String[] {"screens.hide-hud", "switches.screen-hide-hud"},
-            new String[] {"metrics", "switches.metrics"},
             new String[] {"update-check.enabled", "switches.update-check"},
             new String[] {"review-reminder.enabled", "switches.review-reminder"},
             // 0.68.0: off by default; plugins that need the survey switch it on through api.survey().require(plugin)
@@ -69,7 +68,9 @@ public final class CoreSwitches {
             // 0.71.0: the shared player picker (Core's panel and chest)
             new String[] {"pickers.enabled", "switches.pickers"},
             // 0.71.0: world picks (needs pickers.enabled too)
-            new String[] {"pickers.world.enabled", "switches.world-pick"});
+            new String[] {"pickers.world.enabled", "switches.world-pick"},
+            // 0.85.4: land of plugin generators on Paper 26.4 (asked for every world that loads)
+            new String[] {"plugin-land-fix.enabled", "switches.plugin-land-fix"});
 
     /**
      * 0.66.1: the older {@code enabled} keys that {@code /vadmin features} lists by themselves, with the id of their

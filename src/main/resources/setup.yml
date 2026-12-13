@@ -103,15 +103,61 @@
       ]
     },
     {
-      "id": "metrics",
+      "id": "menu-style",
       "text": {
-        "en": "Send anonymous usage statistics?",
-        "de": "Anonyme Nutzungsstatistiken senden?",
-        "fr": "Envoyer des statistiques anonymes ?",
-        "it": "Inviare statistiche anonime?",
-        "pt_br": "Enviar estatísticas anônimas?",
-        "ru": "Отправлять анонимную статистику?",
-        "zh_cn": "发送匿名使用统计？"
+        "en": "Which menus should players see?",
+        "de": "Welche Menüs sollen Spieler sehen?",
+        "fr": "Quels menus les joueurs doivent-ils voir ?",
+        "it": "Quali menu devono vedere i giocatori?",
+        "pt_br": "Quais menus os jogadores devem ver?",
+        "ru": "Какие меню должны видеть игроки?",
+        "zh_cn": "玩家应看到哪种菜单？"
+      },
+      "type": "choice",
+      "recommended": "shader",
+      "options": [
+        {
+          "id": "shader",
+          "label": {
+            "en": "Shader menus",
+            "de": "Shader-Menüs",
+            "fr": "Menus shader",
+            "it": "Menu shader",
+            "pt_br": "Menus shader",
+            "ru": "Шейдерные меню",
+            "zh_cn": "着色器菜单"
+          },
+          "set": {
+            "config.yml:screens.enabled": true
+          }
+        },
+        {
+          "id": "chest",
+          "label": {
+            "en": "Chest menus",
+            "de": "Truhen-Menüs",
+            "fr": "Menus coffre",
+            "it": "Menu baule",
+            "pt_br": "Menus de baú",
+            "ru": "Меню-сундуки",
+            "zh_cn": "箱子菜单"
+          },
+          "set": {
+            "config.yml:screens.enabled": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "menu-item",
+      "text": {
+        "en": "Give players the menu item in the hotbar?",
+        "de": "Spielern das Menü-Item in die Hotbar geben?",
+        "fr": "Donner aux joueurs l’objet du menu dans la barre ?",
+        "it": "Dare ai giocatori l’oggetto del menu nella barra?",
+        "pt_br": "Dar aos jogadores o item do menu na barra?",
+        "ru": "Выдавать игрокам предмет меню на панель?",
+        "zh_cn": "在快捷栏给玩家菜单物品？"
       },
       "type": "choice",
       "recommended": "on",
@@ -128,7 +174,7 @@
             "zh_cn": "开启"
           },
           "set": {
-            "config.yml:metrics": true
+            "config.yml:hub.item.enabled": true
           }
         },
         {
@@ -143,7 +189,7 @@
             "zh_cn": "关闭"
           },
           "set": {
-            "config.yml:metrics": false
+            "config.yml:hub.item.enabled": false
           }
         }
       ]

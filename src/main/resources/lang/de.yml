@@ -1709,6 +1709,7 @@ file-menus:
     reloaded: "<green>Menüs neu gelesen: {loaded} geladen, {skipped} übersprungen."
 feature-off: "<red>Diese Funktion ist auf diesem Server ausgeschaltet."
 switches:
+  plugin-land-fix: "Welten der Vystorm-Plugins behalten auf Minecraft 26.4 ihr eigenes Gelände; aktuelle Paper-Versionen ignorieren dort die Generatoren von Plugins. Gilt für danach geladene Welten"
   hub-item: "Gibt Spielern einen Kompass zum Öffnen des gemeinsamen Menüs"
   pickers: "Auswahlmenüs: die gemeinsamen Menüs, in denen Plugins Spieler auswählen lassen (Reiter, Suche, Köpfe) oder eine Stelle, einen Block, eine Wand, einen Behälter oder ein Objekt in der Welt"
   world-pick: "Weltauswahl: Plugins lassen Spieler eine Stelle, einen Block, eine Wand, einen Behälter oder ein Objekt wählen, indem sie hinschauen und linksklicken (braucht auch den Schalter der Spielerauswahl)"
@@ -1749,6 +1750,7 @@ switches:
   screens: "Vystorm-Bildschirme; aus: jedes Menü zeigt seinen Dialog oder seine Truhe"
   file-menus: "Bildschirmmenüs aus den Dateien in plugins/vystorm_core/menus"
 switch-names:
+  plugin-land-fix: "Eigenes Gelände auf 26.4"
   hub-item: "Menükompass"
   pickers: "Spielerauswahl"
   world-pick: "Weltauswahl"

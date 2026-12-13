@@ -1,3 +1,10 @@
+## 0.85.4 — 2026-12-12
+
+- Minecraft 26.4: current Paper builds (seen up to build 64) ignore the world generators of plugins, without any error in the console. New chunks in void worlds, Strata worlds, dream worlds and other worlds made by Vystorm plugins got normal Minecraft land. Vystorm Core now corrects this, and these worlds get their own land again. One console line per corrected world.
+- Chunks that were already made wrong on 26.4 stay as they are. Other versions (1.20.6 to 26.3) are not affected, and worlds of other plugins are not touched.
+- The new switch plugin-land-fix.enabled in config.yml (on by default) turns the correction off. It counts for worlds loaded afterwards.
+- The setup wizard (/vadmin setup vystorm_core) no longer asks about anonymous statistics. It now asks which menus players see (shader menus or chest menus) and whether players get the menu item in their hotbar. Statistics stay on; to switch them off, set metrics: false in Vystorm Core's config.yml and restart. They are no longer listed in /vadmin features.
+
 ## 0.85.3 — 2026-12-12
 
 - Fixed: with screen menus on, a "Yes" that leads to a second question did nothing. The menu came back at once and closed the second question before you could see it. The best known case: a plot could not be bought on the Vystorm Estates market. The second question now stays open, and the purchase goes through. This applies to every menu button with a confirmation, in all plugins.
