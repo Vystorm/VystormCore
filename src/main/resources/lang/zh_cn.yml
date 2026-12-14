@@ -1493,6 +1493,7 @@ screen:
     help-type: "点击输入数值"
   inventory:
     hint: "<gray>点击：与箱子中相同 · 右键：拆分堆叠 · 潜行或关闭：退出"
+    bridged-hint: "<gray>左键或右键：与箱子中相同 · 潜行 + 点击：Shift 点击 · 关闭：退出"
     combo-hint: "<gray>左键/右键：拿起或放下 · 潜行并点击：转移"
     list-hint: "<gray>点击一行 · 右键：返回 · 鼠标滚轮：滚动 · {position}"
     chest: "箱子"

@@ -2133,6 +2133,7 @@ Capability names are strings in `CoreApi.Capability` (use the constants, e.g. `C
 | `CHAT_CHANNELS` | `chat-channels` | 0.26.6 | `chat.ChatChannels.tag`, `chat.ChatChannels.send`: tag ordinary chat; callers select recipients |
 | `ONBOARDING` | `onboarding` | 0.26.5 | `_uiMethods.tutorial.CoreOnboarding.markFeature` |
 | `ROUTINE_MESSAGES` | `routine-messages` | 0.26.5 | `_uiMethods.notifications.RoutineMessages.send` |
+| `SCREEN_BRIDGE` | `screen-bridge` | 0.87.0 | `screen.MenuBridge`, `api.gui().screens().bridge(plugin, bridge)`: chest menus of plugins without Core as Vystorm Screens (see "Menus of other plugins") |
 | `SCREENS` | `screens` | 0.57.0 | `screen.Screens`, `screen.ScreenSpec`, `screen.ScreenLayout`, `screen.ScreenWidget`, `screen.ScreenSession` |
 | `HUD_DOCK` | `hud-dock` | 0.82.0 | `screen.Dock`, `DockTile`, `DockView`, `DockLine`, `DockColor`, `DockTarget`, `DockSide` (HUD dock, see "HUD dock (0.82.0)") |
 | `HUD_WINDOW` | `hud-window` | 0.59.0 | `screen.Huds`, `screen.HudCard` (corner window at the top right from boss bar titles, placed by the Core pack shader; works with shader packs) |
@@ -6922,6 +6923,38 @@ The carried item uses the Bukkit cursor. Plugins can cancel an event and perform
 Call `api.gui().screens().keepAsChest(inventory)` before opening a menu requiring native gestures such as dragging.
 The Chest button opens the original inventory. With `screens.player-inventory: false`, only menu tiles appear and an
 uncancelled item-moving click opens the chest.
+
+### Menus of other plugins (0.87.0)
+
+Capability `screen-bridge`. A plugin can show the chest menus of plugins that do NOT depend on Core as Vystorm
+Screens by registering a `screen.MenuBridge`:
+
+```java
+api.gui().screens().bridge(this, new MenuBridge() {
+    public boolean accepts(MenuBridge.Menu menu) {
+        return menu.owner().getName().equals("SomeShop") && menu.holderClass().endsWith(".ShopHolder");
+    }
+    public MenuBridge.Tile tile(MenuBridge.Menu menu, int slot, ItemStack item, MenuBridge.Tile tile) {
+        return item.getType() == Material.ARROW ? tile.withName(Component.text("Next page")) : tile;
+    }
+});
+```
+
+When a container menu opens (chest, hopper, dispenser, dropper, barrel or shulker menu; never a block or entity
+container), Core finds the opening plugin on the call stack. Plugins depending on Core are mirrored as before. For
+any other plugin that is not listed in `screens.inventories-exclude` or `screens.off`, Core asks the bridges in the
+order they were added; the first whose `accepts(menu)` is true shows it. `Menu` holds the owner, the player, the
+open view, the top inventory and the holder class name (`""` without a holder). `title(menu, title)` may change the
+screen title; `tile(menu, slot, item, tile)` may rename a tile, change its lore or hide it (hidden tiles are not
+clickable, like unnamed glass panes). A bridge's exceptions are logged through the provider failure log and the
+menu keeps Core's default.
+
+The real chest stays open on the server and only its window is hidden. Each tile click is a real
+`InventoryClickEvent` on the open view: LEFT, RIGHT, and SHIFT_LEFT/SHIFT_RIGHT while the player sneaks. Bridged
+menus never show the player's inventory, have no carried stack, no drags, no number keys and no double clicks, and
+Core never moves items for them: an item-moving click the owner leaves uncancelled opens the real chest instead, and
+`handedOver(menu, UNCANCELLED_CLICK)` is called (`CHEST_BUTTON` when the player pressed the Chest button). Bridges
+are removed when their plugin is disabled; `unbridge(plugin, bridge)` removes one earlier.
 
 ### Layout, boxes and input
 

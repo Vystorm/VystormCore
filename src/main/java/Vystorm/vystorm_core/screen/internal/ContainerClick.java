@@ -24,12 +24,22 @@ public final class ContainerClick {
 
     static boolean dispatch(Player player, InventoryView view, Inventory top, int raw, boolean right, boolean combo,
                             Consumer<InventoryClickEvent> dispatch, BooleanSupplier stillOpen, Runnable shiftDeposit) {
+        return dispatch(player, view, top, raw, right, combo, false, dispatch, stillOpen, shiftDeposit);
+    }
+
+    /**
+     * {@code menuShift} (0.87.0, bridged menus): a sneaking player sends shift-clicks on menu-only screens too. Like
+     * every click of a menu-only screen it is only announced: when the owner leaves an item-moving click uncancelled,
+     * nothing moves and the result is true (hand over to the real chest).
+     */
+    static boolean dispatch(Player player, InventoryView view, Inventory top, int raw, boolean right, boolean combo, boolean menuShift,
+                            Consumer<InventoryClickEvent> dispatch, BooleanSupplier stillOpen, Runnable shiftDeposit) {
         int offset = raw - top.getSize();
         boolean fromTop = offset < 0;
         if (raw < 0 || !fromTop && (!combo || offset >= 36)) return false;
         Inventory inventory = fromTop ? top : player.getInventory();
         int slot = fromTop ? raw : playerSlot(offset);
-        boolean shift = combo && player.isSneaking();
+        boolean shift = (combo || menuShift) && player.isSneaking();
         ItemStack before = snapshot(inventory.getItem(slot));
         ItemStack cursor = snapshot(player.getItemOnCursor());
         Move move = plan(inventory, before, combo ? cursor : null, right, shift);

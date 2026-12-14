@@ -38,6 +38,15 @@ public interface ScreensInterface {
     default void keepAsChest(org.bukkit.inventory.Inventory inventory) { Screens.keepAsChest(inventory); }
 
     /**
+     * Shows chest menus of plugins that do not use Core as Vystorm Screens: see {@link MenuBridge} and
+     * {@link Screens#bridge}. Server thread. @since 0.87.0
+     */
+    default void bridge(Plugin owner, MenuBridge bridge) { Screens.bridge(owner, bridge); }
+
+    /** Removes a bridge added with {@link #bridge}. Server thread. @since 0.87.0 */
+    default void unbridge(Plugin owner, MenuBridge bridge) { Screens.unbridge(owner, bridge); }
+
+    /**
      * The map colour table (since 0.72.0, capability {@code map-palette}): RGB per map colour byte, the nearest byte for an RGB
      * colour and the 244 visible colours in picker order, the same on every server. Replaces
      * {@code MapPalette.getColor}/{@code matchColor}. Any thread.

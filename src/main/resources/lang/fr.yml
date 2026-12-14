@@ -1506,6 +1506,7 @@ screen:
     help-type: "Cliquez pour saisir une valeur"
   inventory:
     hint: "<gray>Clic : comme dans le coffre · clic droit : diviser la pile · s'accroupir ou Fermer : quitter"
+    bridged-hint: "<gray>Clic ou clic droit : comme dans le coffre · s'accroupir + clic : clic avec Maj · Fermer : quitter"
     combo-hint: "<gray>Clic gauche/droit : prendre ou poser · accroupi + clic : transférer"
     list-hint: "<gray>Cliquez sur une ligne · clic droit : retour · molette : défiler · {position}"
     chest: "Coffre"

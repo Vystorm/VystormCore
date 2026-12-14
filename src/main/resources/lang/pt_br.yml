@@ -1497,6 +1497,7 @@ screen:
     help-type: "Clique para digitar um valor"
   inventory:
     hint: "<gray>Clique: como no baú · clique direito: dividir pilha · agachar ou Fechar: sair"
+    bridged-hint: "<gray>Clique ou clique direito: como no baú · agachar + clique: clique com Shift · Fechar: sair"
     combo-hint: "<gray>Clique esquerdo/direito: pegar ou colocar · agachar + clicar: transferir"
     list-hint: "<gray>Clique em uma linha · clique direito: voltar · roda do mouse: rolar · {position}"
     chest: "Baú"

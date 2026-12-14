@@ -1494,6 +1494,7 @@ screen:
     help-type: "Klicken, um einen Wert einzutippen"
   inventory:
     hint: "<gray>Klick: wie in der Kiste · Rechtsklick: Stapel teilen · Schleichen oder Schließen: verlassen"
+    bridged-hint: "<gray>Klick oder Rechtsklick: wie in der Kiste · Schleichen + Klick: Shift-Klick · Schließen: verlassen"
     combo-hint: "<gray>Links-/Rechtsklick: aufnehmen oder ablegen · Schleichen + Klick: verschieben"
     list-hint: "<gray>Zeile anklicken · Rechtsklick: zurück · Mausrad: blättern · {position}"
     chest: "Kiste"

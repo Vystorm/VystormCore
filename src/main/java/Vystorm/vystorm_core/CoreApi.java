@@ -281,6 +281,11 @@ public final class CoreApi {
         public static final String STORAGE_TERMINAL = "storage-terminal";
         /** Chest menu screens with movable player inventory slots. @since 0.77.0 */
         public static final String INVENTORY_COMBO = "inventory-combo";
+        /**
+         * Chest menus of plugins without Core as Vystorm Screens through a {@code screen.MenuBridge}
+         * ({@code api.gui().screens().bridge(plugin, bridge)}). @since 0.87.0
+         */
+        public static final String SCREEN_BRIDGE = "screen-bridge";
         /** Shared Bukkit/Spigot adapters, native persistence and portable client events. @since 0.51.0 */
         public static final String BUKKIT_COMPAT = "bukkit-compat";
         /** Cross-server network via a Velocity/BungeeCord hub: {@link #network()}, {@code /vnet}, server selector. @since 0.53.0 */
@@ -718,6 +723,7 @@ public final class CoreApi {
         since.put(Capability.STORAGE_TERMINAL, "0.78.0");
         since.put(Capability.INVENTORY_COMBO, "0.77.0");
         since.put(Capability.PANEL_MAP, "0.76.0");
+        since.put(Capability.SCREEN_BRIDGE, "0.87.0");
         SINCE = Collections.unmodifiableMap(since);
     }
 

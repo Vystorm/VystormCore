@@ -221,4 +221,76 @@ class ContainerClickTest {
             }
         }
     }
+    // ---- 0.87.0 bridged menus: menu-only clicks of a plugin without Core; the screen never moves an item ----
+
+    boolean bridgedClick(int raw, boolean right, Consumer<InventoryClickEvent> event) {
+        return ContainerClick.dispatch(player, view, top, raw, right, false, true, event, () -> true, null);
+    }
+
+    @Test void givenBridgedMenu_whenOwnerCancels_thenEventReachesItAndNothingMoves() {
+        menu[13] = stack(Material.DIAMOND, 5);
+        List<InventoryClickEvent> seen = new java.util.ArrayList<>();
+        assertFalse(bridgedClick(13, true, e -> { seen.add(e); e.setCancelled(true); }));
+        assertEquals(1, seen.size());
+        assertEquals(ClickType.RIGHT, seen.get(0).getClick());
+        assertEquals(13, seen.get(0).getRawSlot());
+        assertSame(top, seen.get(0).getClickedInventory());
+        assertSame(view, seen.get(0).getView());
+        assertEquals(5, menu[13].getAmount());
+        assertNull(cursor);
+    }
+
+    @Test void givenBridgedMenuAndSneaking_whenOwnerCancels_thenItGetsShiftClickAndNothingMoves() {
+        when(player.isSneaking()).thenReturn(true);
+        menu[4] = stack(Material.EMERALD, 64);
+        ClickType[] type = new ClickType[1];
+        assertFalse(bridgedClick(4, false, e -> { type[0] = e.getClick(); assertEquals(InventoryAction.MOVE_TO_OTHER_INVENTORY, e.getAction()); e.setCancelled(true); }));
+        assertEquals(ClickType.SHIFT_LEFT, type[0]);
+        assertEquals(64, menu[4].getAmount());
+        for (ItemStack stack : storage) assertNull(stack);
+    }
+
+    @Test void givenBridgedMenu_whenOwnerLeavesPickupUncancelled_thenChestHandOverAndNothingMoves() {
+        menu[0] = stack(Material.DIAMOND, 5);
+        assertTrue(bridgedClick(0, false, e -> { }), "storage slot: the real chest opens");
+        assertEquals(5, menu[0].getAmount());
+        assertNull(cursor);
+        when(player.isSneaking()).thenReturn(true);
+        assertTrue(bridgedClick(0, true, e -> { }));
+        assertEquals(5, menu[0].getAmount());
+        for (ItemStack stack : storage) assertNull(stack);
+    }
+
+    @Test void givenBridgedMenuAndItemOnCursor_whenClicked_thenCursorIsNeverPlaced() {
+        cursor = stack(Material.GOLD_INGOT, 10);
+        InventoryAction[] action = new InventoryAction[1];
+        assertFalse(bridgedClick(7, false, e -> action[0] = e.getAction()), "an empty slot: nothing to announce");
+        assertEquals(InventoryAction.NOTHING, action[0]);
+        assertNull(menu[7]);
+        assertEquals(10, cursor.getAmount());
+    }
+
+    @Test void givenBridgedMenu_whenPlayerInventorySlotClicked_thenNoEventAtAll() {
+        storage[9] = stack(Material.DIAMOND, 3);
+        assertFalse(bridgedClick(54, false, e -> fail("menu-only screens have no player slots")));
+        assertFalse(bridgedClick(-1, false, e -> fail("outside")));
+        assertEquals(3, storage[9].getAmount());
+    }
+
+    @Test void givenBridgedMenu_whenOwnerGivesItemWithoutCancelling_thenScreenAddsNothing() {
+        menu[2] = stack(Material.APPLE, 1);
+        // a sloppy shop: hands the item over itself and forgets to cancel
+        assertTrue(bridgedClick(2, false, e -> storage[0] = stack(Material.APPLE, 1)));
+        assertEquals(1, menu[2].getAmount(), "the screen never takes the tile");
+        assertNull(cursor);
+        assertNull(storage[1]);
+    }
+
+    @Test void givenBridgedMenu_whenOwnerClosesMenuInHandler_thenNoHandOver() {
+        menu[2] = stack(Material.APPLE, 1);
+        assertFalse(ContainerClick.dispatch(player, view, top, 2, false, false, true, e -> { }, () -> false, null),
+                "the owner closed or replaced the menu: nothing to hand over");
+        assertEquals(1, menu[2].getAmount());
+    }
 }
+

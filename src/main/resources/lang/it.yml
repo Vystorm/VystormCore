@@ -1501,6 +1501,7 @@ screen:
     help-type: "Clicca per scrivere un valore"
   inventory:
     hint: "<gray>Clic: come nella cassa · clic destro: dividi la pila · accovacciati o Chiudi: esci"
+    bridged-hint: "<gray>Clic o clic destro: come nella cassa · accovacciati + clic: clic con Maiusc · Chiudi: esci"
     combo-hint: "<gray>Clic sinistro/destro: prendi o posa · accovacciati e clicca per trasferire"
     list-hint: "<gray>Clicca una riga · clic destro: indietro · rotella: scorri · {position}"
     chest: "Cassa"

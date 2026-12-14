@@ -1495,6 +1495,7 @@ screen:
     help-type: "Click to type a value"
   inventory:
     hint: "<gray>Click: like in the chest · right-click: split stack · sneak or Close: leave"
+    bridged-hint: "<gray>Click or right-click: like in the chest · sneak + click: shift-click · Close: leave"
     combo-hint: "<gray>Left/right click: pick up or place · sneak + click: transfer"
     list-hint: "<gray>Click a row · right click: step back · mouse wheel: scroll · {position}"
     chest: "Chest"

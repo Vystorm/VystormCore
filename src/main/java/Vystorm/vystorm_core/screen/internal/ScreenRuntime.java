@@ -869,10 +869,35 @@ public final class ScreenRuntime {
         Object label;
         try { label = Vystorm.vystorm_core.lang.Localization.get().core().component(player, "menu.back"); }
         catch (RuntimeException | LinkageError noLang) { label = "← Back"; }
+        // 0.87.0: a Close button in the screen's header (panels, chest mirrors) becomes Back in its place; the strip under
+        // the screen sat in the bottom-left corner over the footer with text the size of its box
+        int close = headerClose(layout);
+        if (close >= 0) {
+            ScreenWidget w = widgets.get(close);
+            widgets.set(close, new ScreenWidget(BACK_ID, w.kind(), w.u(), w.v(), w.width(), w.height(), label, true, w.icon(),
+                    w.textHeight(), w.fill(), w.align(), w.selected(), w.highlight()));
+            return new ScreenLayout(layout.width(), layout.height(), widgets);
+        }
         // its own strip under the screen's content, so it never covers a hint line or footer buttons
-        widgets.add(ScreenWidget.button(BACK_ID, 0.03, layout.height() + 0.006, 0.24, 0.056, label));
+        widgets.add(ScreenWidget.button(BACK_ID, 0.03, layout.height() + 0.006, 0.24, 0.056, label).withTextHeight(BACK_TEXT));
         return new ScreenLayout(layout.width(), layout.height() + BACK_STRIP, widgets);
     }
+
+    /** Line height of the Back strip's label: the small text of panel footers, not the whole strip. */
+    static final double BACK_TEXT = 0.034;
+
+    /** Index of a clickable "close" button in the top fifth of the layout (its header), or -1. */
+    static int headerClose(ScreenLayout layout) {
+        List<ScreenWidget> widgets = layout.widgets();
+        for (int i = 0; i < widgets.size(); i++) {
+            ScreenWidget w = widgets.get(i);
+            if (CLOSE_ID.equals(w.id()) && w.kind() == ScreenWidget.Kind.BUTTON && w.clickable() && w.v() + w.height() <= layout.height() * 0.2) return i;
+        }
+        return -1;
+    }
+
+    /** The id screens give their Close button (panels, chest mirrors, hub). */
+    static final String CLOSE_ID = "close";
 
     public void closeAll(ScreenInput.Reason reason) {
         for (Session session : List.copyOf(sessions.values())) {
@@ -2004,6 +2029,11 @@ public final class ScreenRuntime {
                     boolean[] wentBack = {false};
                     ScreenDispatch.run(() -> wentBack[0] = back(player));
                     if (wentBack[0]) return;
+                    // 0.87.0: Back took the place of the screen's Close and there is no parent any more: it closes
+                    if (headerClose(spec.layout()) >= 0 && layout.widgets().stream().noneMatch(w -> CLOSE_ID.equals(w.id()))) {
+                        deliver(new ScreenInput.Click(CLOSE_ID, lastU, lastV, right));
+                        return;
+                    }
                 }
                 deliver(new ScreenInput.Click(hit == null || !hit.clickable() ? null : hit.id(), lastU, lastV, right));
             } finally {

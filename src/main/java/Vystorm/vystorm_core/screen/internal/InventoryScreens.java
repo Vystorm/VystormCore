@@ -58,7 +58,50 @@ public final class InventoryScreens implements Listener {
         for (TerminalSession session : List.copyOf(service.terminals.values())) session.close();
     }
 
+    /** Bridges for menus of plugins that do not use Core (0.87.0), in the order they were added. */
+    private record Bridge(Plugin owner, Vystorm.vystorm_core.screen.MenuBridge bridge) {}
+    private static final List<Bridge> BRIDGES = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    public static void addBridge(Plugin owner, Vystorm.vystorm_core.screen.MenuBridge bridge) {
+        java.util.Objects.requireNonNull(owner, "owner");
+        java.util.Objects.requireNonNull(bridge, "bridge");
+        Bridge entry = new Bridge(owner, bridge);
+        if (!BRIDGES.contains(entry)) BRIDGES.add(entry);
+    }
+
+    public static void removeBridge(Plugin owner, Vystorm.vystorm_core.screen.MenuBridge bridge) {
+        BRIDGES.remove(new Bridge(owner, bridge));
+    }
+
+    /** The bridged menu currently shown: the bridge that took it and the menu it saw. */
+    record Bridged(Vystorm.vystorm_core.screen.MenuBridge bridge, Vystorm.vystorm_core.screen.MenuBridge.Menu menu) {}
+
+    /** The first enabled bridge that accepts the menu, or null (no bridge, or every bridge declined or failed). */
+    static Bridged bridged(Plugin owner, Player player, InventoryView view, Inventory top) {
+        if (BRIDGES.isEmpty()) return null;
+        Object holder = InventoryCompat.menuHolder(top);
+        var menu = new Vystorm.vystorm_core.screen.MenuBridge.Menu(owner, player, view, top, holder == null ? "" : holder.getClass().getName());
+        for (Bridge entry : BRIDGES) {
+            if (!entry.owner().isEnabled()) continue;
+            try {
+                if (entry.bridge().accepts(menu)) return new Bridged(entry.bridge(), menu);
+            } catch (RuntimeException | LinkageError failure) {
+                Vystorm.vystorm_core.lifecycle.ProviderFailures.report("MenuBridge", entry.owner().getName(), "accepts", failure);
+            }
+        }
+        return null;
+    }
+
+    static void handedOver(Bridged bridged, Vystorm.vystorm_core.screen.MenuBridge.HandOver reason) {
+        if (bridged == null) return;
+        try { bridged.bridge().handedOver(bridged.menu(), reason); }
+        catch (RuntimeException | LinkageError failure) {
+            Vystorm.vystorm_core.lifecycle.ProviderFailures.report("MenuBridge", bridged.menu().owner().getName(), "handedOver", failure);
+        }
+    }
+
     public static void releaseOwner(Plugin owner) {
+        BRIDGES.removeIf(entry -> entry.owner() == owner);
         if (active == null) return;
         active.prompts.values().removeIf(t -> t.owner == owner);
         for (TerminalSession session : List.copyOf(active.terminals.values())) if (session.owner == owner) session.close();
@@ -167,6 +210,8 @@ public final class InventoryScreens implements Listener {
         /** List view (0.66.0): first shown row and the key of the page it belongs to. */
         int offset;
         String listKey;
+        /** Set for a menu of a plugin without Core, shown through a {@link Vystorm.vystorm_core.screen.MenuBridge} (0.87.0). */
+        Bridged bridged;
         Mirror(Player player) { this.player = player; }
     }
 
@@ -232,6 +277,15 @@ public final class InventoryScreens implements Listener {
      * mirrored chest follows {@code screens.player-inventory}.
      */
     static boolean combined(boolean hub, boolean settingsList, boolean playerInventorySetting) {
+        return combined(hub, settingsList, playerInventorySetting, false);
+    }
+
+    /**
+     * Same, for a menu that may be {@code bridged} (0.87.0): a menu of a plugin without Core never shows the player's
+     * inventory, so Core never moves items for it; an uncancelled item-moving click opens the real chest instead.
+     */
+    static boolean combined(boolean hub, boolean settingsList, boolean playerInventorySetting, boolean bridged) {
+        if (bridged) return false;
         if (hub) return true;
         if (settingsList) return false;
         return playerInventorySetting;
@@ -250,32 +304,53 @@ public final class InventoryScreens implements Listener {
         if (passThrough.remove(player.getUniqueId())) return;
         Inventory top = event.getInventory();
         Mirror current = mirrors.get(player.getUniqueId());
-        boolean menu = container(top.getType()) && !inWorld(top.getHolder());   // asked once: a chest copies its block state per call
+        Held held = container(top.getType()) ? held(top.getHolder()) : Held.WORLD;   // asked once: a chest copies its block state per call
+        boolean menu = held != Held.WORLD;
         if (menu && keptAsChest(top)) menu = false;
         Plugin owner = menu ? opener() : null;
-        if (owner == null || !mirrorable(owner)) {
+        Bridged bridged = null;
+        if (owner != null && !mirrorable(owner)) {
+            // 0.87.0: a plugin without Core; a registered bridge may still show its menu
+            bridged = excluded(owner) ? null : bridged(owner, player, event.getView(), top);
+            if (bridged == null) owner = null;
+        } else if (owner != null && held == Held.PLAYER) owner = null;   // Core plugins: player-held windows stay chests as before
+        if (owner == null) {
             if (current != null) leave(current, false);   // something else opens (a real chest): the screen gives way
             return;
         }
         if (current != null && current.screen != null && current.screen.isOpen()) {
-            current.top = top;   // the plugin opened its next menu: follow it
+            current.top = top;   // the plugin opened its next menu: follow it (layout() decides combo again)
             current.owner = owner;
+            current.bridged = bridged;
             Bukkit.getScheduler().runTask(core, () -> refresh(current, true));
             return;
         }
         if (!packets.hide(player)) return;   // no packet hook: the chest opens normally
         Mirror mirror = new Mirror(player);
         mirror.top = top;
-        mirror.combo = combined(false, list(top) != null, core.getConfig().getBoolean("screens.player-inventory", true));
+        mirror.bridged = bridged;
+        mirror.combo = combined(false, list(top) != null, core.getConfig().getBoolean("screens.player-inventory", true), bridged != null);
         mirror.owner = owner;
         mirrors.put(player.getUniqueId(), mirror);
         // the screen opens one tick later, after the server finished opening the menu
         Bukkit.getScheduler().runTask(core, () -> start(mirror));
     }
 
-    /** Real containers in the world (blocks, minecarts, donkeys) stay chests. */
-    private static boolean inWorld(org.bukkit.inventory.InventoryHolder holder) {
-        return holder instanceof org.bukkit.block.BlockState || holder instanceof org.bukkit.entity.Entity;
+    /** Who holds a chest-like window. */
+    enum Held { WORLD, PLAYER, MENU }
+
+    /**
+     * Real containers in the world (blocks, double chests, minecarts, donkeys) stay chests: {@link Held#WORLD}. A window
+     * a plugin made with a PLAYER as holder (Heroes' attribute window) is {@link Held#PLAYER}: since 0.87.0 it reaches
+     * the menu bridges like any other plugin window (only bridges: Core plugins keep such windows as chests). The
+     * player's own inventory and ender chest never get here (their types are no menu containers). Everything else,
+     * also no holder, is a plugin menu.
+     */
+    static Held held(org.bukkit.inventory.InventoryHolder holder) {
+        if (holder instanceof org.bukkit.block.BlockState || holder instanceof org.bukkit.block.DoubleChest) return Held.WORLD;
+        if (holder instanceof Player) return Held.PLAYER;
+        if (holder instanceof org.bukkit.entity.Entity) return Held.WORLD;
+        return Held.MENU;
     }
 
     private void start(Mirror mirror) {
@@ -287,7 +362,7 @@ public final class InventoryScreens implements Listener {
         ScreenSpec.Builder builder = ScreenSpec.builder("inventory:" + mirror.owner.getName(), mirror.result.layout())
                 .backdrop(ScreenSpec.Backdrop.BLACK)
                 .onInput((session, input) -> { mirror.screen = session; handle(mirror, input); });
-        if (mirror.combo) builder.claim(ScreenInput.Key.SNEAK);
+        if (mirror.combo || mirror.bridged != null) builder.claim(ScreenInput.Key.SNEAK);   // bridged: sneak = shift-click
         ScreenSpec spec = builder.build();
         // 0.71.1: quiet: when the screen is refused the player keeps the chest that is already open, nothing to explain
         if (!ScreenRuntime.get().open(core, player, spec, null, false).opened()) {
@@ -310,12 +385,17 @@ public final class InventoryScreens implements Listener {
         try { return JavaPlugin.getProvidingPlugin(type); } catch (IllegalArgumentException | IllegalStateException | ClassCastException notPlugin) { return null; }
     }
 
+    /** Plugins whose menus always stay chests: {@code screens.inventories-exclude} and {@code screens.off}. */
+    private boolean excluded(Plugin owner) {
+        List<String> exclude = core.getConfig().getStringList("screens.inventories-exclude");
+        if (exclude.stream().anyMatch(name -> name.equalsIgnoreCase(owner.getName()))) return true;
+        return ScreenRuntime.listed(core.getConfig().getStringList("screens.off"), owner.getName(),
+                List.of("inventory:" + owner.getName(), "inventory"));
+    }
+
     /** Core itself and every plugin that depends on Core, minus the configured exclusions. */
     private boolean mirrorable(Plugin owner) {
-        List<String> exclude = core.getConfig().getStringList("screens.inventories-exclude");
-        if (exclude.stream().anyMatch(name -> name.equalsIgnoreCase(owner.getName()))) return false;
-        if (ScreenRuntime.listed(core.getConfig().getStringList("screens.off"), owner.getName(),
-                List.of("inventory:" + owner.getName(), "inventory"))) return false;
+        if (excluded(owner)) return false;
         if (owner == core) return true;
         var description = owner.getDescription();
         return description.getDepend().stream().anyMatch(d -> d.equalsIgnoreCase(core.getName()))
@@ -327,7 +407,11 @@ public final class InventoryScreens implements Listener {
             case ScreenInput.Click click -> {
                 if (InventoryScreenLayout.CLOSE.equals(click.widgetId())) { mirror.screen.close(); return; }
                 // 0.61.0: the player asks for the real chest (to put items in, shift-click, drop)
-                if (InventoryScreenLayout.CHEST.equals(click.widgetId())) { if (isOpen(mirror)) leave(mirror, true); else mirror.screen.close(); return; }
+                if (InventoryScreenLayout.CHEST.equals(click.widgetId())) {
+                    if (isOpen(mirror)) { handedOver(mirror.bridged, Vystorm.vystorm_core.screen.MenuBridge.HandOver.CHEST_BUTTON); leave(mirror, true); }
+                    else mirror.screen.close();
+                    return;
+                }
                 if (!isOpen(mirror) || mirror.renderedTop != mirror.top) return;
                 if (click.widgetId() != null && click.widgetId().startsWith("equipment-")) {
                     int index = Integer.parseInt(click.widgetId().substring("equipment-".length()));
@@ -372,9 +456,11 @@ public final class InventoryScreens implements Listener {
         Player player = mirror.player;
         Inventory top = mirror.top;
         InventoryView view = player.getOpenInventory();
-        if (ContainerClick.dispatch(player, view, top, raw, right, mirror.combo,
+        Bridged bridged = mirror.bridged;
+        if (ContainerClick.dispatch(player, view, top, raw, right, mirror.combo, bridged != null,
                 Bukkit.getPluginManager()::callEvent, () -> mirror.screen != null && mirror.screen.isOpen()
-                        && mirror.top == top && player.getOpenInventory() == view && isOpen(mirror))) {
+                        && mirror.top == top && player.getOpenInventory() == view && isOpen(mirror), null)) {
+            handedOver(bridged, Vystorm.vystorm_core.screen.MenuBridge.HandOver.UNCANCELLED_CLICK);
             leave(mirror, true);
             return;
         }
@@ -497,8 +583,8 @@ public final class InventoryScreens implements Listener {
     private InventoryScreenLayout.Result layout(Mirror mirror) {
         Player player = mirror.player;
         mirror.hub = InventoryCompat.menuHolder(mirror.top) instanceof HubScreen hub ? hub : null;
-        mirror.combo = combined(mirror.hub != null, list(mirror.top) != null, core.getConfig().getBoolean("screens.player-inventory",true));
-        mirror.sidebar = mirror.hub == null ? sidebar(mirror.top,player) : SidebarView.EMPTY;
+        mirror.combo = combined(mirror.hub != null, list(mirror.top) != null, core.getConfig().getBoolean("screens.player-inventory",true), mirror.bridged != null);
+        mirror.sidebar = mirror.hub == null && mirror.bridged == null ? sidebar(mirror.top,player) : SidebarView.EMPTY;
         var profile = Screens.of(core).profile(player);
         return InventoryScreenLayout.withSidebar(body(mirror, profile),mirror.sidebar,profile);
     }
@@ -527,15 +613,22 @@ public final class InventoryScreens implements Listener {
         mirror.listKey = null;
         ItemStack[] contents = mirror.top.getContents();
         List<InventoryScreenLayout.Slot> slots = new ArrayList<>();
-        for (int i = 0; i < contents.length; i++) slots.add(slot(i, contents[i]));
+        for (int i = 0; i < contents.length; i++) slots.add(mirror.bridged == null ? slot(i, contents[i]) : bridgedSlot(mirror.bridged, i, contents[i]));
         int columns = switch (mirror.top.getType()) { case HOPPER -> 5; case DISPENSER, DROPPER -> 3; default -> 9; };
         var lang = Localization.get().core();
-        if (mirror.combo) return InventoryScreenLayout.combo(title(player), slots, columns, bottom, profile,
+        Component title = mirror.bridged == null ? title(player) : bridgedTitle(mirror.bridged, title(player));
+        if (mirror.combo) return InventoryScreenLayout.combo(title, slots, columns, bottom, profile,
                 lang.component(player, "menu.screen.close"), cursorHint(mirror, lang.component(player, "screen.inventory.combo-hint")),
                 lang.component(player, "screen.inventory.chest"), lang.component(player, "screen.inventory.chest-hint"), cursor);
-        return InventoryScreenLayout.layout(title(player), slots, columns, profile, lang.component(player, "menu.screen.close"),
-                lang.component(player, "screen.inventory.hint"), lang.component(player, "screen.inventory.chest"), lang.component(player, "screen.inventory.chest-hint"));
+        return InventoryScreenLayout.layout(title, slots, columns, profile, lang.component(player, "menu.screen.close"),
+                lang.component(player, hintKey(mirror.bridged != null)), lang.component(player, "screen.inventory.chest"), lang.component(player, "screen.inventory.chest-hint"));
     }
+
+    /**
+     * Footer line of a chest mirror. 0.87.0: a bridged menu claims sneak as the shift key of its clicks (shops sell a
+     * stack on shift-click), so sneaking does not leave it; its line says so instead of "sneak or Close: leave".
+     */
+    static String hintKey(boolean bridged) { return bridged ? "screen.inventory.bridged-hint" : "screen.inventory.hint"; }
 
     private static Component title(Player player) {
         // InventoryView changed from a class to an interface. Resolve the common Paper method on the running API.
@@ -551,6 +644,35 @@ public final class InventoryScreens implements Listener {
         boolean filler = isPane(item.getType()) && (name == null || InventoryScreenLayout.plain(name).isBlank());
         if (name == null) name = Component.translatable(PlatformCompat.translationKey(item.getType()));
         return new InventoryScreenLayout.Slot(index, item, name, lore, item.getAmount(), filler);
+    }
+
+    /** A slot of a bridged menu: Core's tile, then the bridge's change; a failing bridge keeps Core's tile. */
+    static InventoryScreenLayout.Slot bridgedSlot(Bridged bridged, int index, ItemStack item) {
+        return bridgedTile(bridged, index, item, slot(index, item));
+    }
+
+    /** The bridge's change of Core's tile {@code slot}; pure, so it is testable without a server. */
+    static InventoryScreenLayout.Slot bridgedTile(Bridged bridged, int index, ItemStack item, InventoryScreenLayout.Slot slot) {
+        if (slot.icon() == null) return slot;
+        try {
+            var tile = new Vystorm.vystorm_core.screen.MenuBridge.Tile(slot.name(), slot.lore(), slot.filler());
+            tile = bridged.bridge().tile(bridged.menu(), index, item, tile);
+            if (tile == null) return slot;
+            return new InventoryScreenLayout.Slot(index, slot.icon(), tile.name(), tile.lore(), slot.amount(), tile.hidden());
+        } catch (RuntimeException | LinkageError failure) {
+            Vystorm.vystorm_core.lifecycle.ProviderFailures.report("MenuBridge", bridged.menu().owner().getName(), "tile", failure);
+            return slot;
+        }
+    }
+
+    static Component bridgedTitle(Bridged bridged, Component title) {
+        try {
+            Component changed = bridged.bridge().title(bridged.menu(), title);
+            return changed == null ? title : changed;
+        } catch (RuntimeException | LinkageError failure) {
+            Vystorm.vystorm_core.lifecycle.ProviderFailures.report("MenuBridge", bridged.menu().owner().getName(), "title", failure);
+            return title;
+        }
     }
 
     static boolean isPane(Material type) { return type == Material.GLASS_PANE || type.name().endsWith("_STAINED_GLASS_PANE"); }

@@ -1,3 +1,11 @@
+## 0.87.0 - 2026-12-14
+
+- New: chest menus of other plugins can be shown as Vystorm screen menus. Vystorm Core does not do this by itself; the new free plugin Vystorm Screens Bridge uses it for popular plugins. The other plugin keeps its real chest open on the server and gets every click as before, so its menus work exactly as without the bridge. A screen menu never moves items: when a click would put an item in or take one out (a vault, a backpack), the normal chest opens instead. Players without the resource pack, in classic mode or with screens off keep the chest. Plugins listed in `screens.inventories-exclude` or `screens.off` are never shown as screens.
+- Plugin windows that belong to a player (for example the Heroes attribute window) can be shown as screen menus too. Real containers stay as they are: chests, double chests, barrels, chest minecarts and other containers in the world, the player's own inventory and the ender chest. Vystorm plugins keep showing such player windows as chests, as before.
+- Screen menus opened from another screen (for example from the main menu) show their Back button at the top right, where the Close button is. Before, Back sat in a strip in the bottom-left corner, with text as tall as the strip. Without a screen to go back to, the button closes the menu like Close did.
+- Chest menus of other plugins shown as screens say in their footer line that sneaking while you click is a shift-click (shops use it to buy or sell a stack) and that Close leaves the menu. Before, it said "sneak or Close: leave", but sneaking never leaves these menus.
+- For plugin authors: `api.gui().screens().bridge(plugin, bridge)` with a `screen.MenuBridge` (capability `screen-bridge`).
+
 ## 0.85.4 — 2026-12-12
 
 - Minecraft 26.4: current Paper builds (seen up to build 64) ignore the world generators of plugins, without any error in the console. New chunks in void worlds, Strata worlds, dream worlds and other worlds made by Vystorm plugins got normal Minecraft land. Vystorm Core now corrects this, and these worlds get their own land again. One console line per corrected world.

@@ -84,6 +84,16 @@ public final class Screens {
     public static void keepAsChest(org.bukkit.inventory.Inventory inventory) { Vystorm.vystorm_core.screen.internal.InventoryScreens.keepAsChest(inventory); }
 
     /**
+     * Shows chest menus of plugins that do not use Core as Vystorm Screens (since 0.87.0, capability
+     * {@code screen-bridge}); see {@link MenuBridge}. Bridges are asked in the order they were added; a plugin's bridges
+     * are removed when it is disabled. Server thread.
+     */
+    public static void bridge(Plugin owner, MenuBridge bridge) { Vystorm.vystorm_core.screen.internal.InventoryScreens.addBridge(owner, bridge); }
+
+    /** Removes a bridge added with {@link #bridge} (since 0.87.0). Server thread. */
+    public static void unbridge(Plugin owner, MenuBridge bridge) { Vystorm.vystorm_core.screen.internal.InventoryScreens.removeBridge(owner, bridge); }
+
+    /**
      * The map colour table (since 0.72.0, capability {@code map-palette}), the same on every server: see {@link MapColors}.
      * Preferred access: {@code api.gui().screens().mapColors()}.
      */

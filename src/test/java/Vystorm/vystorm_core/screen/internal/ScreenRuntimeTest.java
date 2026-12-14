@@ -482,6 +482,49 @@ class ScreenRuntimeTest {
         assertTrue(runtime.layoutOf(p).widgets().stream().noneMatch(w -> w.id().equals(ScreenRuntime.BACK_ID)), "this screen has its own back controls");
     }
 
+    /** A screen with a Close button in its header, like a panel or a chest mirror. */
+    private ScreenSpec headerCloseSpec() {
+        ScreenLayout layout = new ScreenLayout(0.9, 0.55, List.of(
+                ScreenWidget.label("title", 0.05, 0.02, 0.6, 0.06, "Shop"),
+                ScreenWidget.button("close", 0.68, 0.02, 0.18, 0.06, "Close").withTextHeight(0.034),
+                ScreenWidget.button("centre", 0.35, 0.235, 0.2, 0.08, "Centre")));
+        return ScreenSpec.builder("test:header", layout).onInput((s, i) -> inputs.add(i)).build();
+    }
+
+    @Test void givenParentAndHeaderClose_whenScreenOpens_thenBackTakesClosesPlaceWithoutStrip() {
+        Player p = player(0, 0);
+        List<String> reopened = new ArrayList<>();
+        runtime.open(core, p, spec(new AtomicBoolean()), origin("menu", reopened));
+        runtime.open(core, p, headerCloseSpec(), null);
+        ScreenLayout layout = runtime.layoutOf(p);
+        assertEquals(0.55, layout.height(), 1e-9, "no strip under the screen");
+        ScreenWidget back = layout.widgets().stream().filter(w -> w.id().equals(ScreenRuntime.BACK_ID)).findFirst().orElseThrow();
+        assertEquals(0.68, back.u(), 1e-9);
+        assertEquals(0.02, back.v(), 1e-9);
+        assertEquals(0.034, back.textHeight(), 1e-9, "same text size as the Close it replaces");
+        assertTrue(layout.widgets().stream().noneMatch(w -> w.id().equals("close")));
+    }
+
+    @Test void givenParentAndNoHeaderClose_whenScreenOpens_thenStripBackHasSmallText() {
+        Player p = player(0, 0);
+        List<String> reopened = new ArrayList<>();
+        runtime.open(core, p, spec(new AtomicBoolean()), origin("menu", reopened));
+        runtime.open(core, p, spec(new AtomicBoolean()), null);
+        ScreenWidget back = runtime.layoutOf(p).widgets().stream().filter(w -> w.id().equals(ScreenRuntime.BACK_ID)).findFirst().orElseThrow();
+        assertEquals(ScreenRuntime.BACK_TEXT, back.textHeight(), 1e-9, "not the whole strip height");
+        assertTrue(back.v() >= 0.55, "under the content, never over a footer");
+    }
+
+    @Test void givenBridgedScreenClaimsSneak_whenPlayerSneaks_thenItStaysOpenAndGetsTheKey() {
+        Player p = player(0, 0);
+        ScreenLayout layout = new ScreenLayout(0.9, 0.55, List.of(ScreenWidget.button("centre", 0.35, 0.235, 0.2, 0.08, "Buy")));
+        runtime.open(core, p, ScreenSpec.builder("inventory:Shop", layout).onInput((s, i) -> inputs.add(i)).claim(ScreenInput.Key.SNEAK).build());
+        assertTrue(runtime.onSneak(p, true));
+        assertTrue(runtime.hasSession(p), "sneak is the shift key of the clicks here, it must not leave");
+        assertEquals(new ScreenInput.KeyInput(ScreenInput.Key.SNEAK, true), inputs.get(inputs.size() - 1));
+        assertTrue(inputs.stream().noneMatch(i -> i instanceof ScreenInput.Closed));
+    }
+
     @Test void givenClickOpensAnotherScreen_whenItsSecondHalfArrives_thenTheNewScreenIgnoresIt() {
         Player p = player(0, 0);
         runtime.open(core, p, spec(new AtomicBoolean()));
