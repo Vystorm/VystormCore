@@ -175,7 +175,7 @@ class ScreenRuntimeTest {
         runtime.close(p, ScreenInput.Reason.QUIT);
         assertEquals(created, removed.size(), "every screen entity is removed");
         verify(spawned.get(0)).removePassenger(p);
-        verify(p, never()).teleport(any(Location.class));
+        verify(p, never()).teleport(any(Location.class), any(org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.class));
         assertEquals(new ScreenInput.Closed(ScreenInput.Reason.QUIT), inputs.get(inputs.size() - 1));
         assertFalse(runtime.hasSession(p));
     }
@@ -191,7 +191,7 @@ class ScreenRuntimeTest {
         Player p = player(0, 0);
         runtime.open(core, p, spec(new AtomicBoolean()));
         assertTrue(runtime.onSneak(p, true));
-        verify(p).teleport(any(Location.class));
+        verify(p).teleport(any(Location.class), any(org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.class));
         assertEquals(new ScreenInput.Closed(ScreenInput.Reason.PLAYER), inputs.get(inputs.size() - 1));
     }
 

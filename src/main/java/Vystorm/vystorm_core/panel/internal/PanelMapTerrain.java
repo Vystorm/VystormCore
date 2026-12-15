@@ -39,11 +39,18 @@ final class PanelMapTerrain {
     private final Sampler sampler;
     private final LongSupplier millis;
     private final int maxColumns;
+    /** Folia (0.88.0): guarded by itself; maps draw on players' threads while samples arrive from region threads. */
     private final LinkedHashMap<Key, Entry> cache = new LinkedHashMap<>();
+    /** Guarded by itself. */
     private final LinkedHashSet<Key> queue = new LinkedHashSet<>();
-    private long generation;
-    private Key lastKey;
-    private Entry lastEntry;
+    private final java.util.concurrent.atomic.AtomicLong generation = new java.util.concurrent.atomic.AtomicLong();
+    /** The chunk {@link #at} read last, as one value so another thread never sees a key with a foreign entry. */
+    private record Last(Key key, Entry entry) {}
+    private volatile Last last;
+
+    /** Runs a sample on the thread that owns chunk {@code (cx, cz)} of the world (Folia); null: sample in {@link #tick}. */
+    interface RegionRunner { void run(String world, int cx, int cz, Runnable work); }
+    private volatile RegionRunner regions;
 
     PanelMapTerrain(Sampler sampler, LongSupplier millis, int maxColumns) {
         this.sampler = Objects.requireNonNull(sampler);
@@ -51,26 +58,29 @@ final class PanelMapTerrain {
         this.maxColumns = Math.max(1, maxColumns);
     }
 
+    /** Folia: samples run on the region thread of their chunk and arrive later (see {@link RegionRunner}). */
+    void sampleOn(RegionRunner runner) { this.regions = runner; }
+
     static int pack(int height, int base) { return height * 256 + (base & 0xFF); }
     static int height(int packed) { return packed >> 8; }
     static int base(int packed) { return packed & 0xFF; }
 
-    /** Grows by one whenever a tick sampled anything; maps redraw when it moved. */
-    long generation() { return generation; }
+    /** Grows by one whenever a tick sampled anything (Folia: whenever a sample arrived); maps redraw when it moved. */
+    long generation() { return generation.get(); }
 
-    int queued() { return queue.size(); }
+    int queued() { synchronized (queue) { return queue.size(); } }
 
     /** Packed height and base colour of block {@code (x, z)}, or {@link #UNKNOWN}. Never samples. */
     int at(String world, int x, int z) {
         int cx = x >> 4, cz = z >> 4;
         Entry e;
-        if (lastKey != null && lastKey.cx == cx && lastKey.cz == cz && lastKey.world.equals(world)) {
-            e = lastEntry;
+        Last seen = last;
+        if (seen != null && seen.key.cx == cx && seen.key.cz == cz && seen.key.world.equals(world)) {
+            e = seen.entry;
         } else {
             Key k = new Key(world, cx, cz);
-            e = cache.get(k);
-            lastKey = k;
-            lastEntry = e;
+            synchronized (cache) { e = cache.get(k); }
+            last = new Last(k, e);
         }
         if (e == null || e.column == null) return UNKNOWN;
         int i = (z & 15) * 16 + (x & 15);
@@ -80,10 +90,11 @@ final class PanelMapTerrain {
     /** Queues chunk {@code (cx, cz)} unless it is known and fresh. */
     void want(String world, int cx, int cz) {
         Key k = new Key(world, cx, cz);
-        Entry e = cache.get(k);
+        Entry e;
+        synchronized (cache) { e = cache.get(k); }
         long now = millis.getAsLong();
         if (e != null && now - e.at < (e.column == null ? UNLOADED_RETRY_MS : FRESH_MS)) return;
-        if (queue.size() < MAX_QUEUE) queue.add(k);
+        synchronized (queue) { if (queue.size() < MAX_QUEUE) queue.add(k); }
     }
 
     /** Queues every chunk a {@code w x h} pixel canvas of {@code spec} shows, in rings from the centre chunk outwards. */
@@ -103,37 +114,52 @@ final class PanelMapTerrain {
         }
     }
 
-    /** Samples at most {@code budget} queued chunks; returns how many. */
+    /** Samples at most {@code budget} queued chunks; returns how many (Folia: how many were handed to their regions). */
     int tick(int budget) {
-        int done = 0;
-        Iterator<Key> it = queue.iterator();
-        while (done < budget && it.hasNext()) {
-            Key k = it.next();
-            it.remove();
-            Column c;
-            try { c = sampler.sample(k.world, k.cx, k.cz); }
-            catch (RuntimeException | LinkageError failed) { c = null; }
+        java.util.List<Key> picked = new java.util.ArrayList<>(Math.min(budget, 64));
+        synchronized (queue) {
+            Iterator<Key> it = queue.iterator();
+            while (picked.size() < budget && it.hasNext()) {
+                picked.add(it.next());
+                it.remove();
+            }
+        }
+        RegionRunner runner = regions;
+        if (runner != null) {
+            for (Key k : picked) {
+                try { runner.run(k.world, k.cx, k.cz, () -> { store(k, sample(k)); generation.incrementAndGet(); last = null; }); }
+                catch (RuntimeException | LinkageError failed) { store(k, null); }
+            }
+            return picked.size();
+        }
+        for (Key k : picked) store(k, sample(k));
+        if (!picked.isEmpty()) {
+            generation.incrementAndGet();
+            last = null;
+        }
+        return picked.size();
+    }
+
+    private Column sample(Key k) {
+        try { return sampler.sample(k.world, k.cx, k.cz); }
+        catch (RuntimeException | LinkageError failed) { return null; }
+    }
+
+    private void store(Key k, Column c) {
+        synchronized (cache) {
             cache.remove(k);
             cache.put(k, new Entry(c, millis.getAsLong()));
-            done++;
+            while (cache.size() > maxColumns) {
+                Iterator<Map.Entry<Key, Entry>> oldest = cache.entrySet().iterator();
+                oldest.next();
+                oldest.remove();
+            }
         }
-        while (cache.size() > maxColumns) {
-            Iterator<Map.Entry<Key, Entry>> oldest = cache.entrySet().iterator();
-            oldest.next();
-            oldest.remove();
-        }
-        if (done > 0) {
-            generation++;
-            lastKey = null;
-            lastEntry = null;
-        }
-        return done;
     }
 
     void clear() {
-        cache.clear();
-        queue.clear();
-        lastKey = null;
-        lastEntry = null;
+        synchronized (cache) { cache.clear(); }
+        synchronized (queue) { queue.clear(); }
+        last = null;
     }
 }

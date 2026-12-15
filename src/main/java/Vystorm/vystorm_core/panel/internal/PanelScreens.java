@@ -37,9 +37,9 @@ final class PanelScreens {
     private final PanelHub hub;
     private Plugin core;
     /** 0.76.0: open panel screens by player, including pages without maps. */
-    private final Map<java.util.UUID, State> live = new java.util.HashMap<>();
+    private final Map<java.util.UUID, State> live = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
     private PanelMapTerrain terrain;
-    private org.bukkit.scheduler.BukkitTask mapTask;
+    private volatile org.bukkit.scheduler.BukkitTask mapTask;
 
     PanelScreens(PanelHub hub) { this.hub = hub; }
 
@@ -57,7 +57,7 @@ final class PanelScreens {
         /** 0.76.0: the map pixels last sent, by map widget id. */
         final Map<String, byte[]> pixels = new java.util.HashMap<>();
         /** 0.76.0: {@code Panels.refresh} asked for a new render; when the last one ran; terrain generation last drawn. */
-        boolean dirty;
+        volatile boolean dirty;
         long lastRender;
         long terrainSeen = -1;
         /** 0.85.3: the last action handed the player over ({@code closeAndThen}); the panel must not come back then. */
@@ -119,7 +119,19 @@ final class PanelScreens {
     }
 
     private PanelMapTerrain terrain() {
-        if (terrain == null) terrain = new PanelMapTerrain(PanelMapSampler.server(), System::currentTimeMillis, 4096);
+        if (terrain == null) {
+            PanelMapTerrain created = new PanelMapTerrain(PanelMapSampler.server(), System::currentTimeMillis, 4096);
+            // Folia: a chunk is read on the region thread that owns it; the column arrives a tick later
+            if (core != null && Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded()) {
+                var tasks = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "panel-maps");
+                created.sampleOn((world, cx, cz, work) -> {
+                    org.bukkit.World w = org.bukkit.Bukkit.getWorld(world);
+                    if (w == null) work.run();
+                    else tasks.region(w, cx, cz, work);
+                });
+            }
+            terrain = created;
+        }
         return terrain;
     }
 
@@ -159,7 +171,7 @@ final class PanelScreens {
 
     private void scheduleTick() {
         if (mapTask == null && core != null) {
-            try { mapTask = org.bukkit.Bukkit.getScheduler().runTaskTimer(core, this::tickMaps, MAP_PERIOD_TICKS, MAP_PERIOD_TICKS); }
+            try { mapTask = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "panel-maps").timer(MAP_PERIOD_TICKS, MAP_PERIOD_TICKS, this::tickMaps); }
             catch (RuntimeException | LinkageError noScheduler) { mapTask = null; }
         }
     }
@@ -169,15 +181,19 @@ final class PanelScreens {
         PanelMapTerrain t = terrain();
         t.tick(MAP_CHUNKS_PER_RUN);
         long now = System.currentTimeMillis();
+        // Folia: this timer runs on the global region thread; renders and map drawing read the player and run on his
+        // thread (at once on Paper, Purpur and Spigot, where the main thread owns every player)
+        var tasks = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "panel-maps");
         for (State s : List.copyOf(live.values())) {
             if (s.screen == null || !s.screen.isOpen()) { live.remove(s.session.player.getUniqueId(), s); continue; }
-            if (s.dirty && now - s.lastRender >= MAP_REFRESH_GAP_MS) {
-                s.dirty = false;
-                s.lastRender = now;
-                serverRefresh(s);
-            } else if (!s.result.maps().isEmpty() && s.terrainSeen != t.generation()) {
-                drawMaps(s);
-            }
+            boolean refresh = s.dirty && now - s.lastRender >= MAP_REFRESH_GAP_MS;
+            if (!refresh && (s.result.maps().isEmpty() || s.terrainSeen == t.generation())) continue;
+            if (refresh) { s.dirty = false; s.lastRender = now; }
+            tasks.runFor(s.session.player, () -> {
+                if (!s.screen.isOpen()) { live.remove(s.session.player.getUniqueId(), s); return; }
+                if (refresh) serverRefresh(s);
+                else drawMaps(s);
+            });
         }
         stopIfIdle();
     }

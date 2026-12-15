@@ -66,13 +66,13 @@ final class ScreenGifDemo {
         File file = new File(folder(core), name.replaceAll("[^A-Za-z0-9_.-]", "") + ".gif");
         if (!file.isFile()) { lang.send(player, "screen.demo.gif.missing", "name", name, "folder", folder(core).getPath()); return; }
         lang.send(player, "screen.demo.gif.loading", "name", name);
-        Bukkit.getScheduler().runTaskAsynchronously(core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "screen-demo").async(() -> {
             List<Integer> delays = new ArrayList<>();
             List<BufferedImage> images;
             try (InputStream in = new FileInputStream(file)) {
                 images = MapImages.gifFrames(in, MAX_FRAMES, delays);
             } catch (Exception failure) {
-                Bukkit.getScheduler().runTask(core, () -> lang.send(player, "screen.demo.gif.broken", "name", name, "error", String.valueOf(failure.getMessage())));
+                Vystorm.vystorm_core.schedule.TaskGroup.of(core, "screen-demo").entity(player, () -> lang.send(player, "screen.demo.gif.broken", "name", name, "error", String.valueOf(failure.getMessage())));
                 return;
             }
             if (images.isEmpty()) return;
@@ -81,7 +81,7 @@ final class ScreenGifDemo {
             for (int i = 0; i < images.size(); i++) {
                 frames.add(new MapImages.Frame(MapImages.toMap(images.get(i), grid.pixelWidth(), grid.pixelHeight(), true), delays.get(i)));
             }
-            Bukkit.getScheduler().runTask(core, () -> { if (player.isOnline()) play(player, name, grid, frames); });
+            Vystorm.vystorm_core.schedule.TaskGroup.of(core, "screen-demo").entity(player, () -> { if (player.isOnline()) play(player, name, grid, frames); });
         });
     }
 
@@ -115,7 +115,7 @@ final class ScreenGifDemo {
         if (session == null) return;
         int[] index = { 0 };
         long[] due = { 0 };
-        task[0] = Bukkit.getScheduler().runTaskTimer(core, () -> {
+        task[0] = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "screen-demo").entityTimer(player, 2L, 1L, () -> {
             if (!session.isOpen()) { task[0].cancel(); return; }
             long now = System.currentTimeMillis();
             if (now < due[0]) return;
@@ -123,6 +123,6 @@ final class ScreenGifDemo {
             session.setMap("gif", frame.pixels());
             due[0] = now + frame.delayMillis() - 25;   // the timer runs every tick; keep the GIF's pace
             index[0] = (index[0] + 1) % frames.size();
-        }, 2L, 1L);
+        });
     }
 }

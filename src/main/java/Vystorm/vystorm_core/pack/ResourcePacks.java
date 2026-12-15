@@ -107,6 +107,47 @@ public final class ResourcePacks {
     private static volatile HttpServer http;
     private static volatile Listener listener;
 
+    // 0.88.0: generic packs from vystorm.net when players cannot download the server's own pack (GenericPacks)
+    /** {@code resource-pack.yml fallback}: "vystorm-net" (default) or "off". */
+    private static volatile String fallbackMode = "vystorm-net";
+    /** {@code resource-pack.yml fallback-base-url}, without a trailing slash. */
+    private static volatile String fallbackBase = GenericPacks.DEFAULT_BASE;
+    /**
+     * Set when the server's pack URL does not work for everyone (failed self-test, or {@code fallback-everyone-after}
+     * different players could not download within {@code fallback-everyone-minutes}); until a restart. Players who
+     * loaded the server's own pack in this run keep it.
+     */
+    private static final AtomicBoolean FALLBACK_ON = new AtomicBoolean();
+    /** Players switched one by one (their own FAILED_DOWNLOAD) in this run → name; kept after a quit, so a rejoin gets them again. */
+    private static final Map<UUID, String> FALLBACK_PLAYERS = new ConcurrentHashMap<>();
+    /** Time of each player's last FAILED_DOWNLOAD of the server's own pack (for {@code fallback-everyone-after}). */
+    private static final Map<UUID, Long> FAILED_AT = new ConcurrentHashMap<>();
+    /** Players who loaded the server's own pack in this run; they keep it when everyone else switches. */
+    private static final java.util.Set<UUID> SERVER_PACK_OK = ConcurrentHashMap.newKeySet();
+    /** {@code fallback-everyone-after} (0 = never by downloads) and {@code fallback-everyone-minutes}. */
+    private static volatile int everyoneAfter = 2, everyoneMinutes = 10;
+    /** Why and when everyone was switched ("" before). */
+    private static volatile String fallbackReason = "";
+    private static volatile long fallbackSince, selfTestAt;
+    /** Short result of the last self-test for /vadmin pack ("" before one ran). */
+    private static volatile String selfTestShort = "";
+    private static volatile java.util.function.LongSupplier clock = System::currentTimeMillis;
+    /** Players who got the generic packs instead of Core's pack, and the SHA-1s of what they got (joined). */
+    private static final Map<UUID, String> FALLBACK_SENT = new ConcurrentHashMap<>();
+    /** Pack ids Core pushes for generic packs (other than its own), so they are not taken for foreign packs. */
+    private static final java.util.Set<UUID> OWN_IDS = ConcurrentHashMap.newKeySet();
+    /** Module id of a plugin's {@code vystorm-pack/} folder → plugin name ({@link #registerGeneric}). */
+    private static final Map<String, String> GENERIC_MODULES = new ConcurrentHashMap<>();
+    /** The generic packs for the modules of the last build; Core's own first. */
+    private static volatile List<GenericPacks.Pack> generic = List.of();
+    private static volatile GenericPacks.Pack coreGeneric, chatGeneric;
+    /** Last missing-content line logged for fallback players (logged again only when it changes). */
+    private static volatile String lastMissing = "";
+    /** Result of the last self-test, for the FAILED_DOWNLOAD line ("" before one ran). */
+    private static volatile String selfTest = "";
+    /** The first pack URL Core sent in this run is logged once (the real join address in game-port mode). */
+    private static final AtomicBoolean FIRST_URL_LOGGED = new AtomicBoolean();
+
     private ResourcePacks() {}
 
     public static AssetRegistry assets() { ensureLifecycle(); return ASSETS; }
@@ -119,13 +160,109 @@ public final class ResourcePacks {
 
     public static PackState state(Player player) { return STATES.getOrDefault(player.getUniqueId(), PackState.NOT_SENT); }
 
-    /** Pack geladen und enthält alle geforderten Module in der aktuellen Version. */
+    /**
+     * Pack geladen und enthält alle geforderten Module in der aktuellen Version. A player on the generic packs
+     * ({@link #usesFallback}) has only the modules that have a generic pack (Core's screens and menu item, the chat look,
+     * plugins' {@code vystorm-pack/} folders); other modules count as missing, so their plugins use their way without
+     * the pack.
+     */
     public static boolean hasRequiredAssets(Player player, AssetRequirement requirement) {
+        if (state(player) != PackState.LOADED) return false;
+        String sent = SENT_HASH.get(player.getUniqueId());
+        if (FALLBACK_SENT.containsKey(player.getUniqueId())) {
+            GenericPacks.Pack core = coreGeneric;
+            if (core == null || !core.sha1().equals(sent)) return false;
+            for (String module : requirement.modules()) if (!inGenericPacks(module)) return false;
+            return true;
+        }
         Published current = published;
-        if (state(player) != PackState.LOADED || current == null || !current.sha1().equals(SENT_HASH.get(player.getUniqueId()))) return false;
+        if (current == null || !current.sha1().equals(sent)) return false;
         for (String module : requirement.modules()) if (!ASSETS.hasModule(module)) return false;
         return true;
     }
+
+    /** True when a fallback player has {@code module}: it is in one of the generic packs Core sends. */
+    static boolean inGenericPacks(String module) {
+        String id = module.toLowerCase(Locale.ROOT);
+        for (GenericPacks.Pack pack : generic) if (pack.modules().contains(id)) return true;
+        return false;
+    }
+
+    /**
+     * Has a plugin's generic pack: the files in the folder {@code vystorm-pack/} of the plugin's jar (paths as in a
+     * pack, e.g. {@code vystorm-pack/assets/myplugin/font/icons.json}) become a pack module of the plugin and, when
+     * players cannot download the server's own pack, a fixed pack on vystorm.net
+     * ({@code <fallback-base-url>/<plugin>/<version>/<sha1>.zip}, made at release with {@code packs export}). Only the
+     * plugin's own namespaces, fonts and atlases are allowed; anything that depends on the server's settings must be
+     * registered with {@link #register} instead. Server thread.
+     *
+     * @return false when the jar has no such folder or its files break the rules (logged)
+     * @since 0.88.0
+     */
+    public static boolean registerGeneric(Plugin owner) {
+        Map<String, byte[]> files;
+        try {
+            var location = owner.getClass().getProtectionDomain().getCodeSource().getLocation();
+            files = GenericPacks.folder(java.nio.file.Path.of(location.toURI()));
+        } catch (IOException | java.net.URISyntaxException | RuntimeException failure) {
+            logger().warning("[ResourcePacks] " + owner.getName() + ": the vystorm-pack folder of its jar could not be read: " + failure);
+            return false;
+        }
+        if (files.isEmpty()) return false;
+        List<String> problems = GenericPacks.problems(files);
+        if (!problems.isEmpty()) {
+            logger().warning("[ResourcePacks] " + owner.getName() + ": its generic pack is not used: " + problems);
+            return false;
+        }
+        String module = GenericPacks.moduleOf(owner.getName());
+        register(owner, module, GenericPacks.namespaces(files), files, 0);
+        GENERIC_MODULES.put(module, owner.getName());
+        return true;
+    }
+
+    /**
+     * True when this player got the generic packs from vystorm.net instead of the server's own pack (see
+     * {@code resource-pack.yml fallback}). Such a player has only the modules with a generic pack
+     * ({@link #hasRequiredAssets} tells which). @since 0.88.0
+     */
+    public static boolean usesFallback(Player player) { return FALLBACK_SENT.containsKey(player.getUniqueId()); }
+
+    /**
+     * True after Core switched to the generic packs for everyone who has not loaded the server's own pack (the self-test
+     * failed, or {@code fallback-everyone-after} players could not download it); a single player's FAILED_DOWNLOAD only
+     * switches that player ({@link #usesFallback}). @since 0.88.0
+     */
+    public static boolean fallbackActive() { return FALLBACK_ON.get(); }
+
+    /** Whether this player is to get the generic packs: switched himself, or everyone switched and he never loaded the server's pack. */
+    static boolean fallbackFor(UUID id) {
+        return fallbackAllowed() && (FALLBACK_PLAYERS.containsKey(id) || (FALLBACK_ON.get() && !SERVER_PACK_OK.contains(id)));
+    }
+
+    /** For /vadmin pack: off (setting), not-used (public-url or Core does not serve), ready, players (one by one) or everyone. */
+    static String fallbackState() {
+        if (!fallbackMode.equals("vystorm-net")) return "off";
+        if (!fallbackAllowed()) return "not-used";
+        if (FALLBACK_ON.get()) return "everyone";
+        return FALLBACK_PLAYERS.isEmpty() ? "ready" : "players";
+    }
+
+    /** Names of the players switched one by one in this run (sorted). */
+    static List<String> fallbackPlayers() { return FALLBACK_PLAYERS.values().stream().sorted(String.CASE_INSENSITIVE_ORDER).toList(); }
+
+    static String fallbackReason() { return fallbackReason; }
+    static long fallbackSince() { return fallbackSince; }
+    static String fallbackBaseUrl() { return fallbackBase; }
+    static String fallbackModeSetting() { return fallbackMode; }
+    static String hostingMode() { return activeMode; }
+    static int[] everyoneRuleNow() { return new int[]{everyoneAfter, everyoneMinutes}; }
+    /** Players who loaded the server's own pack in this run. */
+    static int serverPackPlayers() { return SERVER_PACK_OK.size(); }
+    /** "passed ..." / "failed ..." of the last self-test, "" before one ran. */
+    static String selfTestLine() { return selfTestShort; }
+    static long selfTestAt() { return selfTestAt; }
+    /** What fallback players do without (the modules of the last build without a generic pack). */
+    static List<String> missingForFallbackNow() { return missingForFallback(builtModules, GENERIC_MODULES.keySet()); }
 
     /**
      * Whether Core sends its resource pack to players ({@code resource-pack.yml enabled}). When it does not, features that
@@ -139,14 +276,33 @@ public final class ResourcePacks {
     public static CompletionStage<PackState> ensurePack(Player player) {
         UUID id = player.getUniqueId();
         PackState current = state(player);
-        Published pack = published;
-        boolean currentHash = pack != null && pack.sha1().equals(SENT_HASH.get(id));
+        String expected = expectedHash(id);
+        boolean currentHash = expected != null && expected.equals(SENT_HASH.get(id));
         if (current == PackState.LOADED && currentHash) return CompletableFuture.completedFuture(current);
         CompletableFuture<PackState> future = WAITING.computeIfAbsent(id, key -> new CompletableFuture<>());
         // Download mit aktuellem Hash läuft bereits: nicht erneut senden (sonst doppelter Prompt).
         if (current == PackState.DOWNLOADING && currentHash) return future;
         if (!send(player)) { WAITING.remove(id);future.complete(PackState.FAILED); }
         return future;
+    }
+
+    /** The SHA-1 the player should have: Core's generic pack for fallback players, else the published pack. */
+    private static String expectedHash(UUID id) {
+        if (FALLBACK_SENT.containsKey(id)) { GenericPacks.Pack core = coreGeneric; return core == null ? null : core.sha1(); }
+        Published pack = published;
+        return pack == null ? null : pack.sha1();
+    }
+
+    /**
+     * Sends the pack again even when Core thinks the player has it (a player whose client lost it, a broken download).
+     * The result ends in LOADED, DECLINED or FAILED like {@link #ensurePack}. Server thread. @since 0.88.0
+     */
+    public static CompletionStage<PackState> resend(Player player) {
+        UUID id = player.getUniqueId();
+        if (state(player) == PackState.DOWNLOADING) return ensurePack(player);
+        SENT_HASH.remove(id);
+        STATES.remove(id);
+        return ensurePack(player);
     }
 
     public static Optional<String> hash() { Published current = published; return current == null ? Optional.empty() : Optional.of(current.sha1()); }
@@ -270,16 +426,22 @@ public final class ResourcePacks {
         String serverIp = serverIp();
         if (!s.required() && Vystorm.vystorm_core._uiMethods.settings.PlayerPrefs.bool(main.getPlugin(), player, "chest-menus", false)) return false;
         if (!offeredTo(player, s)) return false;
+        Component prompt = DEFAULT_PROMPTS.contains(s.prompt().trim())
+                ? Vystorm.vystorm_core.lang.Localization.get().core().component(player, "pack.prompt") : Component.text(s.prompt());
+        // 0.88.0: the server's pack URL does not work for players: the generic packs from vystorm.net
+        if (fallbackFor(player.getUniqueId())) return sendFallback(player, s, prompt);
         if (unreachableForRemoteClients(s, serverIp)) {
             var address = player.getAddress();
             if (address == null || address.getAddress() == null || !address.getAddress().isLoopbackAddress()) return false;
         }
         Optional<String> url = url(s, current.sha1(), serverIp);
         if (url.isEmpty()) return false;
+        FALLBACK_SENT.remove(player.getUniqueId());
         SENT_HASH.put(player.getUniqueId(), current.sha1());
         setState(player, PackState.DOWNLOADING);
-        Component prompt = DEFAULT_PROMPTS.contains(s.prompt().trim())
-                ? Vystorm.vystorm_core.lang.Localization.get().core().component(player, "pack.prompt") : Component.text(s.prompt());
+        if (FIRST_URL_LOGGED.compareAndSet(false, true))
+            logger().info("[ResourcePacks] First pack sent in this run: " + url.get() + " (to " + player.getName()
+                    + "; in game-port mode the host is the address the player joined with)");
         byte[] hash = HexFormat.of().parseHex(current.sha1());
         if (exclusive) {
             // Before 0.73.1 and with exclusive: true: removes every server pack of the player, then pushes Core's.
@@ -298,16 +460,180 @@ public final class ResourcePacks {
     /** Whether {@code resource-pack.yml exclusive} is on (Core's send removes all other server packs). @since 0.73.1 */
     public static boolean exclusive() { return exclusive; }
 
+    /**
+     * Whether the fallback may be used now: {@code fallback: vystorm-net} and Core serves its pack itself (game-port or
+     * own-port). With {@code public-url} the owner hosts the pack and it always wins.
+     */
+    static boolean fallbackAllowed() {
+        Settings s = settings;
+        return fallbackMode.equals("vystorm-net") && servesItself(s) && (activeMode.equals("game-port") || activeMode.equals("own-port"))
+                && !generic.isEmpty();
+    }
+
+    /** Switches to the generic packs for this run (once; one console line with the reason and what fallback players miss). */
+    static boolean activateFallback(String reason) {
+        if (!fallbackAllowed() || !FALLBACK_ON.compareAndSet(false, true)) return false;
+        fallbackReason = reason;
+        fallbackSince = clock.getAsLong();
+        logger().warning("[ResourcePacks] Fallback active: players who have not loaded this server's pack now get the generic Vystorm packs from " + fallbackBase
+                + " instead of this server's pack (" + reason + "). To host the full pack yourself, upload"
+                + " plugins/vystorm_core/resource-pack/vystorm-pack.zip and set public-url in resource-pack.yml; fallback: off switches this off.");
+        logMissing(true);
+        return true;
+    }
+
+    /** Logs which pack content fallback players do not have (when it changed, or {@code always}). */
+    private static void logMissing(boolean always) {
+        List<String> missing = missingForFallback(builtModules, GENERIC_MODULES.keySet());
+        String line = missing.isEmpty() ? "" : "[ResourcePacks] Not in the generic packs, so fallback players do without it (their plugins use"
+                + " their way without the pack): " + String.join(", ", missing);
+        if (!always && line.equals(lastMissing)) return;
+        lastMissing = line;
+        if (!line.isEmpty()) logger().warning(line);
+    }
+
+    /** Modules of the build that have no generic pack: {@code id (owner)}, sorted; merged foreign packs as one line. */
+    static List<String> missingForFallback(List<AssetRegistry.Module> modules, java.util.Set<String> genericModules) {
+        List<String> out = new java.util.ArrayList<>();
+        for (AssetRegistry.Module m : modules) {
+            if (GenericPacks.CORE_MODULES.contains(m.id()) || m.id().equals(GenericPacks.CHAT_MODULE) || genericModules.contains(m.id())) continue;
+            String what = m.id().equals(PackInclude.MODULE) ? "the resource-pack/include folder" : m.id().startsWith("content-") ? "custom items and models" : "";
+            out.add(m.id() + " (" + (m.owner() == null ? "?" : m.owner().getName()) + (what.isEmpty() ? "" : ", " + what) + ")");
+        }
+        if (lastMerge != null) out.add("other packs merged into Core's pack (they stay separate packs of their own)");
+        java.util.Collections.sort(out);
+        return out;
+    }
+
+    /**
+     * The generic packs for the given modules (server-independent): Core's own, the chat look when that module is
+     * registered, and every plugin's {@code vystorm-pack/} module. Worker thread.
+     */
+    static List<GenericPacks.Pack> genericPacks(String coreVersion, List<AssetRegistry.Module> modules, Map<String, String> genericModules,
+                                                java.util.function.Function<String, String> pluginVersion) {
+        List<GenericPacks.Pack> out = new java.util.ArrayList<>();
+        GenericPacks.Pack core = coreGeneric;
+        if (core == null || !core.version().equals(coreVersion)) {
+            try {
+                core = GenericPacks.build(GenericPacks.CORE, coreVersion, GenericPacks.coreFiles(ResourcePacks.class.getClassLoader(), false), GenericPacks.CORE_MODULES);
+                chatGeneric = GenericPacks.build(GenericPacks.CORE_CHAT, coreVersion, GenericPacks.coreFiles(ResourcePacks.class.getClassLoader(), true), List.of(GenericPacks.CHAT_MODULE));
+            } catch (ReflectiveOperationException | RuntimeException failure) {
+                logger().log(Level.WARNING, "[ResourcePacks] Core's generic pack could not be built; no fallback", failure);
+                return List.of();
+            }
+            coreGeneric = core;
+        }
+        out.add(core);
+        GenericPacks.Pack chat = chatGeneric;
+        for (AssetRegistry.Module m : modules) {
+            if (m.id().equals(GenericPacks.CHAT_MODULE) && chat != null) out.add(chat);
+            String plugin = genericModules.get(m.id());
+            if (plugin != null) out.add(GenericPacks.build(plugin, pluginVersion.apply(plugin), m.files(), List.of(m.id())));
+        }
+        return List.copyOf(out);
+    }
+
+    /**
+     * Sends the generic packs: Core's under Core's pack id (its status is the player's {@link PackState}), the others
+     * under their own ids, URLs {@code <fallback-base-url>/<plugin>/<version>/<sha1>.zip}. Skipped when the player
+     * already has exactly these packs. Server thread.
+     */
+    private static boolean sendFallback(Player player, Settings s, Component prompt) {
+        List<GenericPacks.Pack> packs = generic;
+        if (packs.isEmpty()) return false;
+        UUID id = player.getUniqueId();
+        StringBuilder signature = new StringBuilder();
+        for (GenericPacks.Pack pack : packs) signature.append(pack.sha1()).append(' ');
+        String sig = signature.toString();
+        PackState state = state(player);
+        if (sig.equals(FALLBACK_SENT.get(id)) && (state == PackState.LOADED || state == PackState.DOWNLOADING)) return true;
+        FALLBACK_SENT.put(id, sig);
+        SENT_HASH.put(id, packs.getFirst().sha1());
+        setState(player, PackState.DOWNLOADING);
+        boolean first = true;
+        for (GenericPacks.Pack pack : packs) {
+            UUID packId = pack.plugin().equals(GenericPacks.CORE) ? PACK_ID : pack.id();
+            if (!packId.equals(PACK_ID)) OWN_IDS.add(packId);
+            byte[] hash = HexFormat.of().parseHex(pack.sha1());
+            String url = pack.url(fallbackBase);
+            if (first && exclusive) Vystorm.vystorm_core.compat.PlatformCompat.setResourcePack(player, packId, url, hash, prompt, s.required());
+            else {
+                if (first) watch(player);
+                Vystorm.vystorm_core.compat.PlatformCompat.addResourcePack(player, packId, url, hash, prompt, s.required());
+            }
+            first = false;
+        }
+        logger().info("[ResourcePacks] " + player.getName() + ": sent the generic packs " + packs.stream().map(p -> p.plugin() + " " + p.sha1().substring(0, 10)).toList()
+                + " from " + fallbackBase);
+        return true;
+    }
+
+    /**
+     * Self-test after a new pack was published while Core serves it itself (0.88.0): HEAD on 127.0.0.1 and, when
+     * {@code http.public-host} or {@code server-ip} is set, on that address too (3 s each, off-thread). The result is
+     * logged; a failure switches to the fallback.
+     */
+    private static void selfTest(Plugin core, String sha1) {
+        Settings s = settings;
+        if (core == null || !servesItself(s) || (gameListener == null && http == null)) return; // nothing is served
+        boolean game = activeMode.equals("game-port");
+        if (!game && !activeMode.equals("own-port")) return;
+        int port = game ? gamePort : s.port();
+        String path = "/vystorm-pack-" + sha1 + ".zip";
+        String localHost = !game && !isWildcard(s.bind()) ? bracketIpv6(s.bind()) : "127.0.0.1";
+        String local = "http://" + localHost + ":" + port + path;
+        String publicHost = s.publicHost().isBlank() ? serverIp() : s.publicHost();
+        String remote = publicHost == null || publicHost.isBlank() || isWildcard(publicHost) ? null : "http://" + bracketIpv6(publicHost) + ":" + port + path;
+        Thread.ofVirtual().name("vystorm-pack-selftest").start(() -> {
+            String localResult = head(local);
+            String remoteResult = remote == null ? null : head(remote);
+            if (core.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "packs").now(() -> selfTestResult(local, localResult, remote, remoteResult));
+        });
+    }
+
+    /** Logs the self-test and switches to the fallback when it failed. Server thread. @return the logged line */
+    static String selfTestResult(String local, String localResult, String remote, String remoteResult) {
+        boolean ok = "200".equals(localResult) && (remote == null || "200".equals(remoteResult));
+        String line = "[ResourcePacks] Self-test: " + local + " -> " + localResult
+                + (remote == null ? "; no public-host or server-ip is set, so the public address is tested by the players' downloads"
+                + " (a FAILED_DOWNLOAD switches that player to the fallback)" : "; " + remote + " -> " + remoteResult);
+        selfTest = ok ? "the server's self-test passed" : "the server's self-test failed";
+        selfTestAt = clock.getAsLong();
+        selfTestShort = (ok ? "passed: " : "failed: ") + local + " -> " + localResult + (remote == null ? "" : ", " + remote + " -> " + remoteResult);
+        if (ok) logger().info(line);
+        else {
+            logger().warning(line);
+            if (!activateFallback("self-test failed") && fallbackMode.equals("off"))
+                logger().warning("[ResourcePacks] fallback is off: players will get FAILED_DOWNLOAD; set public-url or fix the port");
+        }
+        return line;
+    }
+
+    /** HEAD with 3 s timeouts: "200" or what went wrong. */
+    static String head(String url) {
+        try {
+            var client = java.net.http.HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(3)).build();
+            var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url)).timeout(java.time.Duration.ofSeconds(3))
+                    .method("HEAD", java.net.http.HttpRequest.BodyPublishers.noBody()).build();
+            return Integer.toString(client.send(request, java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode());
+        } catch (IOException | RuntimeException failure) {
+            return failure.getClass().getSimpleName() + (failure.getMessage() == null ? "" : ": " + failure.getMessage());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return "interrupted";
+        }
+    }
+
     private static void watch(Player player) {
         Plugin core = main.getPlugin();
         if (core == null) return;
         PackWatch.attach(player, PACK_ID, (id, removal) -> {
-            if (core.isEnabled()) Bukkit.getScheduler().runTask(core, () -> {
+            if (core.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "packs").entity(player, () -> {
                 Player online = Bukkit.getPlayer(id);
                 if (online != null) removedByOther(online, removal == PackWatch.Removal.ALL);
             });
         }, (id, push) -> {
-            if (core.isEnabled()) Bukkit.getScheduler().runTask(core, () -> {
+            if (core.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "packs").entity(player, () -> {
                 Player online = Bukkit.getPlayer(id);
                 if (online != null) foreignPushed(online, push);
             });
@@ -334,6 +660,7 @@ public final class ResourcePacks {
      * @return "ask", "fetch", "reorder" or "recorded"
      */
     static String foreignPushed(Player player, PackWatch.Push push) {
+        if (OWN_IDS.contains(push.id())) return "own"; // 0.88.0: Core's own generic packs
         boolean changed = SOURCES.pushed(player.getUniqueId(), push.id(), push.url(), push.hash(), push.required());
         var source = SOURCES.get("push:" + push.id());
         if (source == null) return "recorded";
@@ -347,7 +674,7 @@ public final class ResourcePacks {
             int n = REORDERS.merge(player.getUniqueId(), 1, Integer::sum);
             if (n > MAX_READDS) return "recorded";
             Plugin core = main.getPlugin();
-            if (core != null && core.isEnabled()) Bukkit.getScheduler().runTaskLater(core, () -> { if (player.isOnline()) send(player); }, READD_DELAY_TICKS);
+            if (core != null && core.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "packs").entityLater(player, READD_DELAY_TICKS, () -> { if (player.isOnline()) send(player); });
             return "reorder";
         }
         return "recorded";
@@ -415,7 +742,7 @@ public final class ResourcePacks {
                     failed.add(s);
                 }
             }
-            if (core.isEnabled()) Bukkit.getScheduler().runTask(core, () -> {
+            if (core.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "packs").now(() -> {
                 if (asker != null) for (var s : failed) Vystorm.vystorm_core.lang.Localization.get().core().send(asker, "pack.ask.merge-failed", "name", PackAsk.name(s), "reason", s.note);
                 PackAsk.refreshPanels();
                 rebuildSoon();
@@ -495,7 +822,7 @@ public final class ResourcePacks {
             try { Files.write(new File(core.getDataFolder(), "resource-pack/merge-preview.txt").toPath(), report); } catch (IOException ignored) { }
             lines.add("merge of " + layers.size() + " packs: " + report.getFirst() + (merged.selfCheck().isEmpty() ? "" : "; self-check: " + merged.selfCheck()));
             for (var l : merged.report()) if (l.outcome() != Vystorm.vystorm_core.pack.internal.PackMerger.Outcome.MERGED) lines.add("  " + l);
-            if (core.isEnabled()) Bukkit.getScheduler().runTask(core, () -> done.accept(lines));
+            if (core.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "packs").now(() -> done.accept(lines));
         });
     }
 
@@ -523,9 +850,9 @@ public final class ResourcePacks {
         logger().info("[ResourcePacks] " + player.getName() + ": another plugin or the server " + what
                 + " (Core's included); Core adds its pack again on top (" + count + " of " + MAX_READDS + " this session).");
         Plugin core = main.getPlugin();
-        if (core != null && core.isEnabled()) Bukkit.getScheduler().runTaskLater(core, () -> {
+        if (core != null && core.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "packs").entityLater(player, READD_DELAY_TICKS, () -> {
             if (player.isOnline() && state(player) == PackState.NOT_SENT) send(player);
-        }, READD_DELAY_TICKS);
+        });
         return "readd";
     }
 
@@ -542,13 +869,20 @@ public final class ResourcePacks {
     public static void rebuildSoon() {
         Plugin core = main.getPlugin();
         if (core == null || !core.isEnabled() || settings == null || !REBUILD_QUEUED.compareAndSet(false, true)) return;
-        Bukkit.getScheduler().runTaskLater(core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "packs").later(20L, () -> {
             REBUILD_QUEUED.set(false);
             Settings s = settings;
             if (s == null) return;
             if (!ASSETS.modules().isEmpty() && HTTP_TRIED.compareAndSet(false, true)) startHttp(core);
             long revision = ASSETS.revision();
             List<AssetRegistry.Module> registered = ASSETS.modules();
+            String coreVersion = core.getDescription().getVersion();
+            Map<String, String> genericModules = Map.copyOf(GENERIC_MODULES);
+            Map<String, String> pluginVersions = new java.util.HashMap<>();
+            for (String plugin : genericModules.values()) {
+                Plugin p = Bukkit.getPluginManager().getPlugin(plugin);
+                pluginVersions.put(plugin, p == null ? "0" : p.getDescription().getVersion());
+            }
             Thread.ofVirtual().name("vystorm-pack-build").start(() -> {
                 try {
                     // 0.73.1: the owner's include folder, lowest priority (modules win, conflicts listed)
@@ -571,15 +905,17 @@ public final class ResourcePacks {
                         core.getLogger().info("[ResourcePacks] Merged other packs into Core's pack: " + report.getFirst() + "; details in resource-pack/merge-report.txt");
                     }
                     PackBuilder.Built built = PackBuilder.zip(files, moduleConflicts);
+                    // 0.88.0: the generic packs for vystorm.net fallback players (server-independent)
+                    generic = genericPacks(coreVersion, registered, genericModules, pluginVersions::get);
                     File out = new File(core.getDataFolder(), "resource-pack/vystorm-pack.zip");
                     out.getParentFile().mkdirs();
                     Files.write(out.toPath(), built.zip());
-                    if (core.isEnabled()) Bukkit.getScheduler().runTask(core, () -> publish(built, revision));
+                    if (core.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "packs").now(() -> publish(built, revision));
                 } catch (IOException | RuntimeException failure) {
                     core.getLogger().log(Level.WARNING, "Resource pack could not be built", failure);
                 }
             });
-        }, 20L);
+        });
     }
 
     /**
@@ -599,12 +935,20 @@ public final class ResourcePacks {
         if (changed) log.info("[ResourcePacks] Pack " + built.sha1().substring(0, 10) + " with " + built.files() + " files from "
                 + ASSETS.modules().size() + " modules" + url().map(u -> " at " + u).orElse(" (no URL configured)")
                 + (servesItself(settings) && !requestedMode.equals("off") && gameListener == null && http == null ? "; the built-in HTTP server is not running, so clients cannot download it from there" : ""));
+        if (FALLBACK_ON.get()) logMissing(false);
         if (!changed) return true;
+        selfTest(main.getPlugin(), built.sha1());
         Settings s = settings;
-        for (Player player : Bukkit.getOnlinePlayers()) {
-            if (STATES.get(player.getUniqueId()) == PackState.LOADED) setState(player, PackState.OUTDATED);
+        java.util.function.Consumer<Player> refresh = player -> {
+            // fallback players keep their generic packs unless those changed (sendFallback compares)
+            boolean onFallback = fallbackFor(player.getUniqueId());
+            if (!onFallback && STATES.get(player.getUniqueId()) == PackState.LOADED) setState(player, PackState.OUTDATED);
             if (s != null && s.sendOnJoin()) send(player);
-        }
+        };
+        Plugin core = main.getPlugin();
+        // Folia: every player on his own region thread.
+        if (Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded() && core != null) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "packs").eachPlayer(refresh);
+        else for (Player player : Bukkit.getOnlinePlayers()) refresh.accept(player);
         return true;
     }
 
@@ -649,6 +993,15 @@ public final class ResourcePacks {
         }
         exclusive = yaml.getBoolean("exclusive", false);
         clientCheck = yaml.getBoolean("client-check", true);
+        fallbackMode = fallbackMode(yaml);
+        if (!List.of("vystorm-net", "off").contains(fallbackMode)) {
+            core.getLogger().warning("[ResourcePacks] resource-pack.yml: fallback '" + fallbackMode + "' is not vystorm-net or off; using vystorm-net");
+            fallbackMode = "vystorm-net";
+        }
+        fallbackBase = fallbackBase(yaml.getString("fallback-base-url", GenericPacks.DEFAULT_BASE), core.getLogger());
+        int[] rule = everyoneRule(yaml);
+        everyoneAfter = rule[0];
+        everyoneMinutes = rule[1];
         long maxMb = Math.max(1, Math.min(1024, yaml.getLong("merge.max-size-mb", 100)));
         String policyValue = yaml.getString("merge.policy", "ask");
         if (!Vystorm.vystorm_core.pack.internal.PackQuestions.Policy.known(policyValue))
@@ -688,6 +1041,29 @@ public final class ResourcePacks {
         yaml.addDefault("exclusive", false);
         // 0.85.3: true = players whose Minecraft version cannot load the pack (older than pack-format) are not asked to download it.
         yaml.addDefault("client-check", true);
+        // 0.88.0: vystorm-net = when players cannot download this server's pack (a host that filters the game port), Core sends
+        // fixed packs per plugin version from fallback-base-url instead; off = never. public-url always wins.
+        yaml.addDefault("fallback", "vystorm-net");
+        yaml.addDefault("fallback-base-url", GenericPacks.DEFAULT_BASE);
+        // 0.88.0: a FAILED_DOWNLOAD switches only that player; everyone (who has not loaded this server's pack) switches when this
+        // many different players fail within fallback-everyone-minutes, or when the self-test fails. 0 = only the self-test.
+        yaml.addDefault("fallback-everyone-after", 2);
+        yaml.addDefault("fallback-everyone-minutes", 10);
+        try {
+            if (yaml.getComments("fallback-everyone-after").isEmpty())
+                yaml.setComments("fallback-everyone-after", List.of(
+                        "A player who cannot download this server's pack gets the generic packs alone. When this many different players",
+                        "fail within fallback-everyone-minutes (or the self-test at start fails), everyone who has not loaded this",
+                        "server's pack gets them. 1 = the first failure switches everyone, 0 = only a failed self-test does."));
+        } catch (RuntimeException | LinkageError noComments) { /* servers without YAML comments */ }
+        try {
+            if (yaml.getComments("fallback").isEmpty())
+                yaml.setComments("fallback", List.of(
+                        "vystorm-net = if players cannot download this server's pack (FAILED_DOWNLOAD, for example a host that filters",
+                        "HTTP on the game port), Core sends them fixed packs per plugin version from fallback-base-url instead",
+                        "(screens and HUD work; content made from this server's settings is missing and logged). off = never.",
+                        "public-url always wins."));
+        } catch (RuntimeException | LinkageError noComments) { /* servers without YAML comments */ }
         // 0.74.0: fold other server packs into Core's pack. merge.policy ask (default) = the admin is asked once per pack;
         // merge / leave = the same answer for every pack, no questions. A merge.enabled: true written by an unreleased
         // 0.74.0 build counts as merge when no policy is set yet.
@@ -758,6 +1134,27 @@ public final class ResourcePacks {
         return path.equals("/vystorm-pack-" + current.sha1() + ".zip") ? current.zip() : null;
     }
 
+    /** {@code fallback}: an unquoted off is read as boolean false by Bukkit's YAML. 0.88.0 */
+    static String fallbackMode(YamlConfiguration yaml) {
+        Object value = yaml.get("fallback");
+        if (Boolean.FALSE.equals(value)) return "off";
+        if (Boolean.TRUE.equals(value)) return "vystorm-net";
+        return String.valueOf(value == null ? "vystorm-net" : value).trim().toLowerCase(Locale.ROOT);
+    }
+
+    /** {@code fallback-base-url} as http(s) URL without trailing slash; the default for anything else (logged). 0.88.0 */
+    static String fallbackBase(String value, Logger log) {
+        String v = value == null ? "" : value.trim();
+        try {
+            var uri = java.net.URI.create(v);
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            if ((scheme.equals("https") || scheme.equals("http")) && uri.getHost() != null && uri.getQuery() == null && uri.getFragment() == null)
+                return GenericPacks.trimBase(v);
+        } catch (IllegalArgumentException invalid) { /* below */ }
+        if (log != null) log.warning("[ResourcePacks] resource-pack.yml: fallback-base-url '" + v + "' is not an http(s) URL; using " + GenericPacks.DEFAULT_BASE);
+        return GenericPacks.DEFAULT_BASE;
+    }
+
     static String requestedMode(YamlConfiguration yaml) {
         // Bukkit's YAML reader also accepts an unquoted "off" as boolean false.
         if (Boolean.FALSE.equals(yaml.get("http.mode"))) return "off";
@@ -801,12 +1198,12 @@ public final class ResourcePacks {
             try {
                 gamePort = Bukkit.getPort();
                 gameListener = new PaperPackListener(gamePort, path -> serve(published, path), reason -> {
-                    if (core.isEnabled()) Bukkit.getScheduler().runTask(core, () -> {
+                    if (core.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "packs").now(() -> {
                         if (gameListener == null) return;
                         fallback(core, reason);
                         if (http != null) {
-                            for (Player player : Bukkit.getOnlinePlayers())
-                                if (state(player) == PackState.DOWNLOADING) send(player);
+                            Vystorm.vystorm_core.schedule.TaskGroup.of(core, "packs").eachPlayer(player -> {
+                                if (state(player) == PackState.DOWNLOADING) send(player); });
                         }
                     });
                 });
@@ -831,9 +1228,26 @@ public final class ResourcePacks {
     }
 
     private static void logMode(Plugin core) {
-        String address = activeMode.equals("game-port") ? "http://<join-host>:" + gamePort + "/vystorm-pack-<sha1>.zip"
-                : url(endpoint(null), "<sha1>", serverIp()).orElse("(no URL)");
-        core.getLogger().info("[ResourcePacks] Pack hosting " + activeMode + " " + address);
+        core.getLogger().info(modeLine(activeMode, settings, gamePort, serverIp(), fallbackMode, fallbackBase));
+    }
+
+    /**
+     * The start line about pack hosting (0.88.0: the real address instead of {@code <join-host>}; the fallback setting).
+     * In game-port mode the host is {@code http.public-host}, else {@code server-ip}; with neither, each player gets the
+     * address he joined with, which the server only learns at the join (Core logs the first URL it sends).
+     */
+    static String modeLine(String mode, Settings s, int gamePort, String serverIp, String fallback, String base) {
+        String address;
+        if (mode.equals("game-port")) {
+            String host = s == null ? "" : s.publicHost().isBlank() ? (serverIp == null || isWildcard(serverIp) ? "" : serverIp) : s.publicHost();
+            address = host.isBlank() ? "on the game port " + gamePort + " under the address each player joins with (http://<that address>:" + gamePort
+                    + "/vystorm-pack-<sha1>.zip; the first one sent is logged)"
+                    : "http://" + bracketIpv6(host) + ":" + gamePort + "/vystorm-pack-<sha1>.zip";
+        } else address = url(s, "<sha1>", serverIp).orElse("(no URL)");
+        String tail = !mode.equals("game-port") && !mode.equals("own-port") ? ""
+                : fallback.equals("vystorm-net") ? "; if players cannot download it, Core sends the generic packs from " + base + " (fallback: vystorm-net)"
+                : "; fallback: off";
+        return "[ResourcePacks] Pack hosting " + mode + " " + address + tail;
     }
 
     private static void startOwnHttp(Plugin core) {
@@ -901,6 +1315,7 @@ public final class ResourcePacks {
             @EventHandler public void onQuit(PlayerQuitEvent event) {
                 UUID id = event.getPlayer().getUniqueId();
                 STATES.remove(id);
+                FALLBACK_SENT.remove(id);
                 SENT_HASH.remove(id);
                 REMOVALS.remove(id);
                 REORDERS.remove(id);
@@ -933,8 +1348,15 @@ public final class ResourcePacks {
      * @return true when the status was Core's
      */
     static boolean status(Player player, UUID packId, PlayerResourcePackStatusEvent.Status status) {
-        if (packId != null && !packId.equals(PACK_ID)) return false;
+        if (packId != null && !packId.equals(PACK_ID)) {
+            if (OWN_IDS.contains(packId)) genericStatus(player, packId, status);
+            return false;
+        }
+        // 0.88.0: the server's own pack could not be downloaded: switch to the generic packs and retry at once
+        if ((status == PlayerResourcePackStatusEvent.Status.FAILED_DOWNLOAD || status == PlayerResourcePackStatusEvent.Status.INVALID_URL)
+                && !usesFallback(player) && retryWithFallback(player, status)) return true;
         PackState state = map(status);
+        if (state == PackState.LOADED && !usesFallback(player)) SERVER_PACK_OK.add(player.getUniqueId());
         setState(player, state);
         if (status == PlayerResourcePackStatusEvent.Status.DECLINED && settings != null && !settings.required()) {
             declines++;
@@ -946,32 +1368,114 @@ public final class ResourcePacks {
     }
 
     /**
+     * A FAILED_DOWNLOAD of the server's own pack while the fallback may be used: logs the problem with the reason,
+     * switches to the fallback (if not yet) and sends this player the generic packs without a relog. Server thread.
+     */
+    private static boolean retryWithFallback(Player player, PlayerResourcePackStatusEvent.Status status) {
+        if (!fallbackAllowed()) return false;
+        Settings s = settings;
+        if (s == null) return false;
+        Published current = published;
+        String url = url(endpoint(player), current == null ? null : current.sha1(), serverIp()).orElse("");
+        UUID id = player.getUniqueId();
+        long now = clock.getAsLong();
+        FAILED_AT.put(id, now);
+        FALLBACK_PLAYERS.put(id, player.getName());
+        SERVER_PACK_OK.remove(id);
+        int failed = recentFailures(FAILED_AT, now, everyoneMinutes);
+        boolean everyone = FALLBACK_ON.get() || switchesEveryone(failed, everyoneAfter);
+        logger().warning(problemLine(player.getName(), status.name(), url, everyone ? "switch" : "switch-one"));
+        if (!FALLBACK_ON.get() && everyone)
+            activateFallback(failed + " players could not download " + (url.isBlank() ? "the pack" : url) + " within " + everyoneMinutes + " minutes");
+        Component prompt = DEFAULT_PROMPTS.contains(s.prompt().trim())
+                ? Vystorm.vystorm_core.lang.Localization.get().core().component(player, "pack.prompt") : Component.text(s.prompt());
+        return sendFallback(player, s, prompt);
+    }
+
+    /** Different players whose last FAILED_DOWNLOAD is at most {@code minutes} old; older entries are dropped. */
+    static int recentFailures(Map<UUID, Long> failedAt, long now, int minutes) {
+        long window = minutes * 60_000L;
+        failedAt.values().removeIf(t -> now - t > window);
+        return failedAt.size();
+    }
+
+    /** Whether {@code failedPlayers} switch everyone: {@code after} 0 = never (only a failed self-test does), 1 = the first one. */
+    static boolean switchesEveryone(int failedPlayers, int after) { return after > 0 && failedPlayers >= after; }
+
+    /** {@code fallback-everyone-after} (0..1000, default 2) and {@code fallback-everyone-minutes} (1..1440, default 10). */
+    static int[] everyoneRule(YamlConfiguration yaml) {
+        int after = Math.max(0, Math.min(1000, yaml.getInt("fallback-everyone-after", 2)));
+        int minutes = Math.max(1, Math.min(1440, yaml.getInt("fallback-everyone-minutes", 10)));
+        return new int[]{after, minutes};
+    }
+
+    /** Status of one of the generic packs other than Core's: a failure is logged (once a minute per pack). */
+    private static void genericStatus(Player player, UUID packId, PlayerResourcePackStatusEvent.Status status) {
+        if (map(status) != PackState.FAILED) return;
+        for (GenericPacks.Pack pack : generic) {
+            if (!pack.id().equals(packId)) continue;
+            String cause = status.name() + "|" + pack.sha1();
+            long now = System.currentTimeMillis();
+            if (now - lastWarning.getOrDefault(cause, 0L) < 60_000) return;
+            lastWarning.put(cause, now);
+            logger().warning(problemLine(player.getName(), status.name(), pack.url(fallbackBase), "fallback"));
+        }
+    }
+
+    /**
      * The admin's log line when a player's client did not apply the pack (0.65.1): who, which status, which URL, what
      * that player gets instead and the likely reason.
      */
-    static String problemLine(String player, String status, String url) {
+    static String problemLine(String player, String status, String url) { return problemLine(player, status, url, "own-port"); }
+
+    /**
+     * {@link #problemLine(String, String, String)} for the way the pack was served (0.88.0): {@code game-port},
+     * {@code own-port}, {@code external} (public-url), {@code fallback} (a generic pack from vystorm.net) or
+     * {@code switch} (game-port or own-port, and Core now switches to the fallback).
+     */
+    static String problemLine(String player, String status, String url, String how) {
+        String download = switch (how) {
+            case "switch", "switch-one" -> "the player could not download it, although the server serves it itself (" + (selfTest.isBlank() ? "no self-test yet" : selfTest)
+                    + "): your host probably filters HTTP on " + (activeMode.equals("game-port") ? "the game port" : "http.port")
+                    + (how.equals("switch")
+                    ? ". Core now sends this player and everyone after who has not loaded this server's pack the generic packs from " + fallbackBase
+                    : ". Core now sends only this player the generic packs from " + fallbackBase + "; everyone switches when "
+                    + (everyoneAfter == 0 ? "the self-test fails (fallback-everyone-after: 0)" : everyoneAfter + " players fail within " + everyoneMinutes + " minutes (fallback-everyone-after)"))
+                    + " (resource-pack.yml fallback: vystorm-net); to host the full pack yourself set public-url";
+            case "game-port" -> "the player could not download it from the game port; your host probably filters HTTP there."
+                    + " Set public-url in resource-pack.yml (upload resource-pack/vystorm-pack.zip there), use http.mode: own-port with an open http.port,"
+                    + " or fallback: vystorm-net";
+            case "external" -> "the client could not download it from public-url; check that the URL works and serves the current resource-pack/vystorm-pack.zip";
+            case "fallback" -> "the client could not download the generic pack from " + fallbackBase
+                    + " (that address is blocked for the player, or this plugin version's pack is not on it yet)";
+            default -> "the client could not download it; check that this URL is reachable from outside the server"
+                    + " (open http.port, or set http.public-host or public-url in resource-pack.yml)";
+        };
         String why = switch (status) {
             case "DECLINED" -> "the player declined it";
             case "FAILED_RELOAD" -> "the client downloaded it but could not load it (usually a client version this Core does not support yet; the client log names the file)";
-            case "FAILED_DOWNLOAD", "INVALID_URL" -> "the client could not download it; check that this URL is reachable from outside the server"
-                    + " (open http.port, or set http.public-host or public-url in resource-pack.yml)";
+            case "FAILED_DOWNLOAD", "INVALID_URL" -> download;
             default -> "the client did not apply it";
         };
-        return "[ResourcePacks] " + player + ": " + status + " for " + (url == null || url.isBlank() ? "(no URL)" : url) + ": " + why
-                + ". This player gets chest menus instead of screens and no HUD window until the pack loads.";
+        String after = how.startsWith("switch") ? "" : ". This player gets chest menus instead of screens and no HUD window until the pack loads.";
+        return "[ResourcePacks] " + player + ": " + status + " for " + (url == null || url.isBlank() ? "(no URL)" : url) + ": " + why + (after.isEmpty() ? "." : after);
     }
 
     static int declines;
-    private static final java.util.Map<String, Long> lastWarning = new java.util.HashMap<>();
+    private static final java.util.Map<String, Long> lastWarning = new java.util.concurrent.ConcurrentHashMap<>();
 
     private static void notifyProblem(Player player, PlayerResourcePackStatusEvent.Status status) {
+        boolean onFallback = usesFallback(player);
+        GenericPacks.Pack core = coreGeneric;
         Published current = published;
-        String url = url(endpoint(player), current == null ? null : current.sha1(), serverIp()).orElse("");
+        String url = onFallback && core != null ? core.url(fallbackBase)
+                : url(endpoint(player), current == null ? null : current.sha1(), serverIp()).orElse("");
+        String how = onFallback ? "fallback" : activeMode.equals("external") ? "external" : activeMode.equals("game-port") ? "game-port" : "own-port";
         String cause = status.name() + "|" + url;
         long now = System.currentTimeMillis();
         if (now - lastWarning.getOrDefault(cause, 0L) >= 60_000) {
             lastWarning.put(cause, now);
-            logger().warning(problemLine(player.getName(), status.name(), url));
+            logger().warning(problemLine(player.getName(), status.name(), url, how));
         }
         Settings s = settings;
         if (s == null || s.required()) return; // required: der Client wird ohnehin getrennt
@@ -1002,6 +1506,25 @@ public final class ResourcePacks {
         WAITING.clear();
         STATES.clear();
         SENT_HASH.clear();
+        FALLBACK_SENT.clear();
+        FALLBACK_ON.set(false);
+        FALLBACK_PLAYERS.clear();
+        FAILED_AT.clear();
+        SERVER_PACK_OK.clear();
+        everyoneAfter = 2;
+        everyoneMinutes = 10;
+        fallbackReason = "";
+        fallbackSince = 0;
+        selfTestAt = 0;
+        selfTestShort = "";
+        clock = System::currentTimeMillis;
+        FIRST_URL_LOGGED.set(false);
+        OWN_IDS.clear();
+        generic = List.of();
+        lastMissing = "";
+        selfTest = "";
+        fallbackMode = "vystorm-net";
+        fallbackBase = GenericPacks.DEFAULT_BASE;
         REMOVALS.clear();
         REORDERS.clear();
         PackAsk.stop();
@@ -1023,6 +1546,16 @@ public final class ResourcePacks {
 
     /** Nur für Tests: setzt Einstellungen ohne Dateizugriff. */
     static void configureForTest(Settings s) { settings = s; activeMode = "own-port"; }
+
+    /** Nur für Tests: the clock for fallback-everyone-minutes (reset by {@link #shutdown}). */
+    static void clockForTest(java.util.function.LongSupplier now) { clock = now; }
+
+    /** Nur für Tests: generic packs and fallback settings without a build (0.88.0). */
+    static void fallbackForTest(List<GenericPacks.Pack> packs, String mode) {
+        generic = List.copyOf(packs);
+        coreGeneric = packs.isEmpty() ? null : packs.getFirst();
+        fallbackMode = mode;
+    }
 
     /** Nur für Tests: {@code client-check} ohne Dateizugriff. */
     static void clientCheckForTest(boolean on) { clientCheck = on; }

@@ -85,7 +85,7 @@ final class ScreenHud {
         Held(Object holder, boolean flyingBefore) { this.holder = holder; this.flyingBefore = flyingBefore; }
     }
 
-    private final Map<UUID, Held> held = new HashMap<>();
+    private final Map<UUID, Held> held = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
     /** Players whose client is in the presented spectator mode now; read by the connection handler. */
     private final Set<UUID> presented = ConcurrentHashMap.newKeySet();
     private volatile Client client = Client.NONE;
@@ -94,6 +94,10 @@ final class ScreenHud {
     private volatile Consumer<Player> click = p -> { };
     /** Hands a task from a Netty thread to the server thread. */
     private volatile Consumer<Runnable> serverThread = Runnable::run;
+    /** Folia (0.88.0): hands a task about a player to his own thread; null elsewhere (then {@link #serverThread}). */
+    private volatile java.util.function.BiConsumer<Player, Runnable> playerThread;
+
+    void playerThread(java.util.function.BiConsumer<Player, Runnable> handOver) { this.playerThread = handOver; }
 
     void use(Client client, BooleanSupplier enabled, Consumer<Runnable> serverThread) {
         this.client = client == null ? Client.NONE : client;
@@ -190,9 +194,12 @@ final class ScreenHud {
     /** Netty thread: the client pressed the attack key while it thinks it is a spectator. */
     private void attackKey(Player player, UUID id) {
         if (!presented.contains(id)) return;
-        serverThread.accept(() -> {
+        java.util.function.BiConsumer<Player, Runnable> own = playerThread;
+        Runnable press = () -> {
             if (presented.contains(id)) click.accept(player);
-        });
+        };
+        if (own != null) own.accept(player, press);
+        else serverThread.accept(press);
     }
 
     // ---- live connection ----------------------------------------------------------------------------------------
@@ -214,7 +221,7 @@ final class ScreenHud {
             if (broken) return false;
             try {
                 Object packet = packet(gameTypeId);
-                Object handle = player.getClass().getMethod("getHandle").invoke(player);
+                Object handle = Vystorm.vystorm_core.compat.internal.RawHandles.of(player);
                 Object connection = handle.getClass().getField("connection").get(handle);
                 connection.getClass().getMethod("send", Class.forName("net.minecraft.network.protocol.Packet")).invoke(connection, packet);
                 return true;
@@ -272,7 +279,7 @@ final class ScreenHud {
         }
 
         private static Channel channel(Player player) throws ReflectiveOperationException {
-            Object handle = player.getClass().getMethod("getHandle").invoke(player);
+            Object handle = Vystorm.vystorm_core.compat.internal.RawHandles.of(player);
             Object listener = field(handle, "connection", "PlayerConnection", "ServerGamePacketListenerImpl");
             Object network = field(listener, "connection", "NetworkManager", "Connection");
             return (Channel) field(network, "channel", "Channel");

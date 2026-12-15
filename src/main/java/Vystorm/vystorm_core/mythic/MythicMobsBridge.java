@@ -128,7 +128,7 @@ public final class MythicMobsBridge {
         Files.write(temp, bundled);
         Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         owner.getLogger().info("MythicMobs pack installed: " + target);
-        if (mythic.isEnabled()) Bukkit.getScheduler().runTask(owner, () -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "mythicmobs reload"));
+        if (mythic.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(owner, "mythic").now(() -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "mythicmobs reload"));
         return true;
     }
 

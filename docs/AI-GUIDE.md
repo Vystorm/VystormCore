@@ -320,6 +320,10 @@ Some older features received flags later. A flag's absence on an old Core need n
   Entry points: `database.SharedDatabase.whenReady`, `database.SchemaMigrator`, `API.database`.
   Use Core's optional shared SQL pool after asynchronous readiness, with your own table prefix and schema migrations. Run JDBC off-thread and close connections, never Core's DataSource. Read: [API — 11. Shared database](API.md#11-shared-database).
 
+- **`PLAYER_HANDOFF`** (`player-handoff`, since 0.88.0).
+  Entry points: `CoreApi.handoff`, `handoff.PlayerHandoff`, `handoff.HandoffSection`, `handoff.SectionCodec`, `API.database().storageMode`, `database.StorageMode`.
+  Make per-player plugin data follow the player across servers: register a section with schema and codec in `onEnable`, load in `onLoad` (before your join handlers), snapshot in `onSave`, call `dirty(player)` on changes and `saveNow(this)` first in `onDisable`. Only `READY` players are written; `LOCAL` source means hand-off is off, use your files; `UNAVAILABLE` means fail closed, never write local files instead. Resolve `storage.type: auto` with `storageMode(type)`. Read: [API — 11.2 Player hand-off (0.88.0)](API.md#112-player-hand-off-0880).
+
 - **`VERSIONED_STORE`** (`versioned-store`, since 0.3.0).
   Entry points: `storage.VersionedStore`.
   Persist versioned plugin data with explicit migration steps. Handle unsupported future versions without resetting or silently losing data. Read: [API — 17. Cross-plugin services](API.md#17-cross-plugin-services).

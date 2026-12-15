@@ -40,7 +40,7 @@ public final class KnownPlayersRuntime implements Listener {
     private final Object writeLock = new Object();
     private volatile boolean loaded;
     private volatile boolean readOnly;
-    private int task = -1;
+    private org.bukkit.scheduler.BukkitTask task;
     private boolean writeFailedLogged;
     /** Snapshot numbers (server thread) and the newest one written (under writeLock): an older snapshot never wins. */
     private long snapshots;
@@ -77,8 +77,8 @@ public final class KnownPlayersRuntime implements Listener {
         current = r;
         for (Player online : Bukkit.getOnlinePlayers()) r.join(online);   // /reload: players already in
         Bukkit.getPluginManager().registerEvents(r, core);
-        Bukkit.getScheduler().runTaskAsynchronously(core, r::load);
-        r.task = Bukkit.getScheduler().runTaskTimer(core, r::saveLater, WRITE_TICKS, WRITE_TICKS).getTaskId();
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "known-players").async(r::load);
+        r.task = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "known-players").timer(WRITE_TICKS, WRITE_TICKS, r::saveLater);
         KnownPlayersSettings.register(core);
     }
 
@@ -87,8 +87,8 @@ public final class KnownPlayersRuntime implements Listener {
         if (r == null) return;
         current = null;
         HandlerList.unregisterAll(r);
-        if (r.task != -1) {
-            try { Bukkit.getScheduler().cancelTask(r.task); } catch (RuntimeException ignored) { }
+        if (r.task != null) {
+            try { r.task.cancel(); } catch (RuntimeException ignored) { }
         }
         long now = System.currentTimeMillis();
         for (Player online : Bukkit.getOnlinePlayers()) r.store.quit(online.getUniqueId(), now);
@@ -103,10 +103,10 @@ public final class KnownPlayersRuntime implements Listener {
             result = read(file, Bukkit.getWorldContainer().toPath().resolve("usercache.json"), System.currentTimeMillis());
         } catch (IOException unreadable) {
             core.getLogger().log(Level.SEVERE, "Known players: " + FILE + " could not be read; it is kept as it is and not written in this run", unreadable);
-            Bukkit.getScheduler().runTask(core, () -> { readOnly = true; loaded = true; });
+            Vystorm.vystorm_core.schedule.TaskGroup.of(core, "known-players").now(() -> { readOnly = true; loaded = true; });
             return;
         }
-        Bukkit.getScheduler().runTask(core, () -> apply(result));
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "known-players").now(() -> apply(result));
     }
 
     /** What the loader read: entries, damaged lines, whether they came from usercache.json. */
@@ -177,7 +177,7 @@ public final class KnownPlayersRuntime implements Listener {
         if (!loaded || readOnly || !store.takeDirty()) return;
         List<KnownPlayerStore.Entry> all = store.all();
         long seq = ++snapshots;
-        Bukkit.getScheduler().runTaskAsynchronously(core, () -> write(all, seq));
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "known-players").async(() -> write(all, seq));
     }
 
     private void write(List<KnownPlayerStore.Entry> all, long seq) {

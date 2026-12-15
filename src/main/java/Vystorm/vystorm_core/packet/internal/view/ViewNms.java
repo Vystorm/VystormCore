@@ -115,7 +115,7 @@ public final class ViewNms {
         posZ = vec3i.getMethod("getZ");
 
         worldHandle = cls("org.bukkit.craftbukkit.CraftWorld").getMethod("getHandle");
-        playerHandle = cls("org.bukkit.craftbukkit.entity.CraftPlayer").getMethod("getHandle");
+        playerHandle = Vystorm.vystorm_core.compat.internal.RawHandles.method(cls("org.bukkit.craftbukkit.entity.CraftPlayer"));   // Folia: packets from any thread
         Class<?> serverLevel = cls("net.minecraft.server.level.ServerLevel"), level = cls("net.minecraft.world.level.Level");
         Class<?> chunkCache = cls("net.minecraft.server.level.ServerChunkCache");
         chunkSource = serverLevel.getMethod("getChunkSource"); // returns the ServerChunkCache (maybe through a bridge method)

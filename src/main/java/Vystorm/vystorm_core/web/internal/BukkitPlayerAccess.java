@@ -68,6 +68,11 @@ public final class BukkitPlayerAccess implements PlayerAccess {
                 continue;
             }
             if (player.isBanned()) { banned.accept(id); snapshots.remove(id); continue; }
+            if (core != null && Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded()) {
+                // Folia: this timer runs on the global region thread; the player's rights are read on his own thread
+                Vystorm.vystorm_core.schedule.TaskGroup.of(core, "web").runFor(player, () -> snapshots.put(id, new Snapshot(true, compute(id, needed))));
+                continue;
+            }
             snapshots.put(id, new Snapshot(true, compute(id, needed)));
         }
     }
@@ -107,7 +112,7 @@ public final class BukkitPlayerAccess implements PlayerAccess {
     @Override public <T> T sync(Callable<T> task, long timeoutMs) throws Exception {
         if (Bukkit.isPrimaryThread()) return task.call();
         if (!core.isEnabled()) throw new TimeoutException("core disabled");
-        Future<T> future = Bukkit.getScheduler().callSyncMethod(core, task);
+        Future<T> future = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "web").call(() -> { try { return task.call(); } catch (Exception failed) { throw new java.util.concurrent.CompletionException(failed); } });
         try {
             return future.get(timeoutMs, TimeUnit.MILLISECONDS);
         } catch (TimeoutException timeout) {

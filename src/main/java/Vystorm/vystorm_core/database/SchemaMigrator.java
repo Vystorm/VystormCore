@@ -85,6 +85,50 @@ public final class SchemaMigrator {
      */
     public int migrate(DataSource dataSource) throws SQLException {
         try (Connection connection = dataSource.getConnection()) {
+            String lock = lock(connection);
+            try {
+                return migrate(connection);
+            } finally {
+                if (lock != null) unlock(connection, lock);
+            }
+        }
+    }
+
+    /** How long a server waits for another one that is migrating the same owner. */
+    static final int LOCK_SECONDS = 120;
+
+    /**
+     * On MySQL/MariaDB a named lock per owner ({@code GET_LOCK}), so servers of a network that start at the same
+     * time run each step once: the next one reads the version after the first one finished. Null elsewhere.
+     */
+    private String lock(Connection connection) throws SQLException {
+        String product = connection.getMetaData().getDatabaseProductName();
+        if (product == null || !(product.contains("MySQL") || product.contains("MariaDB"))) return null;
+        String name = "vystorm_schema." + owner;
+        try (PreparedStatement get = connection.prepareStatement("SELECT GET_LOCK(?, ?)")) {
+            get.setString(1, name);
+            get.setInt(2, LOCK_SECONDS);
+            try (ResultSet row = get.executeQuery()) {
+                if (row.next()) {
+                    int got = row.getInt(1);
+                    if (!row.wasNull() && got == 1) return name;
+                }
+            }
+        }
+        throw new SQLException("Schema of '" + owner + "': another server has been migrating it for over " + LOCK_SECONDS + " s");
+    }
+
+    private static void unlock(Connection connection, String name) {
+        try (PreparedStatement release = connection.prepareStatement("SELECT RELEASE_LOCK(?)")) {
+            release.setString(1, name);
+            release.executeQuery().close();
+        } catch (SQLException ignored) {
+            // a named lock also ends with its connection
+        }
+    }
+
+    private int migrate(Connection connection) throws SQLException {
+        {
             ensureTable(connection);
             int current = read(connection);
             if (current > latest())

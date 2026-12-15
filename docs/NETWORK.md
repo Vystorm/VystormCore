@@ -40,6 +40,19 @@ Proxy console: `vnet` (status, servers, pending pairing codes), `vnet unpair <se
 - The proxy drops anything a client sends on `vystorm:net`. A forged identity at worst makes a server try a hub that cannot pass the key proof. A server only accepts a pairing offer while it has no key, and only after the admin confirms the code.
 - Keys are stored owner-readable only and never logged (logs show an 8-character fingerprint).
 
+## Player data between servers (0.88.0)
+
+With `database.shared` on (the same database on every server), Core hands player data of Vystorm plugins from server
+to server (`player-handoff` in `config.yml`, on by default). One server at a time owns a player; a joining player waits
+until the server he came from saved him (at most `wait-seconds`). The proxy hub tells the old server as soon as a
+switch is decided, so it saves at once and the switch is usually without waiting. A crashed server releases its players
+after `lease-seconds`. `/vnet handoff` shows the state and recovery files of failed saves;
+`/vnet handoff restore <file>` writes one back while the player is offline. Plugins use it through
+`CoreApi.handoff()` (docs/API.md, section 11.2). Vanilla data (inventory, ender chest, XP) is not handed over yet.
+
+Run one Minecraft version in the whole network. During a rolling upgrade, set `min-writer-data-version` so the servers
+that are not upgraded yet stop writing player data.
+
 ## Limits
 
 - Folia is not supported.

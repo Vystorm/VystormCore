@@ -72,10 +72,10 @@ public final class WorldPickRuntime implements Listener {
 
     final PickerRuntime picker;
     final Plugin core;
-    private final Map<UUID, WorldPickFlow> flows = new HashMap<>();
+    private final Map<UUID, WorldPickFlow> flows = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players pick on their own region threads
     /** The AREA part (two corners, box preview, confirm view). */
     final AreaPickRuntime area = new AreaPickRuntime(this);
-    private int timer = -1;
+    private org.bukkit.scheduler.BukkitTask timer;
     private final Particle dust;
     private final boolean dustColoured;
 
@@ -109,7 +109,7 @@ public final class WorldPickRuntime implements Listener {
         } catch (RuntimeException | LinkageError noStages) {
             core.getLogger().log(java.util.logging.Level.WARNING, "World pick guard not started", noStages);
         }
-        timer = Bukkit.getScheduler().runTaskTimer(core, this::preview, PREVIEW_TICKS, PREVIEW_TICKS).getTaskId();
+        timer = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "pickers").timer(PREVIEW_TICKS, PREVIEW_TICKS, this::preview);
         current = this;
     }
 
@@ -117,8 +117,8 @@ public final class WorldPickRuntime implements Listener {
         for (WorldPickFlow f : List.copyOf(flows.values())) finish(f, WorldPickEnds.Cause.OWNER_DISABLED, null);
         current = null;
         HandlerList.unregisterAll(this);
-        if (timer != -1) {
-            try { Bukkit.getScheduler().cancelTask(timer); } catch (RuntimeException ignored) { }
+        if (timer != null) {
+            try { timer.cancel(); } catch (RuntimeException ignored) { }
         }
     }
 
@@ -198,7 +198,7 @@ public final class WorldPickRuntime implements Listener {
      * closed, so pick mode does not take it for "another menu". The start grace covers that tick.
      */
     private void closeMenusLater(WorldPickFlow f) {
-        Bukkit.getScheduler().runTask(core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "pickers").entity(f.viewer, () -> {
             if (f.ended || flow(f.viewer) != f || f.state.phase() != WorldPickState.Phase.CHOOSING || !PickerRuntime.otherMenuOpen(f.viewer)) return;
             try {
                 var screens = Vystorm.vystorm_core.screen.internal.ScreenRuntime.get();
@@ -344,7 +344,7 @@ public final class WorldPickRuntime implements Listener {
     void trigger(Player player, boolean armSwing) {
         WorldPickFlow f = flow(player);
         if (f == null || !f.state.trigger(System.currentTimeMillis(), armSwing)) return;
-        Bukkit.getScheduler().runTask(core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "pickers").entity(f.viewer, () -> {
             // a sneak in the same tick may have opened the options meanwhile: then the click is dropped
             if (!f.ended && flow(f.viewer) == f && f.state.phase() == WorldPickState.Phase.CHOOSING) choose(f, resolve(f, config()));
         });
@@ -357,8 +357,11 @@ public final class WorldPickRuntime implements Listener {
         long now = System.currentTimeMillis();
         WorldPickConfig cfg = config();
         for (WorldPickFlow f : List.copyOf(flows.values())) {
+            // Folia: this timer runs on the global region thread; the preview reads the player on his own thread
+            Vystorm.vystorm_core.schedule.TaskGroup.of(core, "pickers").runFor(f.viewer, () -> {
             try { tick(f, now, cfg); }
             catch (RuntimeException | LinkageError failure) { DebugMessages.low("[Pickers] World pick preview of " + f.viewer.getName() + " failed: " + failure); }
+            });
         }
     }
 
@@ -635,8 +638,8 @@ public final class WorldPickRuntime implements Listener {
         try {
             Vystorm.vystorm_core.main.getApi().dialogs().prompt(core, p, lang.ref("pickers.world.typed.title"), lang.ref(question),
                     CoordinateInput.text(prefill.x(), prefill.y(), prefill.z()),
-                    text -> Bukkit.getScheduler().runTask(core, () -> typed(f, text)),
-                    () -> Bukkit.getScheduler().runTask(core, () -> { if (!f.ended) f.state.resume(System.currentTimeMillis()); }),
+                    text -> Vystorm.vystorm_core.schedule.TaskGroup.of(core, "pickers").entity(f.viewer, () -> typed(f, text)),
+                    () -> Vystorm.vystorm_core.schedule.TaskGroup.of(core, "pickers").entity(f.viewer, () -> { if (!f.ended) f.state.resume(System.currentTimeMillis()); }),
                     q -> !f.ended && q.isOnline());
         } catch (RuntimeException | LinkageError failure) {
             DebugMessages.high("[Pickers] Coordinate prompt failed", failure);

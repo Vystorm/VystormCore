@@ -20,7 +20,7 @@ public final class QuestRuntime {
     private static QuestService service;
     private static TaskGroup tasks;
     private final API api;
-    private final Map<UUID,Double> distance = new HashMap<>();
+    private final Map<UUID,Double> distance = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: move events of many regions
     QuestRuntime(API api) { this.api = api; }
 
     public static QuestService create(API api) {
@@ -30,10 +30,11 @@ public final class QuestRuntime {
         manager.boardDebit = new BoardInventoryDebit(owner);
         manager.nativeRewards = new QuestPlayerRewards(owner,api);
         manager.inRegion = (player,region) -> api.area().regions().keys(player.getLocation()).contains(region);
-        manager.onServerThread = task -> {
-            if (Bukkit.isPrimaryThread()) task.run();
+        manager.onPlayerThread = (player,task) -> {
+            if (TaskGroup.owns(player)) task.run();
+            else if (TaskGroup.regionThreaded()) TaskGroup.of(owner,"quests").entity(player,task);   // Folia: never wait on another region
             else {
-                try { Bukkit.getScheduler().callSyncMethod(owner,() -> { task.run(); return null; }).get(); }
+                try { Vystorm.vystorm_core.schedule.TaskGroup.of(owner,"quests").call(() -> { task.run(); return null; }).get(); }
                 catch (InterruptedException ex) { Thread.currentThread().interrupt(); throw new IllegalStateException(ex); }
                 catch (java.util.concurrent.ExecutionException ex) { throw new IllegalStateException(ex.getCause()); }
             }
@@ -44,16 +45,18 @@ public final class QuestRuntime {
         service = api.quests() instanceof QuestService local ? local : null;
         var runtime = new QuestRuntime(api);
         runtime.observe(owner);
-        tasks = api.tasks().of(owner,"quest-journals");
-        tasks.timer(20,20,() -> {
-            if (service == null) return;
-            for (Player p : Bukkit.getOnlinePlayers()) {
-                try { service.tick(p); }
+        TaskGroup group = api.tasks().of(owner,"quest-journals");
+        tasks = group;
+        group.timer(20,20,() -> {
+            QuestService journals = service;
+            if (journals == null) return;
+            // Folia: each journal ticks on its player's thread (at once on the main thread elsewhere)
+            group.eachPlayer(p -> {
+                try { journals.tick(p); }
                 catch (RuntimeException failure) { owner.getLogger().warning("Quest journal for "+p.getUniqueId()+": "+failure); }
-            }
-            service.flush();
-            if (api.vault().isEconomyAvailable())
-                for (Player p : Bukkit.getOnlinePlayers()) settleMoney(api,p);
+            });
+            journals.flush();
+            if (api.vault().isEconomyAvailable()) group.eachPlayer(p -> settleMoney(api,p));
         });
         api.placeholders().register(owner,"quests")
                 .value("tracked",api.lang().core().ref("quest-placeholders.tracked"),p -> p == null ? "" : api.quests().tracked(p.getUniqueId()))
@@ -74,13 +77,25 @@ public final class QuestRuntime {
     private static void dispatchCommands(Player player, Quest q) {
         var reward = q.reward();
 
-        for (String command : reward.commands())
-            if (!Bukkit.dispatchCommand(Bukkit.getConsoleSender(),command.replace("{player}",player.getName())))
+        for (String command : reward.commands()) {
+            String line = command.replace("{player}",player.getName());
+            if (TaskGroup.regionThreaded() && !TaskGroup.ownsGlobal()) {
+                // Folia: console commands only run on the global region thread; the answer arrives a tick later
+                TaskGroup.of(main.getPlugin(),"quests").console(line).whenComplete((ok,failed) -> {
+                    if (failed != null || !Boolean.TRUE.equals(ok))
+                        Bukkit.getLogger().warning("Quest command was not acknowledged: "+q.id()+(failed == null ? "" : " ("+failed+")"));
+                });
+                continue;
+            }
+            if (!Bukkit.dispatchCommand(Bukkit.getConsoleSender(),line))
                 throw new IllegalStateException("Quest command was not acknowledged: "+q.id());
+        }
     }
     private static void settleMoney(API api, Player player) {
         try {
-            service.settleMoney(player.getUniqueId(),amount -> api.vault().deposit(player,amount).successful());
+            QuestService journals = service;
+            if (journals == null) return;
+            journals.settleMoney(player.getUniqueId(),amount -> api.vault().deposit(player,amount).successful());
         } catch (RuntimeException failure) {
             Bukkit.getLogger().severe("Quest payment for " + player.getUniqueId() + " needs review: " + failure);
         }

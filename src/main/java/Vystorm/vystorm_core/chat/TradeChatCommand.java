@@ -24,7 +24,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 public final class TradeChatCommand implements TabExecutor, Listener {
     public static final String SEND_PERMISSION = "vystorm_core.chat.trade.send";
     public static final String RECEIVE_PERMISSION = "vystorm_core.chat.trade.receive";
-    private final Map<UUID, Long> sent = new HashMap<>();
+    private final Map<UUID, Long> sent = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
     private final LongSupplier nanos;
     public TradeChatCommand() { this(System::nanoTime); }
     TradeChatCommand(LongSupplier nanos) { this.nanos = nanos; }

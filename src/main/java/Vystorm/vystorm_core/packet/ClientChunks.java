@@ -155,8 +155,9 @@ public final class ClientChunks {
     public record Stats(long prepared, long prepareNanos, long sent, long sentBytes, long sentCompressedBytes, long forgotten,
                         long replaced, long refused, int shown, int viewers) {}
 
-    private static final Map<UUID, Map<Long, Plugin>> SHOWN = new HashMap<>();
-    private static final Map<Plugin, Replaced> LISTENERS = new IdentityHashMap<>();
+    // Folia: players of many regions show and lose chunks at once; inner maps are per player
+    private static final Map<UUID, Map<Long, Plugin>> SHOWN = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<Plugin, Replaced> LISTENERS = java.util.Collections.synchronizedMap(new IdentityHashMap<>());
     private static volatile ChunkPackets packets;
     private static String unsupported;
     private static boolean probed;
@@ -205,7 +206,7 @@ public final class ClientChunks {
         if (!supported() || !owner.isEnabled() || !viewer.isOnline() || !viewer.getWorld().getUID().equals(chunk.world)) { refused++; return false; }
         long key = key(chunk.chunkX, chunk.chunkZ);
         if (ClientBiomes.sent(viewer, key)) { refused++; return false; }
-        Map<Long, Plugin> shown = SHOWN.computeIfAbsent(viewer.getUniqueId(), k -> new HashMap<>());
+        Map<Long, Plugin> shown = SHOWN.computeIfAbsent(viewer.getUniqueId(), k -> new java.util.concurrent.ConcurrentHashMap<>());
         Plugin other = shown.get(key);
         if (other != null && other != owner) { refused++; return false; }
         try { packets.send(viewer, chunk.packet); }
@@ -316,14 +317,21 @@ public final class ClientChunks {
 
     /** the client drops chunks beyond its storage range (server view distance + 3) by itself: stop tracking them */
     private static void prune() {
+        boolean folia = Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded();
         for (Iterator<Map.Entry<UUID, Map<Long, Plugin>>> it = SHOWN.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<UUID, Map<Long, Plugin>> e = it.next();
             Player p = Bukkit.getPlayer(e.getKey());
             if (p == null) { it.remove(); continue; }
-            int cx = p.getLocation().getBlockX() >> 4, cz = p.getLocation().getBlockZ() >> 4;
-            int range = clientRange(Vystorm.vystorm_core.compat.PlatformCompat.getSendViewDistance(p));
-            e.getValue().keySet().removeIf(k -> Math.max(Math.abs((int) (long) k - cx), Math.abs((int) (k >> 32) - cz)) > range);
-            if (e.getValue().isEmpty()) it.remove();
+            Map<Long, Plugin> shown = e.getValue();
+            Runnable one = () -> {
+                int cx = p.getLocation().getBlockX() >> 4, cz = p.getLocation().getBlockZ() >> 4;
+                int range = clientRange(Vystorm.vystorm_core.compat.PlatformCompat.getSendViewDistance(p));
+                shown.keySet().removeIf(k -> Math.max(Math.abs((int) (long) k - cx), Math.abs((int) (k >> 32) - cz)) > range);
+                if (shown.isEmpty()) SHOWN.remove(p.getUniqueId(), shown);
+            };
+            // Folia: this timer runs on the global region thread; the view distance is read on the player's thread
+            if (folia && core != null) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "client-chunks").runFor(p, one);
+            else one.run();
         }
     }
 
@@ -332,7 +340,7 @@ public final class ClientChunks {
 
     private static void start() {
         if (task != null || core == null) return;
-        task = Bukkit.getScheduler().runTaskTimer(core, ClientChunks::prune, 20, 20);
+        task = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "client-chunks").timer(20, 20, ClientChunks::prune);
     }
 
     private static void probe() {

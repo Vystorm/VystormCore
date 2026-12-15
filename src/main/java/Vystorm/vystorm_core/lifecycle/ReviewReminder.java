@@ -61,7 +61,7 @@ public final class ReviewReminder implements Listener {
         ReviewReminder reminder = new ReviewReminder(core, days * DAY);
         core.getServer().getPluginManager().registerEvents(reminder, core);
         // Plugins register their SpigotMC page while enabling, after Core: note them once the server is up.
-        core.getServer().getScheduler().runTaskLater(core, () -> reminder.note(System.currentTimeMillis()), 20L);
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "review-reminder").later(20L, () -> reminder.note(System.currentTimeMillis()));
         instance = reminder;
     }
 
@@ -124,7 +124,7 @@ public final class ReviewReminder implements Listener {
     public void join(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         if (!player.hasPermission("vystorm_core.admin")) return;
-        core.getServer().getScheduler().runTaskLater(core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "review-reminder").entityLater(player, 200L, () -> {
             if (!player.isOnline() || instance != this) return;
             long now = System.currentTimeMillis();
             note(now);
@@ -132,7 +132,7 @@ public final class ReviewReminder implements Listener {
             if (due.isEmpty()) return;
             Vystorm.vystorm_core.compat.PlatformCompat.sendMessage(player, message(player, due));
             asked(due.keySet());
-        }, 200L);
+        });
     }
 
     private Component message(Player player, Map<String, Integer> due) {

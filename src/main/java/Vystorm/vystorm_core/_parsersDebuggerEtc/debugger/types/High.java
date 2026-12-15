@@ -16,7 +16,7 @@ public class High {
         } else {
             Plugin plugin = main.getPlugin();
             if (plugin.isEnabled()) {
-                Bukkit.getScheduler().runTask(plugin, () -> broadcast(formatted));
+                Vystorm.vystorm_core.schedule.TaskGroup.of(plugin, "debug").now(() -> broadcast(formatted));
             }
         }
     }

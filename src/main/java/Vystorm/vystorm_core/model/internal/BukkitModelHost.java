@@ -53,7 +53,7 @@ public final class BukkitModelHost implements ModelRuntime.Host {
         Map<Player, ModelVisibility> out = new LinkedHashMap<>();
         Looks.Mode mode = Looks.mode();
         for (Player player : hitbox.getWorld().getPlayers())
-            if (player.getLocation().distanceSquared(at) <= limit) out.put(player, ModelVisibility.forViewer(ResourcePacks.state(player), mode));
+            if (player.getLocation().distanceSquared(at) <= limit) out.put(player, ModelVisibility.forViewer(ResourcePacks.usesFallback(player) ? Vystorm.vystorm_core.pack.PackState.NOT_SENT : ResourcePacks.state(player), mode));
         return out;
     }
 }

@@ -90,7 +90,7 @@ public final class ChunkPackets {
         forgetCtor = nms("network.protocol.game.ClientboundForgetLevelChunkPacket").getConstructor(pos);
         send = nms("server.network.ServerCommonPacketListenerImpl").getMethod("send", nms("network.protocol.Packet"));
         connection = nms("server.level.ServerPlayer").getField("connection");
-        playerHandle = Class.forName("org.bukkit.craftbukkit.entity.CraftPlayer").getMethod("getHandle");
+        playerHandle = Vystorm.vystorm_core.compat.internal.RawHandles.method(Class.forName("org.bukkit.craftbukkit.entity.CraftPlayer"));   // Folia: packets from any thread
         Class<?> server = nms("server.MinecraftServer");
         registryAccess = server.getMethod("registryAccess").invoke(server.getMethod("getServer").invoke(null));
         Class<?> byteBuf = Class.forName("io.netty.buffer.ByteBuf");

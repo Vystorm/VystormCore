@@ -408,7 +408,7 @@ final class ConfigMenu implements Listener {
         if (action == null) return;
         boolean right = event.isRightClick();
         // Never change inventories inside the click event: act one tick later and only if this menu is still open.
-        Bukkit.getScheduler().runTask(core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "config-menu").entity(p, () -> {
             if (!p.isOnline() || InventoryCompat.top(p.getOpenInventory()) != holder.inventory) return;
             if (holder.state != null && !service.allowed(holder.state, p)) { p.closeInventory(); return; }
             if (holder.state == null && ConfigEditor.plugins(p).isEmpty()) { p.closeInventory(); return; }

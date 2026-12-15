@@ -93,6 +93,29 @@ database:
     #   trustCertificateKeyStoreUrl: "file:/path/truststore.jks"
     properties: {}
 
+# Player data that follows players from server to server (like a player data bridge). It only works with
+# database.shared on; without it nothing changes and every plugin keeps its local files.
+# One server at a time owns a player. A joining player waits until the server he came from has saved him.
+player-handoff:
+  # false = never hand player data over (plugins that need it then keep the player's network data locked).
+  enabled: true
+  # How long a joining player waits for the previous server to save him.
+  wait-seconds: 10
+  # After that wait: take-over = load the last save anyway (changes on the old server since its last save are lost),
+  # deny = refuse the login with a message so the player tries again.
+  on-timeout: take-over
+  # A server that crashes keeps its players locked this long at most.
+  lease-seconds: 45
+  # Changed player data is saved this often; always on quit, server switch and stop.
+  autosave-seconds: 60
+  # Players whose data is not loaded yet (database down, data from a newer server) cannot act until it is.
+  freeze-until-ready: true
+  # Name of this server in the lock table. Empty = the proxy's name for it, or a generated id.
+  server-id: ''
+  # Rolling upgrades of a network: servers with an older Minecraft data version than this never write player data.
+  # 0 = off. Example: 4189 (Minecraft 1.21.4). Run one Minecraft version per network otherwise.
+  min-writer-data-version: 0
+
 web:
   # Web platform for browser pages of all Vystorm plugins (e.g. the talent tree). Plugins register modules via
   # web.WebServices; players get a one-time login link with /web. Browser and client are never authoritative:

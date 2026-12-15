@@ -62,7 +62,7 @@ public final class InboxService implements Listener {
         InboxService service = new InboxService(core, api, new InboxStore(core.getDataFolder().toPath().resolve("inbox")));
         core.getServer().getPluginManager().registerEvents(service, core);
         active = service;
-        service.retry = core.getServer().getScheduler().runTaskTimerAsynchronously(core, service::retry, 1200, 1200);
+        service.retry = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "inbox").asyncTimer(1200, 1200, service::retry);
         var lang = lang();
         try {
             api.gui().registerMenu(core, "inbox",
@@ -138,8 +138,11 @@ public final class InboxService implements Listener {
                     .append(Component.space()).append(render(online, message))
                     .clickEvent(ClickEvent.runCommand("/vmenu inbox")).hoverEvent(lang().component(online, "inbox.hover")));
         };
-        if (Bukkit.isPrimaryThread()) notice.run();
-        else if (core.isEnabled()) core.getServer().getScheduler().runTask(core, notice);
+        if (Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded()) {
+            Player target = Bukkit.getPlayer(player);
+            if (target != null && core.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "inbox").runFor(target, notice);
+        } else if (Bukkit.isPrimaryThread()) notice.run();
+        else if (core.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "inbox").now(notice);
     }
 
     public static boolean sendKey(Plugin plugin, UUID player, String key, Object... placeholders) {

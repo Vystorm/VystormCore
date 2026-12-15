@@ -5,6 +5,8 @@ softdepend:
   - Vault
   - PlaceholderAPI
 api-version: '1.20.6'
+# Folia (0.88.0): Core runs on region threads; docs/FOLIA.md lists what plugins must do and what stays off there
+folia-supported: true
 load: STARTUP
 libraries:
   - net.kyori:adventure-api:4.26.1

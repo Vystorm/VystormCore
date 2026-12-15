@@ -289,14 +289,38 @@ public final class ScreenRuntime {
     private final Predicate<Player> packLoaded;
     private final Predicate<Player> classic;
     private final NamespacedKey tag;
-    private final Map<UUID, Session> sessions = new HashMap<>();
-    private final Map<UUID, Long> lastDamage = new HashMap<>();
+    // Folia (0.88.0): every map keyed by player is touched from that player's region thread; several run at once
+    private final Map<UUID, Session> sessions = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, Long> lastDamage = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.function.Consumer<Runnable> later;
     /** Client-only frames for PINNED map widgets (since 0.59.0); none until {@link #useMaps}. */
     private ScreenMapFrames maps = ScreenMapFrames.NONE;
 
     /** Enables map widgets in PINNED screens with these frames (the live server passes {@link ScreenMapFrames.Packets}). */
     public void useMaps(ScreenMapFrames frames) { this.maps = frames == null ? ScreenMapFrames.NONE : frames; }
+
+    /** Runs a task on the thread that owns a player, after {@code delayTicks} (0: his next tick). */
+    @FunctionalInterface
+    public interface PlayerTasks { void run(Player player, long delayTicks, Runnable task); }
+
+    /**
+     * Folia (0.88.0): set only on region-threaded servers. Every delayed task about a player (the visual build, the
+     * wheel, the canvas ticks, the rotation follow) then runs on that player's own thread instead of the main-thread
+     * schedulers given above; on other servers it stays null and nothing changes.
+     */
+    private volatile PlayerTasks playerTasks;
+
+    public void playerThreads(PlayerTasks tasks) {
+        this.playerTasks = tasks;
+        hud.playerThread(tasks == null ? null : (player, task) -> tasks.run(player, 0L, task));
+    }
+
+    /** {@link #later} for work about this player. */
+    private void laterFor(Player player, Runnable task) {
+        PlayerTasks own = playerTasks;
+        if (own != null) own.run(player, 2L, task);
+        else later.accept(task);
+    }
 
     public ScreenRuntime(Plugin core, ScreenEntities entities, LongSupplier clock, Predicate<Player> packLoaded, Predicate<Player> classic) {
         this(core, entities, clock, packLoaded, classic, Runnable::run);
@@ -395,7 +419,7 @@ public final class ScreenRuntime {
      */
     void recheckInvisible(Player player) {
         try {
-            later.accept(() -> { if (player.isOnline() && !sessions.containsKey(player.getUniqueId())) hiding.join(player); });
+            laterFor(player, () -> { if (player.isOnline() && !sessions.containsKey(player.getUniqueId())) hiding.join(player); });
         } catch (RuntimeException | LinkageError schedulerGone) { }
     }
 
@@ -411,7 +435,7 @@ public final class ScreenRuntime {
         else if (next != org.bukkit.GameMode.SPECTATOR && player.getGameMode() == org.bukkit.GameMode.SPECTATOR) recheckInvisible(player);
         // 0.74.0: the server's own game mode packet (sent after this event) shows the HUD again: hide it once more after it
         if (next != org.bukkit.GameMode.SPECTATOR && hud.holds(player)) {
-            try { later.accept(() -> hud.again(player)); } catch (RuntimeException | LinkageError schedulerGone) { }
+            try { laterFor(player, () -> hud.again(player)); } catch (RuntimeException | LinkageError schedulerGone) { }
         }
     }
 
@@ -460,11 +484,11 @@ public final class ScreenRuntime {
 
     private record Pending(Origin origin, long at) {}
 
-    private final Map<UUID, java.util.ArrayDeque<Origin>> history = new HashMap<>();
-    private final Map<UUID, Pending> pending = new HashMap<>();
-    private final Set<UUID> backing = new java.util.HashSet<>();
+    private final Map<UUID, java.util.ArrayDeque<Origin>> history = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, Pending> pending = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Set<UUID> backing = java.util.concurrent.ConcurrentHashMap.newKeySet();
     /** Time of each player's last counted left click, across screens. */
-    private final Map<UUID, Long> lastLeftClick = new HashMap<>();
+    private final Map<UUID, Long> lastLeftClick = new java.util.concurrent.ConcurrentHashMap<>();
 
     // ---- click guard (0.65.0): a click that closes or replaces a screen must not reach the world ------------------
     //
@@ -489,10 +513,10 @@ public final class ScreenRuntime {
 
     private record Guard(long start, long until) {}
 
-    private final Map<UUID, Guard> guards = new HashMap<>();
+    private final Map<UUID, Guard> guards = new java.util.concurrent.ConcurrentHashMap<>();
     /** Time of each player's last counted screen click, either button; players inside a click handler right now. */
-    private final Map<UUID, Long> lastClick = new HashMap<>();
-    private final Set<UUID> clicking = new HashSet<>();
+    private final Map<UUID, Long> lastClick = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Set<UUID> clicking = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /** True while the click guard of this player is up. */
     boolean guarded(UUID id) {
@@ -537,7 +561,7 @@ public final class ScreenRuntime {
     static final int MAX_SEEN = 300;
     /** After a switched-off screen its fallback is often a dialog or panel that would open as a screen again: for this long the player's next opens fall back too, down to the native menu. */
     static final long OFF_CHAIN_MILLIS = 250;
-    private final Map<UUID, Long> offUntil = new HashMap<>();
+    private final Map<UUID, Long> offUntil = new java.util.concurrent.ConcurrentHashMap<>();
     public static final String REFUSED_OFF = "screen.refused.disabled";
 
     /** Sets the rule that sends a screen to its fallback: {@code (plugin name, keys of the screen) -> switched off}. */
@@ -710,7 +734,7 @@ public final class ScreenRuntime {
     }
 
     /** Players whose open screen is closing right now because another one takes its place. */
-    private final Set<UUID> replacing = new HashSet<>();
+    private final Set<UUID> replacing = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /** 0.85.3: true inside the {@code Closed} input of a screen that another screen replaces (do not open the old one again). */
     public boolean replacing(Player player) { return replacing.contains(player.getUniqueId()); }
@@ -799,7 +823,7 @@ public final class ScreenRuntime {
 
     /** 0.71.1: a player hears about refused screens at most once in this time (any reason). */
     static final long REFUSAL_REPEAT_MILLIS = 5_000;
-    private final Map<UUID, Long> lastRefusalNotice = new HashMap<>();
+    private final Map<UUID, Long> lastRefusalNotice = new java.util.concurrent.ConcurrentHashMap<>();
     /** How a refusal line reaches the player ({@code (player, lang key)}); Core sends it to chat, tests record it. */
     private volatile java.util.function.BiConsumer<Player, String> refusalNotice = (p, key) -> { };
 
@@ -925,14 +949,28 @@ public final class ScreenRuntime {
      */
     public void followRotations() {
         if (sessions.isEmpty()) return;
+        PlayerTasks own = playerTasks;
         for (Session session : List.copyOf(sessions.values())) {
             if (!session.open || !session.built) continue;
-            Location at = session.player.getLocation();
-            if (at.getYaw() == session.followYaw && at.getPitch() == session.followPitch) continue;
-            session.followYaw = at.getYaw();
-            session.followPitch = at.getPitch();
-            onRotate(session.player, session.followYaw, session.followPitch);
+            if (own == null) { followOne(session); continue; }
+            // Folia: this timer runs on the global region thread; the rotation is read on the player's own thread
+            if (session.followQueued) continue;
+            session.followQueued = true;
+            try {
+                own.run(session.player, 0L, () -> {
+                    session.followQueued = false;
+                    if (session.open && session.built) followOne(session);
+                });
+            } catch (RuntimeException schedulerGone) { session.followQueued = false; }
         }
+    }
+
+    private void followOne(Session session) {
+        Location at = session.player.getLocation();
+        if (at.getYaw() == session.followYaw && at.getPitch() == session.followPitch) return;
+        session.followYaw = at.getYaw();
+        session.followPitch = at.getPitch();
+        onRotate(session.player, session.followYaw, session.followPitch);
     }
 
     void onRotate(Player player, float yaw, float pitch) {
@@ -957,7 +995,7 @@ public final class ScreenRuntime {
             if (press.released(now)) session.deliver(new ScreenInput.Press(true, false));
             if (press.use(now) && session.press == press) session.deliver(new ScreenInput.Press(true, true));
             if (!session.open) return true;
-            wantTick();
+            wantTick(session);
         }
         session.click(right);
         return true;
@@ -1041,7 +1079,11 @@ public final class ScreenRuntime {
             session.pendingScroll = 0;
             if (steps != 0 && session.open && sessions.get(player.getUniqueId()) == session) session.deliver(new ScreenInput.Scroll(steps));
         };
-        try { nextTick.accept(flush); }
+        try {
+            PlayerTasks own = playerTasks;
+            if (own != null) own.run(player, 0L, flush);   // Folia: on the player's thread
+            else nextTick.accept(flush);
+        }
         catch (RuntimeException schedulerGone) { flush.run(); }
     }
 
@@ -1060,7 +1102,7 @@ public final class ScreenRuntime {
      * says no, with the panel background cut around the maps ({@link PanelHoles}), no box behind the maps, a
      * depth-tested backdrop and a see-through pointer. Only {@code /screen demo paint holes} sets it.
      */
-    private final Set<UUID> holesFor = new HashSet<>();
+    private final Set<UUID> holesFor = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     void mapHoles(Player player, boolean on) { if (on) holesFor.add(player.getUniqueId()); else holesFor.remove(player.getUniqueId()); }
 
@@ -1069,11 +1111,37 @@ public final class ScreenRuntime {
      * {@link #coalesceWheel}); nothing is scheduled while no screen needs it, so screens that use none of this pay
      * nothing. Without a scheduler (tests) map patches go out at once and only rotation events sample the pointer.
      */
-    private void wantTick() {
+    private void wantTick() { wantTick(null); }
+
+    /**
+     * Folia: the canvas tick of one screen runs on its player's thread, one task per screen and tick (the shared tick
+     * below would touch every player from one thread). Elsewhere the shared tick as before.
+     */
+    private void wantTick(Session session) {
+        PlayerTasks own = playerTasks;
+        if (own != null && nextTick != null && session != null) {
+            if (session.tickQueued) return;
+            session.tickQueued = true;
+            try { own.run(session.player, 0L, () -> tickOne(session)); }
+            catch (RuntimeException schedulerGone) { session.tickQueued = false; }
+            return;
+        }
         if (tickQueued || nextTick == null) return;
         tickQueued = true;
         try { nextTick.accept(this::tick); }
         catch (RuntimeException schedulerGone) { tickQueued = false; }
+    }
+
+    /** Folia: one canvas tick of one screen, on its player's thread. */
+    private void tickOne(Session session) {
+        session.tickQueued = false;
+        session.ownTicks++;
+        if (!session.open) return;
+        try { session.onTick(); }
+        catch (RuntimeException | LinkageError failure) {
+            core.getLogger().warning("[Screens] Tick of " + session.spec.id() + " for " + session.player.getName() + " failed: " + failure);
+        }
+        if (session.open && session.needsTick()) wantTick(session);
     }
 
     /** One server tick of canvas work for every open screen that needs it; asks for the next one while any does. */
@@ -1175,14 +1243,19 @@ public final class ScreenRuntime {
         boolean mirrored;
         final ScreenPointerFlip flip = new ScreenPointerFlip();
         long lastRight = Long.MIN_VALUE / 2, lastLeft = Long.MIN_VALUE / 2;
-        boolean closing, open = true;
+        volatile boolean closing, open = true;   // Folia: read by global timers (panels, menus)
         /** Wheel notches waiting for the next tick, whether that tick's task is queued, the client's last hotbar slot. */
         int pendingScroll, lastWheelSlot = -1;
         boolean scrollQueued;
+        /** Folia: a canvas tick of this screen is queued on its player's thread; its own tick count (pointer samples). */
+        volatile boolean tickQueued;
+        long ownTicks;
         /** True once the screen is drawn ({@link #buildVisuals}); the click box exists before that. */
         boolean built;
         /** Rotation last handed to the hover by {@link ScreenRuntime#followRotations()} (0.77.0). */
         float followYaw = Float.NaN, followPitch = Float.NaN;
+        /** Folia: a rotation check of this screen is queued on its player's thread. */
+        volatile boolean followQueued;
 
         /** True while this screen holds the player's hidden hand (the state before is kept per player in {@link HandHiding}). */
         boolean handHidden;
@@ -1306,7 +1379,7 @@ public final class ScreenRuntime {
             // down from the click never finds the world behind the screens. The player is inside the box either way
             // (3 blocks high around the eye; sitting moves the eye by less than a block).
             interaction = entities.interaction(player, eye.clone().subtract(0, 1.5, 0), 3f, 3f);
-            later.accept(() -> {
+            laterFor(player, () -> {
                 if (!open) return;
                 // 0.74.0: the game shows "Press Left Shift to dismount" for 3 s after every mount, over the screen's
                 // footer; an empty action bar replaces that overlay at once. 0.83.1: also any action bar text a plugin
@@ -1347,7 +1420,7 @@ public final class ScreenRuntime {
                 if (now != null && now.distanceSquared(at) > 0.01) {
                     at.setYaw(now.getYaw());
                     at.setPitch(now.getPitch());
-                    interaction.teleport(at);
+                    Vystorm.vystorm_core.compat.PlatformCompat.teleport(interaction, at, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN);
                 }
             } catch (RuntimeException | LinkageError keepsItsPlace) { }
         }
@@ -1693,7 +1766,7 @@ public final class ScreenRuntime {
                 int left = unlimited ? Integer.MAX_VALUE : (int) Math.max(0, mapBudget - mapSpent);
                 mapSpent += sender.flush(left, mapSpent == 0, handle::patch);
             }
-            if (needsTick()) wantTick();
+            if (needsTick()) wantTick(this);
         }
 
         /** True while this screen has work for the next tick. */
@@ -1724,7 +1797,7 @@ public final class ScreenRuntime {
                 v = p.get()[1];
                 id = layout.hit(u, v).map(ScreenWidget::id).filter(pointerWidgets::contains).orElse(null);
             }
-            if (pointerGate.offer(ticks, id, u, v)) deliver(new ScreenInput.Pointer(id, u, v));
+            if (pointerGate.offer(playerTasks != null ? ownTicks : ticks, id, u, v)) deliver(new ScreenInput.Pointer(id, u, v));
         }
 
         /** The widget's tiles with their shader headers, from its last pixels (dark until the plugin sets some). */
@@ -2148,7 +2221,7 @@ public final class ScreenRuntime {
                 Location back = saved.clone();
                 back.setYaw(player.getLocation().getYaw());
                 back.setPitch(player.getLocation().getPitch());
-                player.teleport(back);
+                Vystorm.vystorm_core.compat.PlatformCompat.teleport(player, back, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN);
             }
         }
 
@@ -2373,7 +2446,7 @@ public final class ScreenRuntime {
             if (widgetId == null || !open) return false;
             if (on) pointerWidgets.add(widgetId);
             else pointerWidgets.remove(widgetId);
-            if (on) wantTick();
+            if (on) wantTick(this);
             return true;
         }
 

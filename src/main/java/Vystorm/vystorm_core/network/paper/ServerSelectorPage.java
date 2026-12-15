@@ -130,7 +130,7 @@ public final class ServerSelectorPage implements InventoryHolder, Listener {
         int slot = event.getRawSlot();
         if (slot == 49 || slot == 45 && page.number > 0 || slot == 53 && page.hasNext) {
             var core = main.getPlugin();
-            Bukkit.getScheduler().runTask(core, () -> {
+            Vystorm.vystorm_core.schedule.TaskGroup.of(core, "network").entity(player, () -> {
                 if (!player.isOnline() || InventoryCompat.top(player.getOpenInventory()) != page.inventory) return;
                 if (slot != 49) { open(core, player, page.query, page.number + (slot == 53 ? 1 : -1)); return; }
                 var title = Localization.get().core().component(player, "menu.explorer.search");
@@ -151,7 +151,7 @@ public final class ServerSelectorPage implements InventoryHolder, Listener {
         PaperNetwork.network().sendPlayer(player.getUniqueId(), entry.server()).thenAccept(ok -> {
             if (!ok && player.isOnline()) {
                 Plugin core = main.getPlugin();
-                if (core.isEnabled()) Bukkit.getScheduler().runTask(core, () -> lang.send(player, "network.selector-failed", "server", entry.server()));
+                if (core.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "network").entity(player, () -> lang.send(player, "network.selector-failed", "server", entry.server()));
             }
         });
     }

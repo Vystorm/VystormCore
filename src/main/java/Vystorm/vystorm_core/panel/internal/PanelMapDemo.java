@@ -56,7 +56,7 @@ public final class PanelMapDemo {
         if (old != null) old.cancel();
         int[] left = { SECONDS };
         UUID id = player.getUniqueId();
-        TICKERS.put(id, Bukkit.getScheduler().runTaskTimer(core, () -> {
+        TICKERS.put(id, Vystorm.vystorm_core.schedule.TaskGroup.of(core, "panel-demo").entityTimer(player, 20L, 20L, () -> {
             if (--left[0] < 0 || !player.isOnline()) {
                 BukkitTask self = TICKERS.remove(id);
                 if (self != null) self.cancel();
@@ -64,7 +64,7 @@ public final class PanelMapDemo {
                 return;
             }
             panels.refresh(player, PANEL);
-        }, 20L, 20L));
+        }));
     }
 
     /**

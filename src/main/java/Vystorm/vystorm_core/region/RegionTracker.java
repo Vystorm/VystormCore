@@ -15,7 +15,7 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 /** Löst {@link RegionEnterEvent}/{@link RegionLeaveEvent} aus, wenn ein Spieler den Block wechselt. */
 final class RegionTracker implements Listener {
     private final RegionService service;
-    private final Map<UUID, Map<String, Region>> inside = new HashMap<>();
+    private final Map<UUID, Map<String, Region>> inside = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
 
     RegionTracker(RegionService service) { this.service = service; }
 

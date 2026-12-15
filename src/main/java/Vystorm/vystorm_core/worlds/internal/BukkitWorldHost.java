@@ -29,7 +29,8 @@ final class BukkitWorldHost implements ManagedWorldRegistry.Host {
 
     private final WorldsWarnings warnings = new WorldsWarnings(this::log);
     @Override public boolean stopping() { return Vystorm.vystorm_core.compat.PlatformCompat.isStopping(); }
-    @Override public boolean primaryThread() { return Bukkit.isPrimaryThread(); }
+    @Override public boolean primaryThread() { return Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded() ? Vystorm.vystorm_core.schedule.TaskGroup.ownsGlobal() : Bukkit.isPrimaryThread(); }
+    @Override public boolean runtimeWorlds() { return Vystorm.vystorm_core.schedule.TaskGroup.supports(Vystorm.vystorm_core.schedule.TaskGroup.ServerFeature.RUNTIME_WORLDS); }
     @Override public World loaded(String name) { World world = Bukkit.getWorld(name);return world != null ? world : Vystorm.vystorm_core.compat.WorldCompat.getWorld(NamespacedKey.minecraft(name.toLowerCase(Locale.ROOT))); }
 
     @Override public Path defaultFolder(String worldName) {
@@ -104,7 +105,7 @@ final class BukkitWorldHost implements ManagedWorldRegistry.Host {
 
     @Override public void evacuate(World world) {
         Location spawn = Bukkit.getWorlds().getFirst().getSpawnLocation();
-        for (Player player : List.copyOf(world.getPlayers())) player.teleport(spawn);
+        for (Player player : List.copyOf(world.getPlayers())) Vystorm.vystorm_core.compat.PlatformCompat.teleport(player, spawn, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN);
     }
 
     @Override public void log(String message) { DebugMessages.high("[ManagedWorlds] " + message); }

@@ -22,6 +22,15 @@ public interface ParticleInterface {
     <T> void circle(Particle particle, Location center, double radius, int points, T data);
     BukkitTask repeat(Plugin owner, Runnable effect, long periodTicks, int iterations);
 
+    /**
+     * Like {@link #repeat(Plugin, Runnable, long, int)}, on the thread that owns {@code at}: required on Folia, where
+     * particles at a place must be sent from that place's region. Same as the short form on other servers.
+     * Custom handlers without it fall back to the short form. @since 0.88.0
+     */
+    default BukkitTask repeat(Plugin owner, Location at, Runnable effect, long periodTicks, int iterations) {
+        return repeat(owner, effect, periodTicks, iterations);
+    }
+
     /** Per-player block projections and particles ({@code visual.Visuals}). @since 0.64.0 */
     default Vystorm.vystorm_core.visual.VisualsInterface visuals() { return Vystorm.vystorm_core.visual.VisualsInterface.DEFAULT; }
 

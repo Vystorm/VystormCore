@@ -55,7 +55,9 @@ public final class ClientPlatform {
         ClientUiHub ui = null;
         ClientUiHub.Settings uiSettings = ClientUiHub.Settings.from(core.getConfig().getConfigurationSection("web.client.ui"));
         if (settings.ui() && uiSettings.enabled()) {
-            ui = new ClientUiHub(uiSettings, (player, data) -> packages.send(core, player, Protocol.CHANNEL_UI, data),
+            // Folia (0.88.0): plugin messages are sent on the player's own thread (inline on Paper)
+            var sends = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "web-client");
+            ui = new ClientUiHub(uiSettings, (player, data) -> sends.runFor(player, () -> { if (player.isOnline()) packages.send(core, player, Protocol.CHANNEL_UI, data); }),
                     (player, id, code, detail) -> rejected(logger, player, id, code, detail), System::nanoTime);
         } else {
             settings = new ClientChannel.Settings(settings.enabled(), settings.overlay(), settings.preload(), settings.hotkeyModule(),
@@ -77,11 +79,12 @@ public final class ClientPlatform {
             }
         };
         ClientChannel created = new ClientChannel(settings, new PlatformLogins(),
-                (player, name, data) -> packages.send(core, player, name, data), logger, System::nanoTime, hooks);
+                (player, name, data) -> Vystorm.vystorm_core.schedule.TaskGroup.of(core, "web-client").runFor(player, () -> { if (player.isOnline()) packages.send(core, player, name, data); }),
+                logger, System::nanoTime, hooks);
         packages.register(core, Protocol.CHANNEL_WEB, (name, player, data) -> created.onMessage(player, data));
         if (createdUi != null) {
             packages.register(core, Protocol.CHANNEL_UI, (name, player, data) -> createdUi.onMessage(player, data));
-            flushTask = Bukkit.getScheduler().runTaskTimer(core, createdUi::flush, 1L, 1L);
+            flushTask = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "web-client").timer(1L, 1L, createdUi::flush);
         }
         ClientChannel.QuitSessions quitSessions = settings.quitSessions();
         Listener quit = new Listener() {

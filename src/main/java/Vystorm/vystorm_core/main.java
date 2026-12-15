@@ -80,12 +80,21 @@ StartupGuis startupGuis = new StartupGuis();
 private PlayerActivityService playerActivity;
   private PollService polls;
 private MythicItemDrops mythicItemDrops;
+private Vystorm.vystorm_core.schedule.TaskGroup coreTasks;
+
+/** Core's own scheduling (main thread; Folia: global region thread, see {@code TaskGroup}). */
+private Vystorm.vystorm_core.schedule.TaskGroup coreTasks() {
+        if (coreTasks == null) coreTasks = Vystorm.vystorm_core.schedule.TaskGroup.of(this, "core");
+        return coreTasks;
+}
 
 @Override
 public void onEnable() {
         PlatformCompat.initialize(this);
         GameplayCompat.initialize(this);
         ClientEvents.initialize(this);
+        if (Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded())
+            getLogger().warning("Folia detected: Vystorm Core runs its tasks on Folia's region threads. Folia support is experimental; features that need one main thread may be skipped (one console line each).");
         try { FirstRunSetup.snapshot(this); }
         catch (RuntimeException | LinkageError failure) { getLogger().warning("First-run setup state not read: " + failure); }
         this.api = new API("default");
@@ -168,13 +177,15 @@ public void onEnable() {
         start("Managed worlds", () -> WorldsPlatform.start(this));
         // World survey (0.68.0): nothing runs unless survey.enabled is on or a plugin requires it; read on the first
         // tick, when the worlds exist (Core loads at STARTUP).
-        getServer().getScheduler().runTask(this, () -> start("World survey", () -> Vystorm.vystorm_core.survey.WorldSurvey.configure(this, getConfig())));
-        getServer().getScheduler().runTaskTimerAsynchronously(this, ThreatServices::purgeExpired, 1200L, 1200L);
+        coreTasks().now(() -> start("World survey", () -> Vystorm.vystorm_core.survey.WorldSurvey.configure(this, getConfig())));
+        coreTasks().asyncTimer(1200L, 1200L, ThreatServices::purgeExpired);
         startSharedDatabase();
         start("Network", () -> {
             PaperNetwork.start(this);
             NetworkCommands.register(this);
         });
+        // Player hand-off (0.88.0): after the database start and the network (switch signal); a no-op without shared DB.
+        start("Player hand-off", () -> Vystorm.vystorm_core.handoff.internal.HandoffRuntime.get().start(this));
         start("Trace tools", () -> TraceLifecycle.start(this));
         startWeb();
         UpdateSources.spigot(this, 139848);
@@ -221,7 +232,7 @@ private void startScreens() {
             p -> ResourcePacks.hasRequiredAssets(p, AssetRequirement.of(ScreenShader.MODULE))
                     && !Vystorm.vystorm_core._uiMethods.settings.PlayerPrefs.bool(this, p, "chest-menus", false),
             p -> PlayerPrefs.bool(this, p, "screen.classic", false),
-            task -> getServer().getScheduler().runTaskLater(this, task, 2L));
+            task -> coreTasks().later(2L, task));
     runtime.useMaps(new ScreenMapFrames.Packets());
     // 0.76.0: shader packs replace Core's pointer shader and the pointer moves against the mouse; such players are
     // noticed by their clicks (or choose with /screen pointer) and get a pointer the server moves
@@ -235,12 +246,18 @@ private void startScreens() {
     // 0.66.2: the wheel notches of one tick become one Scroll and one relayout
     // 0.79.0: owner: with a shader pack the server-moved pointer stood still; read the shader glyph mirrored instead
     runtime.mirrorPointer(p -> { String m = PlayerPrefs.text(this, p, "screen.pointer", "auto"); return "mirror".equals(m) || "follow".equals(m); }); // "follow" was stored by the 0.76 detection
-    runtime.coalesceWheel(task -> getServer().getScheduler().runTask(this, task));
+    runtime.coalesceWheel(task -> coreTasks().now(task));
+    // 0.88.0 Folia: delayed work about a player (visual build, wheel, canvas ticks, rotation follow) runs on his own
+    // region thread; elsewhere the main-thread schedulers above stay in use and nothing changes
+    if (Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded()) runtime.playerThreads((player, delay, task) -> {
+        if (delay <= 0) coreTasks().entity(player, task);
+        else coreTasks().entityLater(player, delay, task);
+    });
     // 0.77.0: parked (PINNED) players raise no PlayerMoveEvent: hand changed rotations to the hover once per tick
-    getServer().getScheduler().runTaskTimer(this, runtime::followRotations, 1L, 1L);
+    coreTasks().timer(1L, 1L, runtime::followRotations);
     // 0.74.0: no hotbar, hearts, XP bar or held item over PINNED screens (the client alone is told "spectator")
     runtime.hideHudWhen(() -> getConfig().getBoolean("screens.hide-hud", true),
-            task -> { if (isEnabled()) getServer().getScheduler().runTask(this, task); });
+            task -> { if (isEnabled()) coreTasks().now(task); });
     // 0.65.1: without Core's pack applied (declined, failed download or reload, not sent) screens fall back to the classic menu
     runtime.requirePack(main::packApplied);
     runtime.mapsDrawableFor(main::mapWidgetsDrawable);
@@ -300,6 +317,9 @@ public void onDisable() {
         try { TraceLifecycle.stop(); } catch (RuntimeException | LinkageError ignored) { }
         try { Vystorm.vystorm_core.survey.WorldSurvey.shutdown(); }
         catch (RuntimeException | LinkageError failure) { DebugMessages.high("[main] World survey stop failed", failure); }
+        // Before the network and the pool close: saves and releases every player this server still owns.
+        try { Vystorm.vystorm_core.handoff.internal.HandoffRuntime.get().stop(); }
+        catch (RuntimeException | LinkageError failure) { DebugMessages.high("[main] Player hand-off stop failed", failure); }
         try { PaperNetwork.stop(); }
         catch (RuntimeException | LinkageError failure) { DebugMessages.high("[main] Network stop failed", failure); }
         try { Vystorm.vystorm_core.blocks.BlockWrites.shutdown(); }
@@ -343,6 +363,7 @@ public void onDisable() {
      if (playerActivity != null) playerActivity.shutdown();
      ClientEvents.shutdown();
      ClickActions.shutdown();
+     try { Vystorm.vystorm_core.assistant.internal.AssistantRuntime.stopShared(); } catch (RuntimeException | LinkageError ignored) { }
      PlatformCompat.shutdown();
      if (api == null) return;
      try {

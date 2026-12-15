@@ -76,26 +76,39 @@ final class ProjectedBiomes {
         List<View> views = new ArrayList<>(VIEWS.values());
         if (!views.isEmpty()) Collections.rotate(views, -(cursor++ % views.size()));
         int budget = 64;
-        for (View view : views) {
-            if (!view.owner.isEnabled()) { clear(view.owner, view.player); continue; }
-            if (!view.player.isOnline() || !view.world.equals(view.player.getWorld().getUID())) { forget(view.player); continue; }
-            if (++view.ticks % 200 == 0) view.pending.addAll(keys(view.cells));
-            if (budget <= 0) continue;
-            Set<Long> batch = new LinkedHashSet<>();
-            Iterator<Long> pending = view.pending.iterator();
-            while (pending.hasNext() && batch.size() < Math.min(4, budget)) { batch.add(pending.next()); pending.remove(); }
-            if (batch.isEmpty()) continue;
-            try {
-                ClientBiomes.sendBase(view.player, chunks(view.player, batch), view.adapter, view.cells);
-                view.sent.addAll(batch);
-                // Successfully restored chunks no longer belong to this overlay.
-                view.sent.retainAll(keys(view.cells));
-            } catch (ReflectiveOperationException | RuntimeException failure) {
-                ProviderFailures.report("ClientBiomes", view.owner.getName(), "send-projection", failure);
-                clear(view.owner, view.player);
-            }
-            budget -= batch.size();
+        for (View view : views) budget -= tickOne(view, budget);
+    }
+
+    /**
+     * Folia: each overlay is worked on its player's thread ({@code perPlayer} takes the lock of {@link ClientBiomes}
+     * there); each gets its own share of 4 chunks per tick.
+     */
+    static void tick(java.util.function.BiConsumer<Player, Runnable> perPlayer) {
+        for (View view : List.copyOf(VIEWS.values())) perPlayer.accept(view.player, () -> { if (VIEWS.get(view.player.getUniqueId()) == view) tickOne(view, 4); });
+    }
+
+    static boolean idle() { return VIEWS.isEmpty(); }
+
+    /** One overlay's work of this tick within {@code budget} chunks; returns how many it sent. */
+    private static int tickOne(View view, int budget) {
+        if (!view.owner.isEnabled()) { clear(view.owner, view.player); return 0; }
+        if (!view.player.isOnline() || !view.world.equals(view.player.getWorld().getUID())) { forget(view.player); return 0; }
+        if (++view.ticks % 200 == 0) view.pending.addAll(keys(view.cells));
+        if (budget <= 0) return 0;
+        Set<Long> batch = new LinkedHashSet<>();
+        Iterator<Long> pending = view.pending.iterator();
+        while (pending.hasNext() && batch.size() < Math.min(4, budget)) { batch.add(pending.next()); pending.remove(); }
+        if (batch.isEmpty()) return 0;
+        try {
+            ClientBiomes.sendBase(view.player, chunks(view.player, batch), view.adapter, view.cells);
+            view.sent.addAll(batch);
+            // Successfully restored chunks no longer belong to this overlay.
+            view.sent.retainAll(keys(view.cells));
+        } catch (ReflectiveOperationException | RuntimeException failure) {
+            ProviderFailures.report("ClientBiomes", view.owner.getName(), "send-projection", failure);
+            clear(view.owner, view.player);
         }
+        return batch.size();
     }
 
     private static List<Chunk> chunks(Player player, Set<Long> keys) {

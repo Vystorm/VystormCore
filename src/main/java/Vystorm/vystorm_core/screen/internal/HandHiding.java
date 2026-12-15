@@ -58,8 +58,8 @@ public final class HandHiding {
         State(Player player) { this.player = player; }
     }
 
-    private final Map<UUID, State> states = new HashMap<>();
-    private final Set<UUID> reported = new HashSet<>();
+    private final Map<UUID, State> states = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
+    private final Set<UUID> reported = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final NamespacedKey key;
     private final Consumer<String> log;
     /** True for players whom the game itself shows invisible (spectators, an invisibility effect). */

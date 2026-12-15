@@ -16,7 +16,7 @@ import org.bukkit.scheduler.BukkitTask;
 
 /** Server-thread chat forms for servers without the native dialog protocol. */
 public final class ChatDialogHandler implements DialogInterface, Listener {
-    private final Map<UUID, Session> sessions = new HashMap<>();
+    private final Map<UUID, Session> sessions = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
     private static final String COMMAND = "/vcoreform ";
     private static final class Session implements DialogResponseView {
         final Plugin owner; final Player player; final DialogRequest request;
@@ -46,7 +46,7 @@ public final class ChatDialogHandler implements DialogInterface, Listener {
     private void renew(Session s) {
         if (s.expiry != null) s.expiry.cancel();
         s.paused = false;
-        s.expiry = Bukkit.getScheduler().runTaskLater(Vystorm.vystorm_core.main.getPlugin(), () -> {
+        s.expiry = Vystorm.vystorm_core.schedule.TaskGroup.of(Vystorm.vystorm_core.main.getPlugin(), "dialogs").entityLater(s.player, 1200, () -> {
             if (sessions.get(s.player.getUniqueId()) != s) return;
             if (s.request.inputs().isEmpty()) {
                 sessions.remove(s.player.getUniqueId(), s);
@@ -56,10 +56,10 @@ public final class ChatDialogHandler implements DialogInterface, Listener {
             s.paused = true;
             Vystorm.vystorm_core.compat.PlatformCompat.sendMessage(s.player, Localization.get().core().component(s.player, "qol.resume")
                     .clickEvent(ClickEvent.runCommand(COMMAND + s.token + " /resume")));
-            s.expiry = Bukkit.getScheduler().runTaskLater(Vystorm.vystorm_core.main.getPlugin(), () -> {
+            s.expiry = Vystorm.vystorm_core.schedule.TaskGroup.of(Vystorm.vystorm_core.main.getPlugin(), "dialogs").entityLater(s.player, 12000, () -> {
                 if (sessions.remove(s.player.getUniqueId(), s) && s.owner.isEnabled()) callback(s, s.request.cancel());
-            }, 12000);
-        }, 1200);
+            });
+        });
     }
 
     private void show(Session s) {

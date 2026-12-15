@@ -93,7 +93,8 @@ public final class FileMenuService {
         long refreshed;
     }
 
-    private final Map<UUID, OpenChest> chests = new HashMap<>();
+    // Folia: players open, click and close on their own region threads while the refresh runs on the global one
+    private final Map<UUID, OpenChest> chests = new java.util.concurrent.ConcurrentHashMap<>();
     private final Plugin core;
     private final API api;
     private final Path folder;
@@ -101,16 +102,16 @@ public final class FileMenuService {
     private final LongSupplier clock;
     /** Material name to the item of this server, null when there is none. */
     private final java.util.function.Function<String, Material> items;
-    private final Map<String, MenuFile> menus = new LinkedHashMap<>();
-    private final Map<String, List<String>> errors = new TreeMap<>(), warnings = new TreeMap<>();
+    private final Map<String, MenuFile> menus = java.util.Collections.synchronizedMap(new LinkedHashMap<>());
+    private final Map<String, List<String>> errors = new java.util.concurrent.ConcurrentSkipListMap<>(), warnings = new java.util.concurrent.ConcurrentSkipListMap<>();
     private final Map<String, CommandRegistration> commands = new HashMap<>();
     /** What each registered command was built from, to leave it alone on a reload that did not change it. */
     private final Map<String, String> commandSources = new HashMap<>();
-    private final Map<String, String> commandProblems = new TreeMap<>();
-    private final Set<String> registered = new HashSet<>();
-    private final Map<UUID, Open> open = new HashMap<>();
-    private final Map<String, Long> cooldowns = new HashMap<>();
-    private final Set<String> warnedNames = new HashSet<>();
+    private final Map<String, String> commandProblems = new java.util.concurrent.ConcurrentSkipListMap<>();
+    private final Set<String> registered = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Open> open = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, Long> cooldowns = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Set<String> warnedNames = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private boolean serverLoaded;
 
     FileMenuService(Plugin core, API api, Path folder, LongSupplier clock, java.util.function.Function<String, Material> items) {
@@ -133,8 +134,8 @@ public final class FileMenuService {
         FileMenuService service = new FileMenuService(core, api, core.getDataFolder().toPath().resolve("menus"), System::currentTimeMillis, FileMenuService::serverItem);
         shared = service;
         service.reload();
-        core.getServer().getScheduler().runTask(core, () -> { service.serverLoaded = true; service.syncCommands(); });
-        core.getServer().getScheduler().runTaskTimer(core, service::refresh, 20L, 20L);
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "file-menus").now(() -> { service.serverLoaded = true; service.syncCommands(); });
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "file-menus").timer(20L, 20L, service::refresh);
     }
 
     /** Core: forgets everything (Core is being disabled; its commands and menu entries go with the plugin). */
@@ -155,7 +156,10 @@ public final class FileMenuService {
 
     public Path folder() { return folder; }
 
-    public List<String> ids() { return List.copyOf(menus.keySet()); }
+    public List<String> ids() { synchronized (menus) { return List.copyOf(menus.keySet()); } }
+
+    /** A copy of the loaded menus in file order (the map is read by players' threads while a reload fills it). */
+    private List<MenuFile> all() { synchronized (menus) { return List.copyOf(menus.values()); } }
 
     public MenuFile menu(String id) { return id == null ? null : menus.get(id.toLowerCase(Locale.ROOT)); }
 
@@ -197,11 +201,11 @@ public final class FileMenuService {
             return 0;
         }
         for (Path file : files()) read(file);
-        for (MenuFile menu : menus.values()) checkTargets(menu);
+        for (MenuFile menu : all()) checkTargets(menu);
         errors.forEach((file, lines) -> log.warning("[Menus] " + file + " skipped: " + lines.get(0)
                 + (lines.size() > 1 ? " (and " + (lines.size() - 1) + " more, see /vadmin menus)" : "")));
         warnings.forEach((file, lines) -> lines.forEach(line -> log.warning("[Menus] " + file + ": " + line)));
-        for (MenuFile menu : menus.values()) register(menu);
+        for (MenuFile menu : all()) register(menu);
         syncCommands();
         closeChanged();
         if (!menus.isEmpty() || !errors.isEmpty())
@@ -339,7 +343,7 @@ public final class FileMenuService {
 
     /** Registers the files' own commands. A name that already belongs to a command is left alone. */
     private void registerCommands() {
-        for (MenuFile menu : menus.values()) {
+        for (MenuFile menu : all()) {
             String name = menu.command();
             if (name.isEmpty() || commands.containsKey(menu.id())) continue;
             String owner = commandOwner(name);
@@ -403,7 +407,7 @@ public final class FileMenuService {
     /** Ids of the menus this player may open, for tab completion. */
     public List<String> idsFor(Player player) {
         List<String> out = new ArrayList<>();
-        for (MenuFile menu : menus.values()) if (allowed(player, menu.permission())) out.add(menu.id());
+        for (MenuFile menu : all()) if (allowed(player, menu.permission())) out.add(menu.id());
         return out;
     }
 
@@ -564,7 +568,12 @@ public final class FileMenuService {
                         log.warning("[Menus] " + menu.id() + ": console command not run for the player with the unusual name \"" + player.getName() + "\"");
                     return;
                 }
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), fill(action.text(), player));
+                // Folia: console commands only run on the global region thread (at once elsewhere)
+                String line = fill(action.text(), player);
+                Vystorm.vystorm_core.schedule.TaskGroup.of(core, "file-menus").console(line).exceptionally(failed -> {
+                    log.warning("[Menus] " + menu.id() + ": console command failed: " + failed);
+                    return false;
+                });
             }
             case MESSAGE -> PlatformCompat.sendMessage(player, text(player, menu, page).component(action.text()));
             case OPEN -> {
@@ -597,32 +606,43 @@ public final class FileMenuService {
         long seconds = core.getConfig().getLong("menus.refresh-seconds", 2);
         if (seconds <= 0) return;
         long now = clock.getAsLong();
+        // Folia: this timer runs on the global region thread; each viewer's menu is rebuilt on his own thread
+        // (at once on Paper, Purpur and Spigot, where the main thread owns every player)
+        var tasks = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "file-menus");
         for (var entry : List.copyOf(chests.entrySet())) {
             OpenChest chest = entry.getValue();
             if (!chest.view.menu().placeholders() || now - chest.refreshed < seconds * 1000L) continue;
             Player viewer = core.getServer().getPlayer(entry.getKey());
-            if (viewer == null || Vystorm.vystorm_core.compat.InventoryCompat.top(viewer.getOpenInventory()) != chest.inventory) {
-                chests.remove(entry.getKey(), chest);
-                continue;
-            }
+            if (viewer == null) { chests.remove(entry.getKey(), chest); continue; }
             chest.refreshed = now;
-            try {
-                chest(viewer, chest.view.menu(), chest.view.page(), chest.part);
-            } catch (RuntimeException | LinkageError failed) {
-                log.warning("[Menus] " + chest.view.menu().id() + ": chest not refreshed: " + failed);
-            }
+            tasks.runFor(viewer, () -> refreshChest(viewer, entry.getKey(), chest));
         }
         for (Map.Entry<UUID, Open> entry : List.copyOf(open.entrySet())) {
             Open state = entry.getValue();
             ScreenSession session = state.session;
-            if (session == null || !session.isOpen()) { if (session != null) open.remove(entry.getKey(), state); continue; }
+            if (session == null) continue;
             if (!state.menu.placeholders() || now - state.refreshed < seconds * 1000L) continue;
             state.refreshed = now;
-            try {
-                refresh(session, state);
-            } catch (RuntimeException | LinkageError failed) {
-                log.warning("[Menus] " + state.menu.id() + ": texts not refreshed: " + failed);
-            }
+            tasks.runFor(session.player(), () -> {
+                if (!session.isOpen()) { open.remove(entry.getKey(), state); return; }
+                try {
+                    refresh(session, state);
+                } catch (RuntimeException | LinkageError failed) {
+                    log.warning("[Menus] " + state.menu.id() + ": texts not refreshed: " + failed);
+                }
+            });
+        }
+    }
+
+    private void refreshChest(Player viewer, UUID id, OpenChest chest) {
+        if (!viewer.isOnline() || Vystorm.vystorm_core.compat.InventoryCompat.top(viewer.getOpenInventory()) != chest.inventory) {
+            chests.remove(id, chest);
+            return;
+        }
+        try {
+            chest(viewer, chest.view.menu(), chest.view.page(), chest.part);
+        } catch (RuntimeException | LinkageError failed) {
+            log.warning("[Menus] " + chest.view.menu().id() + ": chest not refreshed: " + failed);
         }
     }
 
@@ -739,7 +759,7 @@ public final class FileMenuService {
         Runnable control = view.controls().get(slot);
         MenuFile.Widget widget = view.slots().get(slot);
         if (control == null && widget == null) return;
-        core.getServer().getScheduler().runTask(core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "file-menus").entity(player, () -> {
             if (!player.isOnline()) return;
             try {
                 if (control != null) control.run();

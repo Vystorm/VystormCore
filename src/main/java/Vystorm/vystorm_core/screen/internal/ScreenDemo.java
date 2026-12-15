@@ -115,7 +115,7 @@ public final class ScreenDemo {
         if ("hud".equalsIgnoreCase(mode)) {
             var huds = Vystorm.vystorm_core.screen.Huds.of(core);
             huds.show(player, Vystorm.vystorm_core.screen.HudCard.of(org.bukkit.Material.IRON_PICKAXE, "Mining", "Lv 42", 0.63, "340 / 540 XP").withFooter("+12 XP"), 0);
-            org.bukkit.Bukkit.getScheduler().runTaskLater(core, () -> huds.show(player, Vystorm.vystorm_core.screen.HudCard.of(org.bukkit.Material.IRON_PICKAXE, "Level up! Mining", "Lv 43", 0.0, "0 / 560 XP").withFooter("+5 % ore drops").highlighted(), 100), 60L);
+            Vystorm.vystorm_core.schedule.TaskGroup.of(core, "screen-demo").entityLater(player, 60L, () -> huds.show(player, Vystorm.vystorm_core.screen.HudCard.of(org.bukkit.Material.IRON_PICKAXE, "Level up! Mining", "Lv 43", 0.0, "0 / 560 XP").withFooter("+5 % ore drops").highlighted(), 100));
             return;
         }
         if ("target".equalsIgnoreCase(mode)) {   // 0.82.0 HUD dock target view: the looked-at mob, else a stand-in zombie

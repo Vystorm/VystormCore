@@ -123,7 +123,7 @@ public final class PartyServices {
     public static void fire(PartyChangeEvent event) {
         if (Bukkit.isPrimaryThread()) { Bukkit.getPluginManager().callEvent(event);return; }
         Plugin core = main.getPlugin();
-        if (core != null && core.isEnabled()) Bukkit.getScheduler().runTask(core, () -> Bukkit.getPluginManager().callEvent(event));
+        if (core != null && core.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "party").now(() -> Bukkit.getPluginManager().callEvent(event));
     }
 
     private static void ensureLifecycle() {

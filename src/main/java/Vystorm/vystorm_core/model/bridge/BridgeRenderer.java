@@ -33,8 +33,9 @@ public abstract class BridgeRenderer implements ModelRenderer {
     private final ModelRenderer own;
     private final ModelLibrary library;
     private final BiConsumer<String, Throwable> log;
-    private final Set<String> installed = new HashSet<>();
-    private boolean broken, warned;
+    // Folia: models spawn on many region threads at once
+    private final Set<String> installed = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private volatile boolean broken, warned;
 
     protected BridgeRenderer(ModelRenderer own, ModelLibrary library, BiConsumer<String, Throwable> log) {
         this.own = own;
@@ -90,8 +91,14 @@ public abstract class BridgeRenderer implements ModelRenderer {
     }
 
     private void reload() {
-        try { Bukkit.dispatchCommand(Bukkit.getConsoleSender(), reloadCommand()); }
-        catch (RuntimeException | LinkageError failed) { warn("reload command failed", failed); }
+        // Folia: console commands only run on the global region thread; models spawn on region threads
+        Plugin core = Vystorm.vystorm_core.CoreApi.plugin();
+        Runnable run = () -> {
+            try { Bukkit.dispatchCommand(Bukkit.getConsoleSender(), reloadCommand()); }
+            catch (RuntimeException | LinkageError failed) { warn("reload command failed", failed); }
+        };
+        if (core == null || !core.isEnabled()) run.run();
+        else Vystorm.vystorm_core.schedule.TaskGroup.of(core, "model-bridge").runGlobal(run);
     }
 
     @Override public void spawn(ModelInstance instance) {

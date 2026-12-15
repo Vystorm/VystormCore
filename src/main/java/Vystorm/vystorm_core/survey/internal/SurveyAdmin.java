@@ -251,7 +251,7 @@ public final class SurveyAdmin {
         if (cached.isEmpty()) lang.send(sender, "survey.at-pending", "cx", cx, "cz", cz);
         final World world = w;
         final int fx = x, fy = y, fz = z;
-        rt.rooms().request(w, cx, cz).whenComplete((s, failure) -> core.getServer().getScheduler().runTask(core, () -> {
+        rt.rooms().request(w, cx, cz).whenComplete((s, failure) -> Vystorm.vystorm_core.schedule.TaskGroup.of(core, "survey").now(() -> {
             if (failure != null) {
                 lang.send(sender, "survey.at-failed", "cx", cx, "cz", cz, "error", failure.getMessage());
                 return;

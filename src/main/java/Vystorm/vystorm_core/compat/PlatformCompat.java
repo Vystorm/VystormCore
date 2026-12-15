@@ -38,7 +38,7 @@ public final class PlatformCompat {
     private static long lastSample;
     private static BukkitTask clock;
     private static final Map<BossBar, BarBridge> BARS = new IdentityHashMap<>();
-    private static final Map<UUID, Integer> FREEZE = new HashMap<>();
+    private static final Map<UUID, Integer> FREEZE = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: set on player threads
     private PlatformCompat() {}
 
     /** Core lifecycle only. Starts one shared clock and fallback freeze maintenance task. */
@@ -47,8 +47,8 @@ public final class PlatformCompat {
         stopping = false;
         lastSample = System.nanoTime();
         if (clock != null) clock.cancel();
-        clock = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            ticks++;
+        clock = Vystorm.vystorm_core.schedule.TaskGroup.of(plugin, "platform-clock").timer(1L, 1L, () -> {
+            ticks = ticks + 1;   // only this timer writes it
             if (ticks % 20 == 0) {
                 long now = System.nanoTime();
                 measuredTps = Math.min(20, 20_000_000_000d / Math.max(1, now - lastSample));
@@ -61,9 +61,15 @@ public final class PlatformCompat {
                     it.remove();
                     continue;
                 }
+                if (Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded()) {
+                    // Folia: this clock runs on the global region thread; the freeze is set on the player's thread
+                    int freeze = entry.getValue();
+                    Vystorm.vystorm_core.schedule.TaskGroup.of(owner, "platform-clock").runFor(player, () -> player.setFreezeTicks(freeze));
+                    continue;
+                }
                 player.setFreezeTicks(entry.getValue());
             }
-        }, 1L, 1L);
+        });
     }
 
     /** Core lifecycle only. */
@@ -744,6 +750,19 @@ public final class PlatformCompat {
         }
     }
 
+    /**
+     * Teleports at once where the server can and returns its answer; on Folia (no synchronous teleport) it starts
+     * {@link #teleportAsync(Entity, Location, TeleportCause)} and returns true. Call it on the entity's thread.
+     * @since 0.88.0
+     */
+    public static boolean teleport(Entity entity, Location target, TeleportCause cause) {
+        if (Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded()) {
+            teleportAsync(entity, target, cause);
+            return true;
+        }
+        return entity.teleport(target, cause);
+    }
+
     public static CompletableFuture<Boolean> teleportAsync(Entity entity, Location target) {
         return teleportAsync(entity, target, TeleportCause.PLUGIN);
     }
@@ -771,7 +790,7 @@ public final class PlatformCompat {
             Plugin plugin = owner;
             if (plugin == null || !plugin.isEnabled())
                 future.completeExceptionally(new IllegalStateException("Core is not enabled"));
-            else Bukkit.getScheduler().runTask(plugin, apply);
+            else Vystorm.vystorm_core.schedule.TaskGroup.of(plugin, "platform").now(apply);
         }
         return future;
     }
@@ -861,7 +880,7 @@ public final class PlatformCompat {
                 Class<?> nativeComponent = Class.forName("net.minecraft.network.chat.Component");
                 Object packet = Class.forName("net.minecraft.network.protocol.game.ClientboundSystemChatPacket")
                         .getConstructor(nativeComponent, boolean.class).newInstance(component, actionBar);
-                Object handle = craft.getMethod("getHandle").invoke(player);
+                Object handle = Vystorm.vystorm_core.compat.internal.RawHandles.method(craft).invoke(player);
                 Object connection = handle.getClass().getField("connection").get(handle);
                 connection.getClass().getMethod("send", Class.forName("net.minecraft.network.protocol.Packet"))
                         .invoke(connection, packet);

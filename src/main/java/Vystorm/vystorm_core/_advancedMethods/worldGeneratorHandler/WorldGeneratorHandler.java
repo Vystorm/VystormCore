@@ -17,7 +17,7 @@ public class WorldGeneratorHandler implements WorldGeneratorInterface {
             }
         }
     }
-    private final Map<String, ChunkGenerator> generators = new HashMap<>();
+    private final Map<String, ChunkGenerator> generators = new java.util.concurrent.ConcurrentHashMap<>();
 
     private String key(String name) {
         if (name == null || name.isBlank()) throw new IllegalArgumentException("Generator name is required");
@@ -51,6 +51,10 @@ public class WorldGeneratorHandler implements WorldGeneratorInterface {
 
     @SuppressWarnings("deprecation")
     @Override public World create(WorldCreator creator, String generatorName) {
+        if (!Vystorm.vystorm_core.schedule.TaskGroup.supports(Vystorm.vystorm_core.schedule.TaskGroup.ServerFeature.RUNTIME_WORLDS)) {
+            Vystorm.vystorm_core.schedule.TaskGroup.unsupported(Vystorm.vystorm_core.main.getPlugin(), Vystorm.vystorm_core.schedule.TaskGroup.ServerFeature.RUNTIME_WORLDS, "Creating the world " + (creator == null ? "?" : creator.name()));
+            throw new IllegalStateException("World creation is not available on this server (Folia)");
+        }
         requireServerThread();
         Objects.requireNonNull(creator, "creator");
         ChunkGenerator generator = Objects.requireNonNull(get(generatorName), "Unknown generator: " + generatorName);
@@ -67,6 +71,8 @@ public class WorldGeneratorHandler implements WorldGeneratorInterface {
 
     @SuppressWarnings("deprecation")
     @Override public boolean unload(World world, boolean save) {
+        if (!Vystorm.vystorm_core.schedule.TaskGroup.supports(Vystorm.vystorm_core.schedule.TaskGroup.ServerFeature.RUNTIME_WORLDS))
+            return Vystorm.vystorm_core.schedule.TaskGroup.unsupported(Vystorm.vystorm_core.main.getPlugin(), Vystorm.vystorm_core.schedule.TaskGroup.ServerFeature.RUNTIME_WORLDS, "Unloading a world");
         requireServerThread();
         Objects.requireNonNull(world, "world");
         if (!world.getPlayers().isEmpty()) return false;

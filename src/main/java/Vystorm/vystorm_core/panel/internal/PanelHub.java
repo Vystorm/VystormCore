@@ -80,9 +80,9 @@ public final class PanelHub implements PanelChannel.Listener {
         PanelDocument model;
         Map<String, PanelWriter.Handler> handlers = Map.of();
         int rev = 1;
-        boolean dirty;
-        boolean packing;
-        boolean forceFull;
+        volatile boolean dirty;
+        volatile boolean packing;
+        volatile boolean forceFull;
         long lastRender;
         long lastFull;
         long openedAt;
@@ -120,16 +120,29 @@ public final class PanelHub implements PanelChannel.Listener {
     private final Events events;
     private final Consumer<Runnable> offThread;
     private final Consumer<Runnable> mainThread;
-    private final Map<UUID, Deque<Session>> stacks = new HashMap<>();
-    private final Map<UUID, TokenBucket> playerBuckets = new HashMap<>();
-    private final Map<UUID, TokenBucket> rateReplies = new HashMap<>();
-    private final Map<UUID, Integer> nextSession = new HashMap<>();
-    private final Map<String, Long> errorLog = new HashMap<>();
+    /**
+     * Folia (0.88.0): work about one player runs on his region thread; by default the main thread as before. Plugins'
+     * render and action handlers read the player, so they must run where he is owned.
+     */
+    private volatile java.util.function.BiConsumer<Player, Runnable> playerThread;
+
+    public void playerThread(java.util.function.BiConsumer<Player, Runnable> handOver) { this.playerThread = handOver; }
+
+    void onPlayerThread(Player player, Runnable work) {
+        java.util.function.BiConsumer<Player, Runnable> own = playerThread;
+        if (own != null && player != null) own.accept(player, work);
+        else mainThread.accept(work);
+    }
+    private final Map<UUID, Deque<Session>> stacks = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, TokenBucket> playerBuckets = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, TokenBucket> rateReplies = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, Integer> nextSession = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, Long> errorLog = new java.util.concurrent.ConcurrentHashMap<>();
     private final PanelDialogs dialogs;
     private final PanelScreens screens;
     /** Aktionen mit {@link Result#pending()}, die noch auf {@link PanelAction#complete} warten. */
-    private final List<Act> deferred = new java.util.ArrayList<>();
-    private int nextTransfer = 1;
+    private final List<Act> deferred = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final java.util.concurrent.atomic.AtomicInteger nextTransfer = new java.util.concurrent.atomic.AtomicInteger(1);
 
     public PanelHub(PanelChannel channel, LongSupplier nanos, Logger logger, Events events, Consumer<Runnable> offThread, Consumer<Runnable> mainThread) {
         this.channel = channel;
@@ -246,7 +259,7 @@ public final class PanelHub implements PanelChannel.Listener {
             channel.send(s.player, new PanelMessage.Open(s.id, requestId, flags, 0, json));
             return;
         }
-        int transfer = nextTransfer++;
+        int transfer = nextTransfer.getAndIncrement();
         s.packing = true;
         boolean refresh = (flags & FLAG_KEEP_STATE) != 0;
         Runnable pack = () -> {
@@ -260,7 +273,7 @@ public final class PanelHub implements PanelChannel.Listener {
                 failed = failure;
             }
             List<PanelMessage> done = failed == null ? parts : null;
-            mainThread.accept(() -> packed(s, done, refresh));
+            onPlayerThread(s.player, () -> packed(s, done, refresh));
             if (failed instanceof Error error) throw error;
         };
         if (raw.length > 64 * 1024) offThread.accept(pack);   // große Dokumente außerhalb des Server-Threads packen
@@ -378,7 +391,7 @@ public final class PanelHub implements PanelChannel.Listener {
         if (next == null) return;
         Player p = act.player();
         closeAll(p, CLOSED_SERVER);
-        mainThread.accept(() -> mainThread.accept(() -> {
+        onPlayerThread(p, () -> onPlayerThread(p, () -> {
             if (!p.isOnline()) return;
             try {
                 next.accept(p);
@@ -503,10 +516,13 @@ public final class PanelHub implements PanelChannel.Listener {
     /** Einmal pro Tick: nur die sichtbare Sitzung je Spieler, höchstens {@code refreshPerSecond} Renders. */
     public void tick() {
         long now = nanos.getAsLong();
+        java.util.function.BiConsumer<Player, Runnable> own = playerThread;
         if (!deferred.isEmpty()) {
             for (Act act : List.copyOf(deferred)) {
                 if (now - act.deferredUntil < 0) continue;
-                finish(act, Result.error(plain(act.player(), "panel.no-answer")));
+                Runnable expire = () -> { if (deferred.contains(act)) finish(act, Result.error(plain(act.player(), "panel.no-answer"))); };
+                if (own == null) expire.run();
+                else own.accept(act.player(), expire);
             }
         }
         long minGap = 1_000_000_000L / channel.settings().refreshPerSecond();
@@ -517,7 +533,9 @@ public final class PanelHub implements PanelChannel.Listener {
             s.dirty = false;
             s.lastRender = now;
             if (s.forceFull) s.lastFull = now;
-            refreshSession(s);
+            // Folia: the plugin's render reads the player, so it runs on his thread (at once elsewhere)
+            if (own == null) refreshSession(s);
+            else own.accept(s.player, () -> refreshSession(s));
         }
     }
 
@@ -538,7 +556,7 @@ public final class PanelHub implements PanelChannel.Listener {
         int rev = s.rev + 1;
         int estimate = PanelDiff.estimate(w.document());
         boolean async = estimate >= ASYNC_REFRESH_BYTES;
-        int transfer = async ? nextTransfer++ : 0;
+        int transfer = async ? nextTransfer.getAndIncrement() : 0;
         Runnable job = () -> {
             Prepared prepared = null;
             Throwable failed = null;
@@ -550,7 +568,7 @@ public final class PanelHub implements PanelChannel.Listener {
             Prepared done = prepared;
             RuntimeException error = failed == null ? null : failed instanceof RuntimeException r ? r : new IllegalStateException(failed);
             Runnable apply = () -> apply(s, done, error, full, rev);
-            if (async) mainThread.accept(apply);
+            if (async) onPlayerThread(s.player, apply);
             else apply.run();
             if (failed instanceof Error e) throw e;
         };
@@ -630,7 +648,7 @@ public final class PanelHub implements PanelChannel.Listener {
             channel.send(s.player, new PanelMessage.Patch(s.id, s.rev, 0, json));
             return;
         }
-        int transfer = nextTransfer++;
+        int transfer = nextTransfer.getAndIncrement();
         List<PanelMessage> parts = new ArrayList<>();
         parts.add(new PanelMessage.Patch(s.id, s.rev, transfer, ""));
         parts.addAll(Transfer.split(transfer, TRANSFER_PATCH, raw));
@@ -792,7 +810,7 @@ public final class PanelHub implements PanelChannel.Listener {
 
         @Override public void complete(Result result) {
             if (hub == null || result == null || result.isPending()) return;   // Dialog-Fallback: nichts nachzureichen
-            hub.mainThread.accept(() -> hub.complete(this, result));
+            hub.onPlayerThread(player, () -> hub.complete(this, result));
         }
     }
 }

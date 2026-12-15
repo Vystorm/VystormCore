@@ -705,6 +705,25 @@ public class API {
         DebugMessages.mid("[API] Handler override applied: overrideSurveyHandler");
     }
 
+    // ---- Manager added in 0.88.0. ----
+
+    private final ManagerHolder<Vystorm.vystorm_core.assistant.AssistantInterface> assistantSystem =
+            new ManagerHolder<>(Vystorm.vystorm_core.assistant.AssistantInterface.DEFAULT);
+
+    /**
+     * The assistant building block: actions, knowledge and context that plugins offer to an assistant plugin, the
+     * permission and confirm gate for the model's tool calls, and the audit log. Registering costs nothing without an
+     * assistant plugin. Capability {@link CoreApi.Capability#ASSISTANT}.
+     *
+     * @since 0.88.0
+     */
+    public Vystorm.vystorm_core.assistant.AssistantInterface assistant() { return assistantSystem.getInstance(); }
+
+    public void overrideAssistantHandler(Vystorm.vystorm_core.assistant.AssistantInterface replacement) {
+        assistantSystem.override(java.util.Objects.requireNonNull(replacement, "replacement"));
+        DebugMessages.mid("[API] Handler override applied: overrideAssistantHandler");
+    }
+
     private ManagerHolder<Vystorm.vystorm_core.quest.QuestInterface> questSystem;
 
     /** Server-thread quest definitions, progression and journal. @since 0.80.0 */

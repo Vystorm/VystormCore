@@ -245,6 +245,9 @@ public interface PlatformCompatInterface {
     }
 
     /** See {@link PlatformCompat#teleportAsync}. */
+    /** See {@link PlatformCompat#teleport(Entity, Location, TeleportCause)}. @since 0.88.0 */
+    default boolean teleport(Entity entity, Location target, TeleportCause cause) { return PlatformCompat.teleport(entity, target, cause); }
+
     default CompletableFuture<Boolean> teleportAsync(Entity entity, Location target) { return PlatformCompat.teleportAsync(entity, target); }
 
     /** See {@link PlatformCompat#teleportAsync}. */

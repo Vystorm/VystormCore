@@ -4,7 +4,6 @@ import Vystorm.vystorm_core._parsersDebuggerEtc.debugger.DebugMessages;
 import org.bukkit.*;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 import java.util.LinkedHashMap;
 import java.util.Objects;
@@ -43,11 +42,12 @@ public class ParticleHandler implements ParticleInterface {
     }
 
     private double[] geometry(LinkedHashMap<Integer, double[]> cache, int points, IntFunction<double[]> create) {
-        double[] result = cache.get(points);
+        double[] result;
+        synchronized (cache) { result = cache.get(points); }   // Folia: particles come from many region threads; get() reorders
         if (result != null) return result;
         result = create.apply(points);
         // Bound memory even when callers continually change resolution or use a larger tick budget.
-        if (points <= 4096) {
+        if (points <= 4096) synchronized (cache) {
             if (cache.size() == 16) cache.pollFirstEntry();
             cache.put(points, result);
         }
@@ -129,20 +129,32 @@ public class ParticleHandler implements ParticleInterface {
         DebugMessages.low("[ParticleHandler] Particle circle emitted; points=" + allowed);
     }
     @Override public BukkitTask repeat(Plugin owner, Runnable effect, long periodTicks, int iterations) {
+        return repeat(owner, null, effect, periodTicks, iterations);
+    }
+
+    /**
+     * Like {@link #repeat(Plugin, Runnable, long, int)}, on the thread that owns {@code at} (Folia: its region; the main
+     * thread elsewhere). {@code at == null}: main thread (Folia: global region thread). @since 0.88.0
+     */
+    @Override public BukkitTask repeat(Plugin owner, Location at, Runnable effect, long periodTicks, int iterations) {
         Objects.requireNonNull(owner, "owner"); Objects.requireNonNull(effect, "effect");
         if (periodTicks < 1 || iterations < 1) throw new IllegalArgumentException("Period and iterations must be positive");
         DebugMessages.mid("[ParticleHandler] Particle animation scheduled; iterations=" + iterations);
-        return new BukkitRunnable() {
-            private int remaining = iterations;
-            @Override public void run() {
-                try { effect.run(); }
-                catch (RuntimeException failure) {
-                    cancel();
-                    DebugMessages.high("[ParticleHandler] Particle animation stopped after callback failure");
-                    throw failure;
-                }
-                if (--remaining == 0) cancel();
+        Vystorm.vystorm_core.schedule.TaskGroup tasks = Vystorm.vystorm_core.schedule.TaskGroup.of(owner, "particles");
+        int[] remaining = { iterations };
+        BukkitTask[] self = new BukkitTask[1];
+        Runnable step = () -> {
+            if (remaining[0] <= 0) { if (self[0] != null) self[0].cancel(); return; }
+            try { effect.run(); }
+            catch (RuntimeException failure) {
+                remaining[0] = 0;
+                if (self[0] != null) self[0].cancel();
+                DebugMessages.high("[ParticleHandler] Particle animation stopped after callback failure");
+                throw failure;
             }
-        }.runTaskTimer(owner, 0, periodTicks);
+            if (--remaining[0] == 0 && self[0] != null) self[0].cancel();
+        };
+        self[0] = at == null ? tasks.timer(0, periodTicks, step) : tasks.regionTimer(at, 0, periodTicks, step);
+        return self[0];
     }
 }

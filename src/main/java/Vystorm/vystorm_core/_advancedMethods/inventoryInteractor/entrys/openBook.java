@@ -30,7 +30,7 @@ public class openBook implements InteractorEntry {
             return;
         }
         ItemStack snapshot = book.clone();
-        Bukkit.getScheduler().runTask(main.getPlugin(), () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(main.getPlugin(), "inventory-interactor").entity(player, () -> {
             if (!player.isOnline()) return;
             if (value != null && !value.isBlank() && !player.hasPermission("vcore.bookgui." + value)) {
                 DebugMessages.mid("[openBook] Book opening denied by permission");

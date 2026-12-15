@@ -153,13 +153,9 @@ public final class ScreenShader {
         return encode(new java.awt.image.BufferedImage(182, 5, java.awt.image.BufferedImage.TYPE_INT_ARGB));
     }
 
+    /** 0.88.0: the same bytes on every Java version (ImageIO's zlib differs), so the generic pack keeps its SHA-1. */
     private static byte[] encode(java.awt.image.BufferedImage image) {
-        try (java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
-            javax.imageio.ImageIO.write(image, "png", out);
-            return out.toByteArray();
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
+        return Vystorm.vystorm_core.pack.internal.StablePng.encode(image);
     }
 
     public static void register(Plugin core) {

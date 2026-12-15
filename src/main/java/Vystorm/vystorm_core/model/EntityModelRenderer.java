@@ -151,7 +151,7 @@ public final class EntityModelRenderer implements ModelRenderer {
             Interaction hit = shown.hits.get(e.getKey());
             if (hit != null) {
                 Vector3f t = e.getValue().translation();
-                hit.teleport(base.clone().add(t.x, t.y - hit.getInteractionHeight() / 2, t.z));
+                Vystorm.vystorm_core.compat.PlatformCompat.teleport(hit, base.clone().add(t.x, t.y - hit.getInteractionHeight() / 2, t.z), org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN);
             }
         }
     }

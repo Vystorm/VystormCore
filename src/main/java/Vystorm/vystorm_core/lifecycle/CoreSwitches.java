@@ -88,6 +88,7 @@ public final class CoreSwitches {
             new String[] {"news.enabled", "news"},
             new String[] {"profile.enabled", "profile"},
             new String[] {"inbox.enabled", "inbox"},
+            new String[] {"player-handoff.enabled", "player-handoff"},
             new String[] {"config-history.enabled", "config-history"},
             new String[] {"polls.enabled", "polls"},
             new String[] {"screens.enabled", "screens"},

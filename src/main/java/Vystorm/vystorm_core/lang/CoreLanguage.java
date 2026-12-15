@@ -99,7 +99,7 @@ public final class CoreLanguage implements Listener {
         if (core == null || refreshQueued || !core.isEnabled()) return;
         refreshQueued = true;
         try {
-            core.getServer().getScheduler().runTask(core, () -> { refreshQueued = false; refreshSettings(); });
+            Vystorm.vystorm_core.schedule.TaskGroup.of(core, "language").now(() -> { refreshQueued = false; refreshSettings(); });
         } catch (RuntimeException failure) {
             refreshQueued = false;
         }
@@ -241,7 +241,7 @@ public final class CoreLanguage implements Listener {
         String before = Localization.get().core().languageFor(player.getUniqueId(), List.of());
         Localization.get().rememberClientLocale(player.getUniqueId(), event.getLocale());
         try {
-            core.getServer().getScheduler().runTask(core, () -> {
+            Vystorm.vystorm_core.schedule.TaskGroup.of(core, "language").entity(player, () -> {
                 if (!player.isOnline()) return;
                 Localization.get().rememberClientLocale(player.getUniqueId(), Localization.clientLocale(player));
                 String after = Localization.get().language(player);

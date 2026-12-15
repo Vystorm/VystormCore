@@ -112,7 +112,7 @@ public final class Panels {
 
     private void onServerThread(Runnable work) {
         if (Bukkit.isPrimaryThread()) work.run();
-        else Bukkit.getScheduler().runTask(plugin, work);
+        else Vystorm.vystorm_core.schedule.TaskGroup.of(plugin, "panels").now(work);
     }
 
     private static void thread() {

@@ -45,11 +45,12 @@ public final class BukkitChunkSource implements TicketChunkLoads.ChunkSource {
         return new TicketChunkLoads.Host() {
             @Override public boolean serverThread() { return Bukkit.isPrimaryThread(); }
             @Override public void runOnServer(Runnable task) {
-                try { Bukkit.getScheduler().runTask(core, task); }
+                try { Vystorm.vystorm_core.schedule.TaskGroup.of(core, "chunk-loads").now(task); }
                 catch (RuntimeException notEnabled) { /* Core is disabled: the server removes the tickets on stop */ }
             }
             @Override public boolean stopping() { return PlatformCompat.isStopping(); }
             @Override public long nanos() { return System.nanoTime(); }
+            @Override public boolean regionThreaded() { return Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded(); }
         };
     }
 }

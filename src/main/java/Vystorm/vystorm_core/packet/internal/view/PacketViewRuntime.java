@@ -137,7 +137,7 @@ public final class PacketViewRuntime implements Listener {
             summary = st.summary();
             engine = new ViewEngine(tables, stats, st.bitsetBytes());
             engine.warnings = line -> log.warning(line);
-            engine.onBreak(why -> Bukkit.getScheduler().runTask(core, () -> brokeDown(why)));
+            engine.onBreak(why -> Vystorm.vystorm_core.schedule.TaskGroup.of(core, "packet-view").now(() -> brokeDown(why)));
             boolean[] air = new boolean[tables.size()], fluid = new boolean[tables.size()];
             for (int i = 0; i < air.length; i++) { air[i] = tables.air(i); fluid[i] = tables.fluid(i); }
             wireStates = new WireStates(air, fluid);
@@ -240,7 +240,7 @@ public final class PacketViewRuntime implements Listener {
         log.info("Packet view: layer " + spec.id() + " (" + spec.kind() + ", " + spec.scope() + ", priority " + spec.priority() + ") registered by " + owner.getName() + ".");
         if (first) {
             attachAll();
-            if (ticker == null) ticker = Bukkit.getScheduler().runTaskTimer(core, this::tick, 1, 1);
+            if (ticker == null) ticker = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "packet-view").timer(1, 1, this::tick);
         }
         return e;
     }
@@ -335,7 +335,7 @@ public final class PacketViewRuntime implements Listener {
         if (old != null && old != v) leave(old);
         viewers.put(p.getUniqueId(), v);
         v.attached = true;
-        Consumer<String> failed = why -> Bukkit.getScheduler().runTask(core, () -> notAttached(p, v, why, attempt));
+        Consumer<String> failed = why -> Vystorm.vystorm_core.schedule.TaskGroup.of(core, "packet-view").entity(p, () -> notAttached(p, v, why, attempt));
         try {
             Channel ch = nms.channel(p);
             String why = ViewTap.attach(router, engine, v, ch, failed);
@@ -352,7 +352,7 @@ public final class PacketViewRuntime implements Listener {
         if (!p.isOnline() || viewers.get(p.getUniqueId()) != v || !needsTap(v.id)) return;
         if (attempt < 3) {
             log.warning("Packet view cannot reach the connection of " + p.getName() + " yet (" + why + "); trying again in a second.");
-            Bukkit.getScheduler().runTaskLater(core, () -> { if (p.isOnline() && viewers.get(p.getUniqueId()) == v && needsTap(v.id)) attach(p, attempt + 1); }, 20);
+            Vystorm.vystorm_core.schedule.TaskGroup.of(core, "packet-view").entityLater(p, 20, () -> { if (p.isOnline() && viewers.get(p.getUniqueId()) == v && needsTap(v.id)) attach(p, attempt + 1); });
             return;
         }
         dropAttributes(p, true);
@@ -394,11 +394,13 @@ public final class PacketViewRuntime implements Listener {
 
     private void tick() {
         if (engine == null || engine.broken() != null) return;
+        boolean folia = Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded();
         // a packet could not be read: the self-test decides whether this server's format differs (then the view goes
         // off) or the failure belonged to that packet (it was not sent; nothing else changes)
         if (engine.recheck.get() && System.currentTimeMillis() - lastRecheck > 60_000) {
             engine.recheck.set(false);
             lastRecheck = System.currentTimeMillis();
+            if (folia) { recheckOnRegions(); return; }
             recheck();
             if (engine.broken() != null) return;
         }
@@ -410,11 +412,60 @@ public final class PacketViewRuntime implements Listener {
             ViewerSlot v = viewers.get(e.viewer()); // virtual viewers of proofs are not asked again (as in AntiXray)
             World w = Bukkit.getWorld(e.world());
             if (v == null || v.player == null || w == null || !v.player.isOnline() || !w.equals(v.player.getWorld())) continue;
-            Object lc = nms.chunkNow(nms.level(w), ViewChunks.x(e.chunk()), ViewChunks.z(e.chunk()));
-            if (lc == null) continue;
-            v.sink.accept(nms.chunkPacket(nms.level(w), lc));
-            stats.inc("retry.chunks");
+            int cx = ViewChunks.x(e.chunk()), cz = ViewChunks.z(e.chunk());
+            Runnable resend = () -> {
+                if (!v.player.isOnline() || !w.equals(v.player.getWorld())) return;
+                Object lc = nms.chunkNow(nms.level(w), cx, cz);
+                if (lc == null) return;
+                v.sink.accept(nms.chunkPacket(nms.level(w), lc));
+                stats.inc("retry.chunks");
+            };
+            // Folia: this timer runs on the global region thread; the chunk is read on the thread that owns it
+            if (folia) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "packet-view").region(w, cx, cz, resend);
+            else resend.run();
         }
+    }
+
+    /**
+     * Folia: {@link #recheck()} with the chunk reads on the region threads that own them (first a chunk next to a
+     * viewer, then the spawn chunk); the result is logged a tick or two later.
+     */
+    private void recheckOnRegions() {
+        var tasks = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "packet-view");
+        World spawnWorld = Bukkit.getWorlds().get(0);
+        Location sp = spawnWorld.getSpawnLocation();
+        int scx = sp.getBlockX() >> 4, scz = sp.getBlockZ() >> 4;
+        World near = spawnWorld;
+        int nx = scx, nz = scz;
+        for (ViewerSlot v : viewers.values()) {
+            Player p = v.player;
+            if (p == null || !p.isOnline()) continue;
+            Location l = p.getLocation();
+            if (l.getWorld() == null) continue;
+            near = l.getWorld(); nx = l.getBlockX() >> 4; nz = l.getBlockZ() >> 4;
+            break;
+        }
+        World w = near;
+        int cx = nx, cz = nz;
+        tasks.region(w, cx, cz, () -> {
+            Throwable first;
+            try {
+                if (!w.isChunkLoaded(cx, cz)) w.getChunkAt(cx, cz);
+                ViewSelfTest.Result res = ViewSelfTest.run(nms, engine.tables, w, cx, cz, fill(w), engine.bitsetBytes);
+                log.info("Packet view: a packet could not be read, so the self-test ran again and passes (" + res.summary() + "): the failure belonged to that packet, which was not sent.");
+                return;
+            } catch (Throwable failure) { first = failure; }
+            Throwable once = first;
+            tasks.region(spawnWorld, scx, scz, () -> {
+                try {
+                    spawnWorld.getChunkAt(scx, scz);
+                    ViewSelfTest.Result res = ViewSelfTest.run(nms, engine.tables, spawnWorld, scx, scz, fill(spawnWorld), engine.bitsetBytes);
+                    log.info("Packet view: a packet could not be read; the self-test failed once (" + once + ") but passes on the spawn chunk (" + res.summary() + ").");
+                } catch (Throwable failure) {
+                    engine.breakdown("the self-test failed twice when it ran again after a packet could not be read (" + once + "; " + failure + ")");
+                }
+            });
+        });
     }
 
     /** Runs the self-test again on a loaded chunk next to a player (or the spawn); switches the view off only if it fails twice. */

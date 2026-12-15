@@ -137,7 +137,7 @@ public final class ClientEvents implements Listener {
         if (old != null) detach(old);
         if (paper) return;
         try {
-            Object handle = p.getClass().getMethod("getHandle").invoke(p);
+            Object handle = Vystorm.vystorm_core.compat.internal.RawHandles.of(p);   // Folia: no region check for the connection
             Object listener = field(handle, "connection", "PlayerConnection", "ServerGamePacketListenerImpl");
             Object network = field(listener, "connection", "NetworkManager", "Connection");
             Channel channel = (Channel) field(network, "channel", "Channel");
@@ -237,7 +237,7 @@ public final class ClientEvents implements Listener {
         Plugin plugin = owner;
         if (plugin == null || !plugin.isEnabled()) return;
         UUID world = state.world;
-        Bukkit.getScheduler().runTask(plugin, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(plugin, "client-events").entity(state.player, () -> {
             if (state.player.isOnline() && state.player.getWorld().getUID().equals(world)) action.run();
         });
     }

@@ -26,10 +26,11 @@ public final class DockModel<R> {
 
     public record Tile<R>(String key, String owner, DockTile tile, R extra) {}
 
-    private final Map<String, Tile<R>> tiles = new LinkedHashMap<>();
-    private final Map<UUID, DockPins> players = new HashMap<>();
+    /** Folia (0.88.0): copy-on-write, read without a lock by every player's thread; changed only under {@code this}. */
+    private volatile Map<String, Tile<R>> tiles = Map.of();
+    private final Map<UUID, DockPins> players = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
     private final Store store;
-    private long revision;
+    private volatile long revision;
 
     public DockModel(Store store) { this.store = store; }
 
@@ -40,27 +41,35 @@ public final class DockModel<R> {
 
     public long revision() { return revision; }
 
-    public String register(String owner, DockTile tile, R extra) {
+    public synchronized String register(String owner, DockTile tile, R extra) {
         String key = key(owner, tile.id());
         Tile<R> old = tiles.get(key);
         if (old != null && !old.owner().equalsIgnoreCase(owner)) throw new IllegalStateException("Dock tile " + key + " belongs to " + old.owner());
-        tiles.put(key, new Tile<>(key, owner, tile, extra));
+        Map<String, Tile<R>> next = new LinkedHashMap<>(tiles);
+        next.put(key, new Tile<>(key, owner, tile, extra));
+        tiles = java.util.Collections.unmodifiableMap(next);
         revision++;
         return key;
     }
 
-    public boolean unregister(String owner, String id) {
+    public synchronized boolean unregister(String owner, String id) {
         String key = key(owner, id);
         Tile<R> tile = tiles.get(key);
         if (tile == null || !tile.owner().equalsIgnoreCase(owner)) return false;
-        tiles.remove(key);
+        Map<String, Tile<R>> next = new LinkedHashMap<>(tiles);
+        next.remove(key);
+        tiles = java.util.Collections.unmodifiableMap(next);
         revision++;
         return true;
     }
 
     /** Removes all tiles of a disabled plugin. */
-    public void removeAll(String owner) {
-        if (tiles.values().removeIf(t -> t.owner().equalsIgnoreCase(owner))) revision++;
+    public synchronized void removeAll(String owner) {
+        Map<String, Tile<R>> next = new LinkedHashMap<>(tiles);
+        if (next.values().removeIf(t -> t.owner().equalsIgnoreCase(owner))) {
+            tiles = java.util.Collections.unmodifiableMap(next);
+            revision++;
+        }
     }
 
     public Tile<R> tile(String key) { return tiles.get(key); }

@@ -226,4 +226,29 @@ public final class ConfigEditor {
      * part named {@code credentials}.
      */
     public static boolean secret(String path) { return ConfigEditorService.secret(path); }
+
+    /**
+     * One editable value as {@link #find} lists it: plugin, file, path, current and default value as text, label and
+     * description. Secret and hidden keys never appear.
+     *
+     * @since 0.88.0
+     */
+    public record Found(String plugin, String file, String path, String current, String defaultValue, String label, String description) {}
+
+    /**
+     * Editable values of {@code plugin} whose path, label or description contains {@code query} (all when blank), at most
+     * {@code limit}. Empty when the viewer lacks the plugin's config permission. Server thread.
+     *
+     * @since 0.88.0
+     */
+    public static List<Found> find(CommandSender viewer, String plugin, String query, int limit) { return service().find(viewer, plugin, query, limit); }
+
+    /**
+     * Saves one value exactly like the editor menu: type and range checks, a {@code .bak-} copy before the first save,
+     * the change history entry and the plugin's reload hook. Returns null when saved, else the problem in the admin's
+     * language. Secret and hidden keys are refused. Server thread.
+     *
+     * @since 0.88.0
+     */
+    public static String set(Player admin, String plugin, String file, String path, Object value) { return service().set(admin, plugin, file, path, value); }
 }

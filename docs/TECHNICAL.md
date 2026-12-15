@@ -164,6 +164,64 @@ On normal plugin stop and on handler replacement the old writer is flushed and c
 
 Messages accepted asynchronously but not yet synced can be lost in a hard crash. The 250 ms interval is not a guaranteed loss limit. A confirmed message is still subject to rotation later. The persistence path is designed for the local Linux file system; the tests simulate process kills and write errors, not a physical power cut.
 
+## Generic resource packs (0.88.0)
+
+`pack/GenericPacks` makes the fixed packs that vystorm.net hosts at `/packs/<plugin>/<version>/<sha1>.zip` for players
+who cannot download the server's own pack (`resource-pack.yml fallback`). The SHA-1 is the address, so the bytes must
+not depend on the server or the Java version:
+
+- Zip entries are STORED (no deflate, so no zlib version can change them), sorted, with a fixed time.
+- Pictures Core generates (HUD, dock and chat glyphs) are written by `pack/internal/StablePng` (RGBA, filter 0, stored
+  zlib blocks) instead of `ImageIO`, whose deflate output depends on the platform zlib (zlib-ng on some Linux systems).
+  This also changes the SHA-1 of the merged pack once.
+- `pack.mcmeta` uses the default `pack-format` and `PackBuilder.MAX_FORMAT`, not the server's settings.
+
+Checked: the export of the same jar gives the same SHA-1 with Java 21 and Java 25.
+
+Which file may live in which pack: a path that two packs both have is taken from the top pack, except fonts and atlases,
+which the client joins. Core shaders and overlay folders are therefore only in Core's pack (`vystorm_core`), the chat
+look's GUI shader only in `vystorm_core-chat`; plugin packs (`vystorm-pack/` in the jar) may only use their own
+namespaces plus `minecraft` fonts and atlases (`GenericPacks.problems`). Server-specific modules (include folder,
+merged packs, `content-*`, `core-block-looks`, any other module from server data) have no generic pack.
+
+`PackExport` (`packs export`) reads a Core jar through a child-first class loader, so it can export the packs of
+another Core version than the one it runs from; other jars only through their `vystorm-pack/` folder.
+
+### Who gets the generic packs
+
+- A player's own `FAILED_DOWNLOAD`/`INVALID_URL` of Core's pack switches only him (kept for this run, also after a
+  rejoin). `resource-pack.yml fallback-everyone-after` (default 2, 0..1000) different players failing within
+  `fallback-everyone-minutes` (default 10, 1..1440) switch everyone; a failed self-test does too. `1` = the first
+  failure switches everyone, `0` leaves it to the self-test.
+- After everyone switched, players who loaded the server's own pack in this run keep it (also on a rebuild); everyone
+  else gets the generic packs on join or rebuild.
+- `/vadmin pack` prints hosting mode, self-test result and time, fallback state, the rule, the base URL and the
+  missing content.
+
+### What the client sends for a pack, and checking vystorm.net before a release
+
+Read from the 26.3 client (`DownloadedPackSource`, `HttpUtil.downloadFile`): a GET through Java's
+`HttpURLConnection` with redirects followed, but never across http/https (Java does not follow a redirect that changes
+the protocol), headers `X-Minecraft-Username`, `X-Minecraft-UUID` (undashed), `X-Minecraft-Version`,
+`X-Minecraft-Version-ID`, `X-Minecraft-Pack-Format` (`PackFormat[major=97, minor=1]` on 26.3) and
+`User-Agent: Minecraft Java/<version>`; no cookies, no browser headers, no JavaScript. At most 250 MiB; the SHA-1 must
+match what the server sent. A CDN bot check (Cloudflare "Bot Fight Mode", a managed challenge, a WAF rule on unknown
+user agents) answers such a request with 403/503 or an HTML challenge page, which the client reports as
+`FAILED_DOWNLOAD` or a hash mismatch.
+
+Before a release, after the packs are uploaded, check one real pack address as the client would (replace the path with
+one line of the `packs export` output):
+
+```
+curl -sS -o pack.zip -L --proto-redir =https -A "Minecraft Java/26.3" -H "X-Minecraft-Version: 26.3" -H "X-Minecraft-Version-ID: 26.3" -w "%{http_code} %{content_type} %{size_download} %{url_effective}\n" "https://vystorm.net/packs/vystorm_core/<version>/<sha1>.zip"
+```
+
+Good: `200`, a zip content type (or `application/octet-stream`), the size from the export line, and
+`sha1sum pack.zip` equal to `<sha1>`. Also try `-A "Minecraft Java/26.4"`. A redirect from `http://` to `https://` is not followed by the client, so
+`fallback-base-url` must name the final address itself (the default is https). The same check
+without curl: `PackExport packs check-url <url>` (exit code 0 = OK, 1 = problem with the reason, e.g. "Cloudflare
+refused the Minecraft client"); `--curl` prints the line above for any URL.
+
 ## History of plugin integrations
 
 Core grew by moving shared code out of the existing plugins. Each step kept the plugins' storage formats and business rules in the plugins.

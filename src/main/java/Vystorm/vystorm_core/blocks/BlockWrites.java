@@ -55,7 +55,7 @@ public final class BlockWrites {
         } else {
             Plugin core = main.getPlugin();
             if (core == null || !core.isEnabled()) throw new IllegalStateException("Vystorm Core is not enabled");
-            Bukkit.getScheduler().runTask(core, () -> Bukkit.getPluginManager().callEvent(event));
+            Vystorm.vystorm_core.schedule.TaskGroup.of(core, "blocks").now(() -> Bukkit.getPluginManager().callEvent(event));
         }
         return event;
     }
@@ -74,7 +74,7 @@ public final class BlockWrites {
         Plugin core = main.getPlugin();
         if (core == null || !core.isEnabled()) throw new IllegalStateException("Vystorm Core is not enabled");
         TicketChunkLoads created = new TicketChunkLoads(new BukkitChunkSource(), BukkitChunkSource.host(core));
-        ticker = Bukkit.getScheduler().runTaskTimer(core, created::tick, 1L, 1L);
+        ticker = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "chunk-loads").timer(1L, 1L, created::tick);
         loads = created;
         return created;
     }

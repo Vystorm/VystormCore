@@ -35,11 +35,16 @@ public final class PanelPlatform {
         PanelChannel created = new PanelChannel(settings, client::capabilities,
                 (player, data) -> packages.send(core, player, Protocol.CHANNEL_PANEL, data), core.getLogger(), System::nanoTime);
         PanelHub createdHub = new PanelHub(created, System::nanoTime, core.getLogger(), Bukkit.getPluginManager()::callEvent,
-                work -> Bukkit.getScheduler().runTaskAsynchronously(core, work), work -> Bukkit.getScheduler().runTask(core, work));
+                work -> Vystorm.vystorm_core.schedule.TaskGroup.of(core, "panels").async(work), work -> Vystorm.vystorm_core.schedule.TaskGroup.of(core, "panels").now(work));
         created.listener(createdHub);
+        // 0.88.0 Folia: renders and actions about a player run on his region thread
+        if (Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded()) {
+            Vystorm.vystorm_core.schedule.TaskGroup players = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "panels");
+            createdHub.playerThread((player, work) -> players.runFor(player, work));
+        }
         createdHub.dialogs(core, () -> Vystorm.vystorm_core.main.getApi().dialogs());
         packages.register(core, Protocol.CHANNEL_PANEL, (name, player, data) -> created.onMessage(player, data));
-        task = Bukkit.getScheduler().runTaskTimer(core, () -> { createdHub.tick(); created.flush(); }, 1L, 1L);
+        task = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "panels").timer(1L, 1L, () -> { createdHub.tick(); created.flush(); });
         Listener l = new Listener() {
             @EventHandler(priority = EventPriority.MONITOR)
             public void onQuit(PlayerQuitEvent event) {

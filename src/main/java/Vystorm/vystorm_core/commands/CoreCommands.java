@@ -123,7 +123,7 @@ public final class CoreCommands {
                 if (event.isLanguageChanged()) event.getPlayer().updateCommands();
             }
         }, core);
-        core.getServer().getScheduler().runTask(core, CoreCommands::serverLoaded);
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "commands").now(CoreCommands::serverLoaded);
     }
 
     /** Core: reads {@code commands:} from config.yml. */

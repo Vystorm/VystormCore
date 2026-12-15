@@ -6,10 +6,13 @@ import Vystorm.vystorm_core.network.core.KeySources;
 import Vystorm.vystorm_core.network.core.NetworkLog;
 import com.google.inject.Inject;
 import com.velocitypowered.api.command.SimpleCommand;
+import com.velocitypowered.api.event.PostOrder;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.event.connection.PluginMessageEvent;
 import com.velocitypowered.api.event.player.ServerPostConnectEvent;
+import com.velocitypowered.api.event.player.ServerPreConnectEvent;
+import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
@@ -68,6 +71,21 @@ public final class VelocityEntry {
     public void onPluginMessage(PluginMessageEvent event) {
         if (!event.getIdentifier().getId().equals(ChannelMessage.CHANNEL)) return;
         event.setResult(PluginMessageEvent.ForwardResult.handled());
+    }
+
+    /**
+     * Player hand-off: as soon as the target is decided (last in the order, after other plugins changed it), the old
+     * server saves and releases the player and the new one starts loading him.
+     */
+    @Subscribe(order = PostOrder.LAST)
+    public void onServerPreConnect(ServerPreConnectEvent event) {
+        HubRuntime r = runtime;
+        if (r == null || !event.getResult().isAllowed()) return;
+        Optional<RegisteredServer> target = event.getResult().getServer();
+        if (target.isEmpty()) return;
+        Player player = event.getPlayer();
+        String from = player.getCurrentServer().map(connection -> connection.getServerInfo().getName()).orElse("");
+        r.playerSwitching(player.getUniqueId(), from, target.get().getServerInfo().getName());
     }
 
     @Subscribe

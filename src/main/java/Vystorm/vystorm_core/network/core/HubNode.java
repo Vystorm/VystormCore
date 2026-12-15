@@ -44,6 +44,18 @@ public final class HubNode implements HubServer.Handler {
     public void playerSwitched(UUID player, String serverName) { broadcast(state.playerSwitched(player, serverName), null); }
     public void playerLeft(UUID player) { broadcast(state.playerLeft(player), null); }
 
+    /**
+     * The proxy decided to move a player (before the new connection opens): tells the old server to save and release
+     * him and the new one to start loading, on {@link SwitchSignal#CHANNEL}. Servers that are not connected are skipped.
+     */
+    public void playerSwitching(UUID player, String fromServer, String toServer) {
+        if (toServer == null || toServer.isEmpty() || toServer.equals(fromServer)) return;
+        byte[] payload = new SwitchSignal(player, fromServer, toServer).encode();
+        if (fromServer != null && !fromServer.isEmpty())
+            send(fromServer, new Frame(FrameType.MESSAGE, SwitchSignal.CHANNEL, "", fromServer, payload));
+        send(toServer, new Frame(FrameType.MESSAGE, SwitchSignal.CHANNEL, "", toServer, payload));
+    }
+
     // ---- HubServer.Handler ----
 
     @Override public void onConnect(String name) {

@@ -56,7 +56,7 @@ final class AreaConfirmView {
                 @Override public void close(InventoryCloseEvent event) { onClose(event); }
                 @Override public void discarded(Inventory gone) {
                     if (switching || flow.ended || flow.confirm != AreaConfirmView.this) return;
-                    Bukkit.getScheduler().runTask(rt.core, () -> area.confirmClosed(flow));
+                    Vystorm.vystorm_core.schedule.TaskGroup.of(rt.core, "pickers").entity(flow.viewer, () -> area.confirmClosed(flow));
                 }
             });
         } catch (RuntimeException failure) {
@@ -127,7 +127,7 @@ final class AreaConfirmView {
         if (slot == null || slot.action() == AreaConfirmLayout.Action.INFO || slot.action() == AreaConfirmLayout.Action.BLOCKS) return;
         busy = true;
         // the action may open the calling menu or end the pick: never from inside the click event
-        Bukkit.getScheduler().runTask(rt.core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(rt.core, "pickers").entity(flow.viewer, () -> {
             busy = false;
             if (flow.ended || flow.confirm != this || !showing()) return;
             area.confirmAction(flow, slot.action());
@@ -141,6 +141,6 @@ final class AreaConfirmView {
 
     private void onClose(InventoryCloseEvent event) {
         if (switching || flow.ended || flow.confirm != this || event.getInventory() != inventory) return;
-        Bukkit.getScheduler().runTask(rt.core, () -> { if (flow.confirm == this) area.confirmClosed(flow); });
+        Vystorm.vystorm_core.schedule.TaskGroup.of(rt.core, "pickers").entity(flow.viewer, () -> { if (flow.confirm == this) area.confirmClosed(flow); });
     }
 }

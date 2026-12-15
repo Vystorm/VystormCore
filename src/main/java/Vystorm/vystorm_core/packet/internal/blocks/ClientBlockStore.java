@@ -565,6 +565,37 @@ public final class ClientBlockStore {
         }
     }
 
+    /** Folia (0.88.0): the first half of {@link #tick}: expired sets close; returns the viewers with work, in turn order. */
+    public List<ViewerModel> expireAndOrder(long now) {
+        tick = now;
+        while (!expiry.isEmpty() && expiry.peek().expiresAt <= now) {
+            BlockSetModel set = expiry.poll();
+            expired++;
+            close(set);
+        }
+        if (active.isEmpty()) return List.of();
+        List<ViewerModel> order = new ArrayList<>(active);
+        int n = order.size();
+        int start = Math.floorMod(roundRobin++, n);
+        List<ViewerModel> out = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) out.add(order.get((start + i) % n));
+        return out;
+    }
+
+    /**
+     * Folia (0.88.0): the second half of {@link #tick} for one viewer, on the thread that owns him (his chunks are read
+     * for restores). Each viewer gets its own budget; the shared total budget is not applied.
+     */
+    public void tickViewer(ViewerModel v, long now, Env env) {
+        if (viewers.get(v.id) != v) {
+            active.remove(v);
+            return;
+        }
+        dueRepairs(v, now);
+        if (v.dirtyCount > 0) flush(v, Math.min(viewerBudget, totalBudget), false, env);
+        if (!v.active()) active.remove(v);
+    }
+
     /**
      * Sends the viewer's urgent cells now, without a budget (a block view's own call already limited them).
      * Other dirty cells wait for the tick.

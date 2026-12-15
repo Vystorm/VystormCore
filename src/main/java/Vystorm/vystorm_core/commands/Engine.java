@@ -129,7 +129,7 @@ final class Engine {
             }
         };
         if (node.async()) {
-            try { Bukkit.getScheduler().runTaskAsynchronously(registration.plugin(), run); }
+            try { Vystorm.vystorm_core.schedule.TaskGroup.of(registration.plugin(), "commands").async(run); }
             catch (RuntimeException | LinkageError noScheduler) { run.run(); }
         } else run.run();
     }

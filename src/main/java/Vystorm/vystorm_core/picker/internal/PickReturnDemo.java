@@ -232,7 +232,7 @@ final class PickReturnDemo {
         if (event.getClickedInventory() != event.getView().getTopInventory()) return;
         int slot = event.getRawSlot();
         // the pick opens its own menu or puts the player into the world: never from inside the click event
-        Bukkit.getScheduler().runTask(rt.core, () -> chestAction(player, ctx, slot));
+        Vystorm.vystorm_core.schedule.TaskGroup.of(rt.core, "pickers").entity(player, () -> chestAction(player, ctx, slot));
     }
 
     /** +1 in the chest: the panel's own session counter, the one the screen shows. */

@@ -181,7 +181,7 @@ public final class RuntimeActionHub {
     private static <T> CompletionStage<T> onServerThread(java.util.function.Supplier<CompletionStage<T>> operation) {
         CompletableFuture<T> result = new CompletableFuture<>();
         try {
-            org.bukkit.Bukkit.getScheduler().runTask(Vystorm.vystorm_core.main.getPlugin(), () -> {
+            Vystorm.vystorm_core.schedule.TaskGroup.of(Vystorm.vystorm_core.main.getPlugin(), "runtime-actions").now(() -> {
                 try {
                     operation.get().whenComplete((value, failure) -> {
                         if (failure != null) result.completeExceptionally(failure);

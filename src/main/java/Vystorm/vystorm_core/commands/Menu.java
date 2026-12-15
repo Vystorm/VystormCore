@@ -97,7 +97,7 @@ public final class Menu implements TabExecutor {
                     })
                     .onPick((viewer, picks) -> {
                         String selected = picks.chosen().getFirst().name();
-                        viewer.getServer().getScheduler().runTask(main.getPlugin(), () -> {
+                        Vystorm.vystorm_core.schedule.TaskGroup.of(main.getPlugin(), "commands").entity(viewer, () -> {
                             if (viewer.isOnline()) openPlayerMenu(viewer, selected);
                         });
                         return Result.ok();

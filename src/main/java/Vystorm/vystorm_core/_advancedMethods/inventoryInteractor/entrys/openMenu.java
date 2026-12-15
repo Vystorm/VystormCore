@@ -19,7 +19,7 @@ public String getNBT() {
 public void leftClick(Player player, Event event, String value) {
      if (event instanceof org.bukkit.event.inventory.InventoryClickEvent clickEvent) {
 	  clickEvent.setCancelled(true);
-	  org.bukkit.Bukkit.getScheduler().runTask(main.getPlugin(), () -> {
+	  Vystorm.vystorm_core.schedule.TaskGroup.of(main.getPlugin(), "inventory-interactor").entity(player, () -> {
               if (!player.isOnline() || Vystorm.vystorm_core.compat.InventoryCompat.top(player.getOpenInventory()) != Vystorm.vystorm_core.compat.InventoryCompat.top(clickEvent.getView())) return;
               if ("Plugins[0]".equals(value)) {
                   main.getApi().gui().openDirectory(player, 0);

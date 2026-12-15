@@ -31,7 +31,7 @@ public final class MenuShortcut implements Listener {
     private final LongSupplier clock;
     private final BooleanSupplier enabled;
     private final Predicate<Player> blocked;
-    private final Map<UUID, Long> lastLeft = new HashMap<>();
+    private final Map<UUID, Long> lastLeft = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
 
     public MenuShortcut(LongSupplier clock, BooleanSupplier enabled, Predicate<Player> blocked) {
         this.clock = clock;

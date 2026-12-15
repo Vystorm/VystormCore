@@ -135,30 +135,30 @@ public final class ClientUiHub {
     // ------------------------------------------------------------------ Verbindung
 
     /** Nach angenommenem HELLO: Spieler kann native Elemente empfangen (falls {@code capabilities} passt). */
-    public void connected(Player player, int capabilities) {
+    public synchronized void connected(Player player, int capabilities) {
         if (player == null || !settings.enabled()) return;
         Ui old = players.put(player.getUniqueId(), new Ui(player, capabilities));
         if (old != null) dirty.remove(old);
     }
 
-    public void disconnected(UUID player) {
+    public synchronized void disconnected(UUID player) {
         Ui old = players.remove(player);
         if (old != null) dirty.remove(old);
     }
 
-    public void clear() {
+    public synchronized void clear() {
         players.clear();
         dirty.clear();
     }
 
     /** Ob der Spieler native Elemente mit dieser Fähigkeit ({@code Protocol.CAP_*}) annimmt. */
-    public boolean supports(UUID player, int capability) {
+    public synchronized boolean supports(UUID player, int capability) {
         Ui ui = players.get(player);
         return ui != null && (ui.capabilities & capability) == capability;
     }
 
     /** Ob ein Element mit dieser (vollständigen) ID gesendet wurde und nicht abgelaufen/entfernt ist. */
-    public boolean has(UUID player, String id) {
+    public synchronized boolean has(UUID player, String id) {
         Ui ui = players.get(player);
         return ui != null && live(ui, id) != null;
     }
@@ -166,7 +166,7 @@ public final class ClientUiHub {
     // ------------------------------------------------------------------ Elemente
 
     /** Element anlegen oder ersetzen. {@code element} enthält die vollständige ID. */
-    public Result put(Player player, JsonObject element) {
+    public synchronized Result put(Player player, JsonObject element) {
         Ui ui = ui(player);
         if (ui == null) return Result.of(settings.enabled() ? Status.NO_CLIENT : Status.DISABLED);
         UiElement parsed;
@@ -211,7 +211,7 @@ public final class ClientUiHub {
      * Oberste Felder eines vorhandenen Elements ersetzen (flaches Merge wie beim Client). Wird gebündelt: pro Element
      * höchstens ein PATCH je {@code patchIntervalTicks}; Felder ohne Änderung werden nicht gesendet.
      */
-    public Result patch(Player player, String id, JsonObject fields) {
+    public synchronized Result patch(Player player, String id, JsonObject fields) {
         Ui ui = ui(player);
         if (ui == null) return Result.of(settings.enabled() ? Status.NO_CLIENT : Status.DISABLED);
         Mirror existing = live(ui, id);
@@ -252,7 +252,7 @@ public final class ClientUiHub {
     }
 
     /** Elemente entfernen; unbekannte IDs werden übergangen. */
-    public Result remove(Player player, List<String> ids) {
+    public synchronized Result remove(Player player, List<String> ids) {
         Ui ui = ui(player);
         if (ui == null) return Result.of(settings.enabled() ? Status.NO_CLIENT : Status.DISABLED);
         List<String> known = new ArrayList<>();
@@ -272,7 +272,7 @@ public final class ClientUiHub {
     }
 
     /** Alle Elemente mit diesem Präfix entfernen (Präfix nie leer). */
-    public Result clear(Player player, String prefix) {
+    public synchronized Result clear(Player player, String prefix) {
         Ui ui = ui(player);
         if (ui == null) return Result.of(settings.enabled() ? Status.NO_CLIENT : Status.DISABLED);
         return clear(ui, prefix, true);
@@ -291,7 +291,7 @@ public final class ClientUiHub {
     }
 
     /** Einmalige Meldung. */
-    public Result toast(Player player, JsonObject toast) {
+    public synchronized Result toast(Player player, JsonObject toast) {
         Ui ui = ui(player);
         if (ui == null) return Result.of(settings.enabled() ? Status.NO_CLIENT : Status.DISABLED);
         if ((ui.capabilities & Protocol.CAP_TOASTS) == 0) return Result.of(Status.NO_CAPABILITY);
@@ -320,7 +320,7 @@ public final class ClientUiHub {
      * nur auf ein UI_ACTION dieses Spielers mit genau dieser ID innerhalb der Frist. {@code toast} ohne {@code action.id}
      * (die setzt der Hub); {@code prefix} = Namensraum des Plugins mit {@code :}.
      */
-    public Result toast(Player player, JsonObject toast, String prefix, java.util.function.Consumer<Player> handler) {
+    public synchronized Result toast(Player player, JsonObject toast, String prefix, java.util.function.Consumer<Player> handler) {
         Ui ui = ui(player);
         if (ui == null) return Result.of(settings.enabled() ? Status.NO_CLIENT : Status.DISABLED);
         if ((ui.capabilities & Protocol.CAP_TOASTS) == 0 || !ui.extensions()) return Result.of(Status.NO_CAPABILITY);
@@ -346,13 +346,13 @@ public final class ClientUiHub {
     }
 
     /** Anzahl offener Toast-Aktionen (Tests, Diagnose). */
-    public int pendingActions(UUID player) {
+    public synchronized int pendingActions(UUID player) {
         Ui ui = players.get(player);
         return ui == null ? 0 : ui.pendingActions.size();
     }
 
     /** Entfernt bei allen Spielern die Elemente mit diesem Präfix (Plugin deaktiviert). Sendet nur, wo etwas da war. */
-    public void releasePrefix(String prefix) {
+    public synchronized void releasePrefix(String prefix) {
         for (Ui ui : players.values()) {
             clear(ui, prefix, false);
             ui.pendingActions.keySet().removeIf(id -> id.startsWith(prefix));
@@ -362,7 +362,7 @@ public final class ClientUiHub {
     // ------------------------------------------------------------------ Tick
 
     /** Einmal pro Tick: Warteschlangen und fällige PATCHes ratenbegrenzt senden. */
-    public void flush() {
+    public synchronized void flush() {
         tick++;
         if (dirty.isEmpty()) return;
         for (Iterator<Ui> it = dirty.iterator(); it.hasNext(); ) {
@@ -411,7 +411,7 @@ public final class ClientUiHub {
     // ------------------------------------------------------------------ Client → Server
 
     /** Nachricht auf {@code vystorm:ui} vom Client (nur REJECT). */
-    public void onMessage(Player player, byte[] data) {
+    public synchronized void onMessage(Player player, byte[] data) {
         if (player == null) return;
         Ui ui = players.get(player.getUniqueId());
         if (ui == null || ui.malformed > MAX_MALFORMED) return;

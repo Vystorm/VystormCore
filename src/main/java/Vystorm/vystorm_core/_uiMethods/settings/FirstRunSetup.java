@@ -98,7 +98,7 @@ public final class FirstRunSetup implements Listener {
     public static void start(Plugin corePlugin) {
         Bukkit.getPluginManager().registerEvents(new FirstRunSetup(), corePlugin);
         // First tick: every plugin is enabled, so broken setup.yml files are reported once at startup.
-        Bukkit.getScheduler().runTask(corePlugin, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(corePlugin, "setup").now(() -> {
             // snapshot() parsed setup.yml before the plugins enabled; plugins that adapt it at runtime (Rails/Paddock
             // without an economy) answer differently now, so read it again from the enabled plugin
             definitions.clear();
@@ -155,7 +155,7 @@ public final class FirstRunSetup implements Listener {
     @EventHandler public void join(PlayerJoinEvent event) {
         if (!setupOn()) return;
         Player p = event.getPlayer();
-        Bukkit.getScheduler().runTaskLater(core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "setup").entityLater(p, 60L, () -> {
             if (!p.isOnline()) return;
             for (Plugin plugin : available(p, false)) {
                 List<String> fresh = state.notice(plugin.getName());
@@ -172,7 +172,7 @@ public final class FirstRunSetup implements Listener {
             Component line = one ? lang().component(p, "setup-flow.hint-one", "plugin", open.getFirst().getName(), "name", name(open.getFirst(), p)) : lang().component(p, "setup-flow.hint-many", "count", open.size());
             Vystorm.vystorm_core.compat.PlatformCompat.sendMessage(p, line.clickEvent(ClickEvent.runCommand("/vadmin setup" + (one ? " " + open.getFirst().getName() : "")))
                     .hoverEvent(lang().component(p, "setup-flow.hint-hover")));
-        }, 60L);
+        });
     }
 
     /** {@code name == null}: the list of setups this admin may run. */

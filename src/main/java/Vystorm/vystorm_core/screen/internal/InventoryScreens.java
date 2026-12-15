@@ -123,8 +123,8 @@ public final class InventoryScreens implements Listener {
         };
     }
 
-    private final Map<UUID, TerminalSession> terminals = new HashMap<>();
-    private final Map<UUID, TerminalSession> prompts = new HashMap<>();
+    private final Map<UUID, TerminalSession> terminals = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, TerminalSession> prompts = new java.util.concurrent.ConcurrentHashMap<>();
     private final Plugin core;
 
     TerminalSession current(Player player) { return terminals.get(player.getUniqueId()); }
@@ -190,9 +190,9 @@ public final class InventoryScreens implements Listener {
         terminals.put(session.player.getUniqueId(),session);
     }
     private final ScreenPackets packets;
-    private final Map<UUID, Mirror> mirrors = new HashMap<>();
+    private final Map<UUID, Mirror> mirrors = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
     /** Players whose next open is the real chest (fallback), so it is not caught again. */
-    private final Set<UUID> passThrough = new HashSet<>();
+    private final Set<UUID> passThrough = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     private final class Mirror {
         final Player player;
@@ -241,7 +241,7 @@ public final class InventoryScreens implements Listener {
             TerminalSession terminal = terminals.get(e.getWhoClicked().getUniqueId());
             if (terminal != null && e.getInventory() == terminal.grid) e.setCancelled(true);
         });
-        Bukkit.getScheduler().runTaskTimer(core, this::tick, 10L, 10L);
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "inventory-screens").timer(10L, 10L, this::tick);
     }
 
     /** @deprecated Inventory defaults come from the bundled config. Existing configurations require no migration. */
@@ -262,10 +262,11 @@ public final class InventoryScreens implements Listener {
 
     private static final Set<Inventory> NO_SIDEBAR = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
 
-    public static void hideSidebar(Inventory inventory) { NO_SIDEBAR.add(java.util.Objects.requireNonNull(inventory)); }
+    public static void hideSidebar(Inventory inventory) { java.util.Objects.requireNonNull(inventory); synchronized (NO_SIDEBAR) { NO_SIDEBAR.add(inventory); } }
 
     static SidebarView sidebar(Inventory inventory, Player p) {
-        return NO_SIDEBAR.contains(inventory) ? SidebarView.EMPTY : SidebarView.read(HubRegistry.INSTANCE,p);
+        boolean hidden; synchronized (NO_SIDEBAR) { hidden = NO_SIDEBAR.contains(inventory); }
+        return hidden ? SidebarView.EMPTY : SidebarView.read(HubRegistry.INSTANCE,p);
     }
 
     private static InventoryListLayout.Spec list(Inventory inventory) { return InventoryListLayout.of(inventory); }
@@ -322,7 +323,7 @@ public final class InventoryScreens implements Listener {
             current.top = top;   // the plugin opened its next menu: follow it (layout() decides combo again)
             current.owner = owner;
             current.bridged = bridged;
-            Bukkit.getScheduler().runTask(core, () -> refresh(current, true));
+            Vystorm.vystorm_core.schedule.TaskGroup.of(core, "inventory-screens").entity(player, () -> refresh(current, true));
             return;
         }
         if (!packets.hide(player)) return;   // no packet hook: the chest opens normally
@@ -333,7 +334,7 @@ public final class InventoryScreens implements Listener {
         mirror.owner = owner;
         mirrors.put(player.getUniqueId(), mirror);
         // the screen opens one tick later, after the server finished opening the menu
-        Bukkit.getScheduler().runTask(core, () -> start(mirror));
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "inventory-screens").entity(player, () -> start(mirror));
     }
 
     /** Who holds a chest-like window. */
@@ -464,7 +465,7 @@ public final class InventoryScreens implements Listener {
             leave(mirror, true);
             return;
         }
-        Bukkit.getScheduler().runTask(core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "inventory-screens").entity(mirror.player, () -> {
             if (mirror.screen == null || !mirror.screen.isOpen()) return;
             if (!isOpen(mirror)) mirror.screen.close();
             else refresh(mirror, true);
@@ -502,7 +503,7 @@ public final class InventoryScreens implements Listener {
         packets.show(player);
         passThrough.add(player.getUniqueId());
         ChestHandOver.begin(top);
-        Bukkit.getScheduler().runTask(core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "inventory-screens").entity(player, () -> {
             try { ChestHandOver.show(player, top); }
             finally { passThrough.remove(player.getUniqueId()); }
         });
@@ -522,7 +523,7 @@ public final class InventoryScreens implements Listener {
         }
         Mirror mirror = mirrors.get(event.getPlayer().getUniqueId());
         if (mirror == null || mirror.leaving) return;
-        Bukkit.getScheduler().runTask(core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "inventory-screens").entity(mirror.player, () -> {
             if (mirrors.get(mirror.player.getUniqueId()) != mirror) return;
             if (!isOpen(mirror) && !openMenu(mirror.player)) {
                 if (mirror.screen != null && mirror.screen.isOpen()) { mirror.leaving = true; mirror.screen.close(); }
@@ -556,11 +557,17 @@ public final class InventoryScreens implements Listener {
 
     /** Menus that change their items over time (timers, live prices) are redrawn twice a second when something changed. */
     private void tick() {
-        for (TerminalSession terminal : List.copyOf(terminals.values())) terminal.guarded(terminal::poll);
+        // Folia: this timer runs on the global region thread; each terminal and mirror is checked on its player's
+        // thread (at once on Paper, Purpur and Spigot, where the main thread owns every player)
+        var tasks = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "inventory-screens");
+        for (TerminalSession terminal : List.copyOf(terminals.values())) tasks.runFor(terminal.player, () -> terminal.guarded(terminal::poll));
         for (Mirror mirror : new ArrayList<>(mirrors.values())) {
-            if (mirror.screen == null || !mirror.screen.isOpen()) continue;
-            if (hash(mirror) != mirror.hash || (mirror.hub != null ? mirror.hub.revision() != mirror.hubRevision
-                    : !mirror.sidebar.equals(sidebar(mirror.top,mirror.player)))) refresh(mirror,true);
+            if (mirror.screen == null) continue;
+            tasks.runFor(mirror.player, () -> {
+                if (mirror.screen == null || !mirror.screen.isOpen()) return;
+                if (hash(mirror) != mirror.hash || (mirror.hub != null ? mirror.hub.revision() != mirror.hubRevision
+                        : !mirror.sidebar.equals(sidebar(mirror.top,mirror.player)))) refresh(mirror,true);
+            });
         }
     }
 

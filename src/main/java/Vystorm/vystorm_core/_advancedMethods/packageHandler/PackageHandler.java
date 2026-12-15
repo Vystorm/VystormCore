@@ -11,7 +11,7 @@ import java.util.*;
 public class PackageHandler implements PackageInterface {
     private record Key(Plugin owner, String channel) {}
     private record Registration(PluginMessageListener listener, boolean ownsOutgoing) {}
-    private final Map<Key, Registration> channels = new HashMap<>();
+    private final Map<Key, Registration> channels = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: sends come from many region threads
     private void thread() {
         if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("Plugin messaging requires the server thread");
     }

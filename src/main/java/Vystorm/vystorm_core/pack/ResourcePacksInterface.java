@@ -68,6 +68,9 @@ public interface ResourcePacksInterface {
     /** See {@link ResourcePacks#ensurePack}. */
     default CompletionStage<PackState> ensurePack(Player player) { return ResourcePacks.ensurePack(player); }
 
+    /** See {@link ResourcePacks#resend}. @since 0.88.0 */
+    default CompletionStage<PackState> resend(Player player) { return ResourcePacks.resend(player); }
+
     /** See {@link ResourcePacks#hash}. */
     default Optional<String> hash() { return ResourcePacks.hash(); }
 
@@ -88,4 +91,13 @@ public interface ResourcePacksInterface {
 
     /** See {@link ResourcePacks#minecraftFiles}. @since 0.73.1 */
     default List<String> minecraftFiles() { return ResourcePacks.minecraftFiles(); }
+
+    /** See {@link ResourcePacks#registerGeneric}. @since 0.88.0 */
+    default boolean registerGeneric(Plugin owner) { return ResourcePacks.registerGeneric(owner); }
+
+    /** See {@link ResourcePacks#usesFallback}. @since 0.88.0 */
+    default boolean usesFallback(Player player) { return ResourcePacks.usesFallback(player); }
+
+    /** See {@link ResourcePacks#fallbackActive}. @since 0.88.0 */
+    default boolean fallbackActive() { return ResourcePacks.fallbackActive(); }
 }

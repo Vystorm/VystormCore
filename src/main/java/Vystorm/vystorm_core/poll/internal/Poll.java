@@ -13,7 +13,7 @@ final class Poll {
     final String question;
     final List<String> options;
     final long deadline;
-    private final Map<UUID, Integer> votes = new HashMap<>();
+    private final Map<UUID, Integer> votes = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players vote on their own threads
 
     Poll(String input, long now, int seconds, int maxOptions, int maxLength) {
         this(java.util.Arrays.asList(input.split("\\|", -1)), now, seconds, maxOptions, maxLength);

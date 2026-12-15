@@ -81,7 +81,7 @@ public final class BiomePackets {
             values.add(biomeData(chunk, snowy, overrides));
         }
         if (values.isEmpty()) return;
-        Object handle = viewer.getClass().getMethod("getHandle").invoke(viewer);
+        Object handle = Vystorm.vystorm_core.compat.internal.RawHandles.of(viewer);
         Object connection = handle.getClass().getField("connection").get(handle);
         send.invoke(connection, packet.newInstance(values));
     }

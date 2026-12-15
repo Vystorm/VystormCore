@@ -32,14 +32,15 @@ public final class DefaultDialogHandler implements DialogInterface {
      * Menüs öffnet der Server danach wie gewohnt.
      */
     static final DialogBase.DialogAfterAction AFTER_ACTION = DialogBase.DialogAfterAction.CLOSE;
-    private final Map<UUID, Session> sessions = new HashMap<>();
-    private final Map<UUID, Object> closing = new HashMap<>();
+    // 0.88.0 Folia: players answer dialogs on their own region threads
+    private final Map<UUID, Session> sessions = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, Object> closing = new java.util.concurrent.ConcurrentHashMap<>();
     /**
      * 0.85.1 (T-462): the last dialog per player that ended without an answer (timeout, lost validity, disabled owner).
      * The client keeps a dialog on screen until it gets the close, so a late click on it must not go nowhere: it gets
      * {@link #expiredNotice}. Explicit closes, replacements and {@link #clear()} do not count (the plugin ended them).
      */
-    private final Map<UUID, Expired> expired = new HashMap<>();
+    private final Map<UUID, Expired> expired = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.function.Consumer<Player> expiredNotice;
 
     private record Expired(String token, Plugin owner) { }
@@ -78,8 +79,8 @@ public final class DefaultDialogHandler implements DialogInterface {
         closing.remove(session.player);
         expired.remove(session.player);
         sessions.put(session.player, session);
-        session.expiry = Bukkit.getScheduler().runTaskLater(Vystorm.vystorm_core.main.getPlugin(), () -> timeout(session), EXPIRY_TICKS);
-        session.showTask = Bukkit.getScheduler().runTask(Vystorm.vystorm_core.main.getPlugin(), () -> display(session, player));
+        session.expiry = onPlayer(player, EXPIRY_TICKS, () -> timeout(session));
+        session.showTask = onPlayer(player, -1, () -> display(session, player));
     }
 
     private void display(Session session, Player player) {
@@ -171,7 +172,7 @@ public final class DefaultDialogHandler implements DialogInterface {
         session.consumed = true;
         cancelTasks(session);
         // Keep the consumed session registered until dispatch so close/disable/override can revoke it.
-        session.dispatchTask = Bukkit.getScheduler().runTask(Vystorm.vystorm_core.main.getPlugin(), () -> {
+        session.dispatchTask = onPlayer(player, -1, () -> {
             if (sessions.get(session.player) != session) return;
             if (!session.owner.isEnabled() || !player.isOnline() || !safeValid(session.request, player)
                     || System.nanoTime() - session.openedAt >= EXPIRY_NANOS) { expire(session); lateClick(player, session.token, index); return; }
@@ -258,6 +259,16 @@ public final class DefaultDialogHandler implements DialogInterface {
     private static Key key(Session session, int index) { return Key.key("vystorm_core", "dialog/" + session.token + "/" + index); }
     private static String token() { byte[] bytes = new byte[18]; RANDOM.nextBytes(bytes); return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes).toLowerCase(Locale.ROOT); }
     private static void requireThread() { if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("Dialog operations require the server thread"); }
+    /**
+     * 0.88.0: the next tick (or after {@code delay}) on the player's thread on Folia, where his dialog may be touched;
+     * the main thread elsewhere, as before. On Folia {@code action} also runs when the player is gone first: it checks
+     * that itself.
+     */
+    private static BukkitTask onPlayer(Player player, long delay, Runnable action) {
+        var tasks = Vystorm.vystorm_core.schedule.TaskGroup.of(Vystorm.vystorm_core.main.getPlugin(), "dialogs");
+        if (!Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded()) return delay < 0 ? tasks.now(action) : tasks.later(delay, action);
+        return tasks.entityLater(player, delay, action, action);
+    }
     private void deferClose(Player player, Session old) {
         if (old == null) return;
         Object token = new Object();
@@ -267,7 +278,7 @@ public final class DefaultDialogHandler implements DialogInterface {
             player.closeDialog();
         };
         if (!Vystorm.vystorm_core.main.getPlugin().isEnabled()) action.run();
-        else Bukkit.getScheduler().runTask(Vystorm.vystorm_core.main.getPlugin(), action);
+        else onPlayer(player, -1, action);
     }
     private static void cancelTasks(Session session) {
         if (session == null) return;

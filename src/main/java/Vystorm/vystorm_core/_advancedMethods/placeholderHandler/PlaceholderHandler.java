@@ -113,7 +113,7 @@ public final class PlaceholderHandler implements PlaceholderInterface {
     }
 
     private static void bukkitRunTask(Runnable task) {
-        Bukkit.getScheduler().runTask(Vystorm.vystorm_core.main.getPlugin(), task);
+        Vystorm.vystorm_core.schedule.TaskGroup.of(Vystorm.vystorm_core.main.getPlugin(), "placeholders").now(task);
     }
 
     private static String bukkitLanguage(OfflinePlayer viewer) {

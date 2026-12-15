@@ -35,7 +35,7 @@ public final class PollService implements Listener, AutoCloseable {
     private final java.util.function.LongSupplier clock;
     // Async command completion reads only the immutable id and options of this snapshot.
     private volatile Poll active;
-    private Poll result;
+    private volatile Poll result;
 
     public PollService(Plugin plugin) {
         this(plugin, System::currentTimeMillis);
@@ -245,7 +245,9 @@ public final class PollService implements Listener, AutoCloseable {
         try { active = new Poll(fields, clock.getAsLong(), seconds, options, length); }
         catch (IllegalArgumentException invalid) { lang.send(sender, "poll.invalid", "max", options, "length", length); return; }
         if (!save()) { active = null; lang.send(sender, "poll.write-failed"); return; }
-        for (var player : plugin.getServer().getOnlinePlayers()) notice(player, active, false);
+        Poll started = active;
+        // Folia: each notice reads the player's language and settings on his own thread (inline on Paper)
+        for (var player : plugin.getServer().getOnlinePlayers()) tasks.runFor(player, () -> notice(player, started, false));
         show(plugin.getServer().getConsoleSender());
         lang.send(sender, "poll.started");
     }
@@ -257,7 +259,8 @@ public final class PollService implements Listener, AutoCloseable {
         result = active;
         active = null;
         if (!save()) { active = result; result = previousResult; return false; }
-        for (var player : plugin.getServer().getOnlinePlayers()) notice(player, result, true);
+        Poll closed = result;
+        for (var player : plugin.getServer().getOnlinePlayers()) tasks.runFor(player, () -> notice(player, closed, true));
         results(plugin.getServer().getConsoleSender());
         return true;
     }

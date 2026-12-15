@@ -52,7 +52,7 @@ final class WorldPickOptions {
                 // the open was refused (another plugin cancelled it) or the chest was released: back to choosing
                 @Override public void discarded(Inventory gone) {
                     if (switching || flow.ended || flow.options != WorldPickOptions.this) return;
-                    Bukkit.getScheduler().runTask(rt.core, () -> rt.option(flow, WorldOptionsLayout.Action.RESUME));
+                    Vystorm.vystorm_core.schedule.TaskGroup.of(rt.core, "pickers").entity(flow.viewer, () -> rt.option(flow, WorldOptionsLayout.Action.RESUME));
                 }
             });
         } catch (RuntimeException failure) {
@@ -111,7 +111,7 @@ final class WorldPickOptions {
         if (slot == null || slot.action() == WorldOptionsLayout.Action.INFO) return;
         busy = true;
         // the action may open a dialog or the calling menu: never from inside the click event
-        Bukkit.getScheduler().runTask(rt.core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(rt.core, "pickers").entity(flow.viewer, () -> {
             busy = false;
             if (flow.ended || flow.options != this || !showing()) return;
             close();
@@ -127,6 +127,6 @@ final class WorldPickOptions {
     private void onClose(InventoryCloseEvent event) {
         if (switching || flow.ended || flow.options != this || event.getInventory() != inventory) return;
         // ESC, sneak on the mirrored screen, damage, another menu: back to choosing (another menu is seen there)
-        Bukkit.getScheduler().runTask(rt.core, () -> rt.option(flow, WorldOptionsLayout.Action.RESUME));
+        Vystorm.vystorm_core.schedule.TaskGroup.of(rt.core, "pickers").entity(flow.viewer, () -> rt.option(flow, WorldOptionsLayout.Action.RESUME));
     }
 }

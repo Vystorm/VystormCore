@@ -22,7 +22,7 @@ import org.bukkit.scheduler.BukkitTask;
 public final class HudRuntime implements Listener {
     private static HudRuntime instance;
     private final Plugin core;
-    private final Map<UUID, Window> windows = new HashMap<>();
+    private final Map<UUID, Window> windows = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
 
     private static final class Window {
         Plugin owner;
@@ -67,7 +67,7 @@ public final class HudRuntime implements Listener {
             }
         }
         if (window.hide != null) window.hide.cancel();
-        window.hide = ticks > 0 ? Bukkit.getScheduler().runTaskLater(core, () -> hide(owner, player), ticks) : null;
+        window.hide = ticks > 0 ? Vystorm.vystorm_core.schedule.TaskGroup.of(core, "hud").entityLater(player, ticks, () -> hide(owner, player)) : null;
     }
 
     public void hide(Plugin owner, Player player) {

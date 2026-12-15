@@ -37,6 +37,9 @@ public final class NetworkCommands {
                         .sub("accept", a -> a.permission(PERM_ADMIN).arg(Arg.word("code"))
                                 .executes(c -> accept(lang, c.sender(), c.get("code")))))
                 .sub("unpair", s -> s.permission(PERM_ADMIN).executes(c -> unpair(lang, c.sender())))
+                .sub("handoff", s -> s.permission(PERM_ADMIN).executes(c -> handoff(lang, c.sender()))
+                        .sub("restore", r -> r.permission(PERM_ADMIN).arg(Arg.word("file"))
+                                .executes(c -> restore(plugin, lang, c.sender(), c.get("file")))))
                 .build());
         PaperNetwork.running().ifPresent(network -> network.onBroadcast(text -> show(plugin, lang, text)));
     }
@@ -80,6 +83,30 @@ public final class NetworkCommands {
         if (running.isEmpty()) { lang.send(sender, "network.off"); return; }
         running.get().unpair();
         lang.send(sender, "network.unpaired");
+    }
+
+    /** {@code /vnet handoff}: player hand-off state and open recovery files. */
+    static void handoff(Lang lang, CommandSender sender) {
+        var runtime = Vystorm.vystorm_core.handoff.internal.HandoffRuntime.get();
+        java.util.Map<String, Object> status = runtime.status();
+        lang.send(sender, "handoff.status", "mode", status.get("mode"), "server", status.get("server"),
+                "sections", status.get("sections"), "players", status.get("players"), "recovery", status.get("recovery"));
+        java.util.List<String> files = runtime.recoveryFiles();
+        if (files.isEmpty()) lang.send(sender, "handoff.recovery-none");
+        for (String file : files) lang.send(sender, "handoff.recovery-line", "file", file);
+    }
+
+    /** {@code /vnet handoff restore <file>}: writes a recovery file back while the player is offline everywhere. */
+    static void restore(Plugin plugin, Lang lang, CommandSender sender, String file) {
+        Vystorm.vystorm_core.handoff.internal.HandoffRuntime.get().restore(file).thenAccept(result -> {
+            String key = switch (result) {
+                case SAVED -> "handoff.restore-saved";
+                case ONLINE -> "handoff.restore-online";
+                case NOT_ACTIVE -> "handoff.restore-not-active";
+                default -> "handoff.restore-failed";
+            };
+            Vystorm.vystorm_core.schedule.TaskGroup.of(plugin, "network").now(() -> lang.send(sender, key, "file", file));
+        });
     }
 
     private static void show(Plugin plugin, Lang lang, String miniMessage) {

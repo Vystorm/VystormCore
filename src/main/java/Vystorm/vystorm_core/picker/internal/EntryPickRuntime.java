@@ -52,10 +52,10 @@ public final class EntryPickRuntime implements Listener {
 
     final PickerRuntime rt;
     final Plugin core;
-    private final Map<UUID, EntryPickFlow> flows = new HashMap<>();
+    private final Map<UUID, EntryPickFlow> flows = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players pick on their own region threads
     private final Map<String, EntryPickModel.Tab> categories = new HashMap<>();
     private int tokens;
-    private int timer = -1;
+    private org.bukkit.scheduler.BukkitTask timer;
 
     EntryPickRuntime(PickerRuntime rt) {
         this.rt = rt;
@@ -69,14 +69,14 @@ public final class EntryPickRuntime implements Listener {
                 .fallback(this::openChest)
                 .build());
         Bukkit.getPluginManager().registerEvents(this, core);
-        timer = Bukkit.getScheduler().runTaskTimer(core, this::tick, 20L, 20L).getTaskId();
+        timer = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "pickers").timer(20L, 20L, this::tick);
     }
 
     void shutdown() {
         for (EntryPickFlow f : List.copyOf(flows.values())) end(f, PickEnd.OWNER_DISABLED, true);
         HandlerList.unregisterAll(this);
-        if (timer != -1) {
-            try { Bukkit.getScheduler().cancelTask(timer); } catch (RuntimeException ignored) { }
+        if (timer != null) {
+            try { timer.cancel(); } catch (RuntimeException ignored) { }
         }
     }
 
@@ -404,12 +404,14 @@ public final class EntryPickRuntime implements Listener {
         if (flow.ended) return;
         if (reasonName == null) {
             boolean teleported = System.currentTimeMillis() - flow.teleportedAt < 1000;
-            Bukkit.getScheduler().runTask(core, () -> {
+            // Folia: on the player's thread; after a quit the same check runs as the retired callback (QUIT).
+            Runnable decide = () -> {
                 if (flow.ended) return;
                 PickEnd end = !flow.viewer.isOnline() ? PickEnd.QUIT : teleported || flow.viewer.isDead() ? PickEnd.INTERRUPTED : PickEnd.BACK;
                 end(flow, end, false);
                 if (end == PickEnd.BACK) returnLater(flow, null);
-            });
+            };
+            Vystorm.vystorm_core.schedule.TaskGroup.of(core, "pickers").entityLater(flow.viewer, -1, decide, decide);
             return;
         }
         PickEnd end = PickerRuntime.endForChest(reasonName);
@@ -420,7 +422,9 @@ public final class EntryPickRuntime implements Listener {
     private void tick() {
         long now = System.currentTimeMillis();
         for (EntryPickFlow f : List.copyOf(flows.values()))
-            if (now - f.lastActivity > f.pick.timeout().toMillis() * (f.prompting ? 3 : 1)) end(f, PickEnd.TIMEOUT, true);
+            if (now - f.lastActivity > f.pick.timeout().toMillis() * (f.prompting ? 3 : 1))
+                // Folia: this timer runs on the global region thread; the pick ends on the player's thread
+                Vystorm.vystorm_core.schedule.TaskGroup.of(core, "pickers").runFor(f.viewer, () -> { if (!f.ended) end(f, PickEnd.TIMEOUT, true); });
     }
 
     /** The panel's fallback: Core's own chest. */

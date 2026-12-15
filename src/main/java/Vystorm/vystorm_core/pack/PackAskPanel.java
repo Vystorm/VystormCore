@@ -67,7 +67,7 @@ final class PackAskPanel {
 
     // ------------------------------------------------------------------ chest
 
-    private static final Map<UUID, Inventory> OPEN = new HashMap<>();
+    private static final Map<UUID, Inventory> OPEN = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
 
     /** Up to six packs, one row each: info, merge, leave, ask later, check. */
     static void openChest(Player p) {

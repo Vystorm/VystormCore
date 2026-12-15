@@ -174,7 +174,7 @@ public final class WorldEvents {
         private volatile WorldEventSource source;
         private boolean ready, faulted, closed;
         private final List<ActiveEvent> pendingOffline = new ArrayList<>();
-        private final Set<UUID> notifiedOffline = new HashSet<>();
+        private final Set<UUID> notifiedOffline = java.util.concurrent.ConcurrentHashMap.newKeySet();   // Folia: players on many region threads
         private Domain(Plugin owner, String id, boolean external) {
             this.owner = owner; this.id = id; this.external = external;
             lifecycle = new EventLifecycleRegistry((listener, error) -> failure(owner, listener, error));

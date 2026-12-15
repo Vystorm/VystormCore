@@ -19,6 +19,12 @@ public final class PassengerTeleport {
             Class<?> state = Class.forName("io.papermc.paper.entity.TeleportFlag$EntityState");
             Object flags = java.lang.reflect.Array.newInstance(flag, 1);
             java.lang.reflect.Array.set(flags, 0, state.getField("RETAIN_PASSENGERS").get(null));
+            if (Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded()) {
+                // Folia has no synchronous teleport: start the asynchronous one (same flags) and report it as started.
+                Entity.class.getMethod("teleportAsync", Location.class, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.class, flags.getClass())
+                        .invoke(vehicle, target, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN, flags);
+                return true;
+            }
             return (Boolean) Entity.class.getMethod("teleport", Location.class, flags.getClass()).invoke(vehicle, target, flags);
         } catch (ClassNotFoundException | NoSuchMethodException missing) {
             return teleportBukkit(vehicle, target);

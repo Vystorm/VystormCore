@@ -113,7 +113,7 @@ public final class PlayerMenuView {
         ClickType type = event.getClick();
         busy = true;
         // The handler may open another inventory or dialog: never from inside the click event.
-        Bukkit.getScheduler().runTask(core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "player-menu").entity(event.getWhoClicked(), () -> {
             busy = false;
             if (key != null) { run(key, type); return; }
             Player viewer = Bukkit.getPlayer(viewerId);

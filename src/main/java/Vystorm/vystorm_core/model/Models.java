@@ -149,7 +149,13 @@ public final class Models {
         created.log(Models::log);
         created.detached(Models::cleanUp);
         runtime = created;
-        task = Bukkit.getScheduler().runTaskTimer(plugin, created::tick, 1L, 1L);
+        Vystorm.vystorm_core.schedule.TaskGroup tasks = Vystorm.vystorm_core.schedule.TaskGroup.of(plugin, "models");
+        // 0.88.0 Folia: each model ticks on the thread that owns its mob
+        if (Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded()) created.mobThreads((mob, work, retired) -> {
+            if (tasks.entityLater(mob, -1, work, retired) != null) return;
+            try { retired.run(); } catch (RuntimeException | LinkageError offRegion) { /* its bones went with its chunk */ }
+        });
+        task = tasks.timer(1L, 1L, created::tick);
         ModelListener.register(plugin, created);
     }
 

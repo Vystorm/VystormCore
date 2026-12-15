@@ -5,7 +5,7 @@ plugins {
 }
 
 group = 'Vystorm'
-version = '0.87.0-Vystorm-Core-26.2'
+version = '0.88.0-Vystorm-Core-26.2'
 
 sourceSets {
     main {
@@ -62,6 +62,8 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter:6.0.1")
     testImplementation("org.mockito:mockito-core:5.20.0")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.0.1")
+    // Embedded database for the player hand-off store tests (lock, epoch, fencing); never shipped.
+    testRuntimeOnly("org.xerial:sqlite-jdbc:3.46.1.0")
 }
 
 tasks {
@@ -213,6 +215,20 @@ def checkJarSize = tasks.register('checkJarSize') {
 }
 tasks.named('build') { dependsOn checkJarSize }
 tasks.named('assemble') { dependsOn checkJarSize }
+
+// 0.88.0: generic packs for vystorm.net (PackExport, "packs export"): this Core jar, or -PpackJars=<a.jar>;<b.jar>,
+// into -PpackOut (default build/generic-packs). One JSON line per pack; the release script in vystorm-site uses the same CLI.
+tasks.register('exportGenericPack', JavaExec) {
+    dependsOn tasks.named('jar')
+    def jarFile = tasks.named('jar').flatMap { it.archiveFile }
+    // Core's screen classes name Bukkit types: the Paper API (compile classpath) must be there, the server is not needed
+    classpath = files(jarFile) + configurations.runtimeClasspath + configurations.compileClasspath
+    mainClass = 'Vystorm.vystorm_core.pack.PackExport'
+    jvmArgs '-Djava.awt.headless=true'
+    def out = project.findProperty('packOut') ?: layout.buildDirectory.dir('generic-packs').get().asFile.absolutePath
+    def jars = project.findProperty('packJars')
+    argumentProviders.add({ ['packs', 'export', '--out', out] + (jars ? jars.toString().split(';') as List : [jarFile.get().asFile.absolutePath]) } as CommandLineArgumentProvider)
+}
 
 // Actual generated voxel shapes for the local review preview (no game server needed).
 tasks.register('fungusPreview', JavaExec) {

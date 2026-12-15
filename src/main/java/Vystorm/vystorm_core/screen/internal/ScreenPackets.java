@@ -59,7 +59,7 @@ final class ScreenPackets {
     }
 
     private static Channel channel(Player player) throws ReflectiveOperationException {
-        Object handle = player.getClass().getMethod("getHandle").invoke(player);
+        Object handle = Vystorm.vystorm_core.compat.internal.RawHandles.of(player);
         Object listener = field(handle, "connection", "PlayerConnection", "ServerGamePacketListenerImpl");
         Object network = field(listener, "connection", "NetworkManager", "Connection");
         return (Channel) field(network, "channel", "Channel");

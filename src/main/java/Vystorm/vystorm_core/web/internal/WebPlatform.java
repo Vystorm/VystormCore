@@ -155,8 +155,8 @@ public final class WebPlatform {
             }
         };
         Bukkit.getPluginManager().registerEvents(listener, core);
-        BukkitTask refresh = Bukkit.getScheduler().runTaskTimer(core, players::refresh, 20L, 20L);
-        BukkitTask purge = Bukkit.getScheduler().runTaskTimerAsynchronously(core, () -> { sessions.purgeExpired(); limiter.purgeIdle(); }, 1200L, 1200L);
+        BukkitTask refresh = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "web").timer(20L, 20L, players::refresh);
+        BukkitTask purge = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "web").asyncTimer(1200L, 1200L, () -> { sessions.purgeExpired(); limiter.purgeIdle(); });
         runtime = new Runtime(settings, sessions, limiter, players, audit, dispatcher, server, tunnel, listener, refresh, purge, live, ui.size(), uiSource);
         if (!ui.isEmpty()) logger.info("[Web] Serving web UI: " + uiSource + " (" + ui.size() + " files)");
         if (server != null) {

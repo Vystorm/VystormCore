@@ -25,7 +25,7 @@ final class SpigotBlockPicking {
         Object at = pos.invoke(msg);
         int bx = (int)x.invoke(at), by = (int)y.invoke(at), bz = (int)z.invoke(at);
         try {
-            Bukkit.getScheduler().runTask(core, () -> {
+            Vystorm.vystorm_core.schedule.TaskGroup.of(core, "looks").entity(viewer.player, () -> {
                 if (viewer.state.layer() != world || picks.pick(viewer.player, world.world(), bx, by, bz)) return;
                 ctx.executor().execute(() -> {
                     if (ctx.channel().isActive() && viewer.state.layer() == world) ctx.fireChannelRead(msg);

@@ -44,4 +44,24 @@ public interface DataBaseInterface {
 
     /** Reason of the last failure of the shared pool, without credentials ({@link SharedDatabase#failure()}). @since 0.64.0 */
     default Optional<String> sharedFailure() { return SharedDatabase.failure(); }
+
+    /**
+     * Player data that follows the player across servers (never null; local no-op without shared database).
+     *
+     * @since 0.88.0
+     */
+    default Vystorm.vystorm_core.handoff.PlayerHandoff handoff() {
+        return Vystorm.vystorm_core.handoff.internal.HandoffRuntime.service();
+    }
+
+    /**
+     * Resolves a plugin's {@code storage.type} ({@code auto} by default) once Core's database test is done; see
+     * {@link Vystorm.vystorm_core.database.StorageMode}. Completes on Core's init thread or the calling thread.
+     *
+     * @since 0.88.0
+     */
+    default CompletableFuture<Vystorm.vystorm_core.database.StorageMode> storageMode(String configuredType) {
+        return SharedDatabase.whenReady().handle((ignored, failure) ->
+                Vystorm.vystorm_core.database.StorageMode.resolve(configuredType, SharedDatabase.status()));
+    }
 }

@@ -9,7 +9,7 @@ final class VisitVisibility {
     private final VisitEnv env;
     private final WorldLookup worlds;
     private final Map<UUID, VisitImpl> visits;
-    private final Map<UUID, Set<UUID>> hidden = new HashMap<>();
+    private final Map<UUID, Set<UUID>> hidden = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
 
     VisitVisibility(VisitEnv env, WorldLookup worlds, Map<UUID, VisitImpl> visits) {
         this.env = env;this.worlds = worlds;this.visits = visits;
@@ -25,7 +25,7 @@ final class VisitVisibility {
             if (p != null) inside.add(p);
         }
         for (Player viewer : inside) {
-            Set<UUID> hiddenByViewer = hidden.computeIfAbsent(viewer.getUniqueId(), k -> new HashSet<>());
+            Set<UUID> hiddenByViewer = hidden.computeIfAbsent(viewer.getUniqueId(), k -> java.util.concurrent.ConcurrentHashMap.newKeySet());
             for (Player other : inside) {
                 if (viewer == other) continue;
                 boolean see = VisibilityRules.visible(world.spec().visibility(), viewer.getUniqueId(), other.getUniqueId(), env::sameParty);

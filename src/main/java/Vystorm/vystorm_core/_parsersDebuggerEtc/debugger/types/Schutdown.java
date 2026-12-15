@@ -18,7 +18,7 @@ public class Schutdown {
         if (Bukkit.isPrimaryThread()) shutdown.run();
         else {
             var plugin = main.getPlugin();
-            if (plugin.isEnabled()) Bukkit.getScheduler().runTask(plugin, shutdown);
+            if (plugin.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(plugin, "debug").now(shutdown);
         }
     }
 }

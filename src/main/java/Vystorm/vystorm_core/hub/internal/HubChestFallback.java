@@ -30,7 +30,7 @@ public final class HubChestFallback implements Listener {
         var action = hub.cell(raw);
         if (action == null || action.click() == null) return;
         var type = e.getClick();
-        core.getServer().getScheduler().runTask(core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "hub").entity(e.getWhoClicked(), () -> {
             if (hub.live() && hub.cell(raw) == action) hub.click(action, type);
         });
     }

@@ -78,7 +78,7 @@ public final class ClientBlocksRuntime implements ClientBlockStore.Env {
         store.budgets(core.getConfig().getInt("client-blocks.cells-per-tick", ClientBlockStore.DEFAULT_VIEWER_BUDGET),
                 core.getConfig().getInt("client-blocks.cells-per-tick-total", ClientBlockStore.DEFAULT_TOTAL_BUDGET));
         if (task != null) task.cancel();
-        task = Bukkit.getScheduler().runTaskTimer(core, this::tick, 1L, 1L);
+        task = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "client-blocks").timer(1L, 1L, this::tick);
         if (listener != null) listener.unregister();
         listener = new ClientBlocksListener(this);
         listener.register(core);
@@ -107,7 +107,7 @@ public final class ClientBlocksRuntime implements ClientBlockStore.Env {
 
     // ------------------------------------------------------------------ public operations
 
-    public ClientBlockSet open(Plugin owner, Player viewer, String name, int priority) {
+    public synchronized ClientBlockSet open(Plugin owner, Player viewer, String name, int priority) {
         thread();
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(viewer, "viewer");
@@ -138,7 +138,7 @@ public final class ClientBlocksRuntime implements ClientBlockStore.Env {
 
     public static void onForget(Consumer<UUID> hook) { FORGET_HOOKS.add(hook); }
 
-    public ClientBlockSet openShared(Plugin owner, Location anchor, int range, String name, int priority) {
+    public synchronized ClientBlockSet openShared(Plugin owner, Location anchor, int range, String name, int priority) {
         thread();
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(anchor, "anchor");
@@ -156,7 +156,7 @@ public final class ClientBlocksRuntime implements ClientBlockStore.Env {
         return handle;
     }
 
-    public Optional<BlockData> shown(Player viewer, int x, int y, int z) {
+    public synchronized Optional<BlockData> shown(Player viewer, int x, int y, int z) {
         thread();
         ViewerModel v = store.find(viewer.getUniqueId());
         if (v == null || !v.world.equals(viewer.getWorld().getUID())) return Optional.empty();
@@ -164,7 +164,7 @@ public final class ClientBlocksRuntime implements ClientBlockStore.Env {
         return state < 0 ? Optional.empty() : Optional.of(states.data(state).clone());
     }
 
-    public List<ClientBlockSet> sets(Player viewer) {
+    public synchronized List<ClientBlockSet> sets(Player viewer) {
         thread();
         ViewerModel v = store.find(viewer.getUniqueId());
         if (v == null || !v.world.equals(viewer.getWorld().getUID())) return List.of();
@@ -173,14 +173,14 @@ public final class ClientBlocksRuntime implements ClientBlockStore.Env {
         return List.copyOf(out);
     }
 
-    public void release(Plugin owner) {
+    public synchronized void release(Plugin owner) {
         if (owner == null || store.openSetCount() == 0) return;
         thread();
         for (BlockSetModel set : store.openSets())
             if (set.handle instanceof Handle h && h.owner == owner) closeSet(h);
     }
 
-    public ClientBlocksStats stats() {
+    public synchronized ClientBlocksStats stats() {
         if (Bukkit.isPrimaryThread()) snapshot = computeStats();
         return snapshot;
     }
@@ -191,7 +191,7 @@ public final class ClientBlocksRuntime implements ClientBlockStore.Env {
      * Applies changes of a set and sends exactly these cells now, without a budget (the block view's own call limits
      * them). Other pending cells of the viewer wait for the tick.
      */
-    public void applyNow(ClientBlockSet set, Map<BlockPosition, BlockData> put, Collection<BlockPosition> remove) {
+    public synchronized void applyNow(ClientBlockSet set, Map<BlockPosition, BlockData> put, Collection<BlockPosition> remove) {
         thread();
         Handle h = (Handle) set;
         if (h.model.closed) return;
@@ -226,7 +226,7 @@ public final class ClientBlocksRuntime implements ClientBlockStore.Env {
     }
 
     /** Closes a set; with {@code restoreNow} its cells are restored in the same call, otherwise nothing is sent now. */
-    public void closeNow(ClientBlockSet set, boolean restoreNow) {
+    public synchronized void closeNow(ClientBlockSet set, boolean restoreNow) {
         thread();
         Handle h = (Handle) set;
         if (h.model.closed) return;
@@ -238,17 +238,27 @@ public final class ClientBlocksRuntime implements ClientBlockStore.Env {
 
     /** A real chunk arrived at the viewer (also used by {@code Visuals.chunkUpdated}). */
     public void chunkLoaded(Player viewer, UUID world, int chunkX, int chunkZ) {
+        if (store.openSetCount() == 0) return;   // every chunk of every player comes here: no lock while nothing is shown
+        synchronized (this) { chunkLoadedLocked(viewer, world, chunkX, chunkZ); }
+    }
+
+    private void chunkLoadedLocked(Player viewer, UUID world, int chunkX, int chunkZ) {
         ViewerModel v = store.find(viewer.getUniqueId());
         if (v != null && v.world.equals(world)) store.chunkLoaded(v.id, chunkX, chunkZ);
     }
 
     public void chunkUnloaded(Player viewer, UUID world, int chunkX, int chunkZ) {
+        if (store.openSetCount() == 0) return;
+        synchronized (this) { chunkUnloadedLocked(viewer, world, chunkX, chunkZ); }
+    }
+
+    private void chunkUnloadedLocked(Player viewer, UUID world, int chunkX, int chunkZ) {
         ViewerModel v = store.find(viewer.getUniqueId());
         if (v != null && v.world.equals(world)) store.chunkUnloaded(v.id, chunkX, chunkZ);
     }
 
     /** Quit, world change, respawn: the client dropped its world; per-player sets close without sending. */
-    public void forget(Player viewer) {
+    public synchronized void forget(Player viewer) {
         store.dropViewer(viewer.getUniqueId());
         for (Consumer<UUID> hook : FORGET_HOOKS) {
             try { hook.accept(viewer.getUniqueId()); }
@@ -260,6 +270,7 @@ public final class ClientBlocksRuntime implements ClientBlockStore.Env {
 
     /** One tick: shared set membership (every 10 ticks), the store's sending, the physics listener switch. */
     public void tick() {
+        if (core != null && Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded()) { tickRegions(); return; }
         ticks++;
         if (!sharedSets.isEmpty() && ticks % 10 == 0) for (Handle h : List.copyOf(sharedSets)) membership(h);
         try {
@@ -273,6 +284,40 @@ public final class ClientBlocksRuntime implements ClientBlockStore.Env {
             listener.physics(physics);
         }
         if (ticks % 20 == 0) snapshot = computeStats();
+    }
+
+    /**
+     * Folia: this timer runs on the global region thread. Membership, expiry and the order are worked out here under
+     * the runtime's lock; each viewer's cells go out on his own thread (restores read his chunks), also under the lock.
+     */
+    private void tickRegions() {
+        List<ViewerModel> due;
+        long now;
+        synchronized (this) {
+            now = ++ticks;
+            if (!sharedSets.isEmpty() && now % 10 == 0) for (Handle h : List.copyOf(sharedSets)) membership(h);
+            try { due = store.expireAndOrder(now); }
+            catch (RuntimeException failure) {
+                log().log(Level.WARNING, "Client blocks: tick failed", failure);
+                due = List.of();
+            }
+            boolean wantPhysics = store.openSetCount() > 0;
+            if (listener != null && wantPhysics != physics) {
+                physics = wantPhysics;
+                listener.physics(physics);
+            }
+            if (now % 20 == 0) snapshot = computeStats();
+        }
+        var tasks = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "client-blocks");
+        for (ViewerModel v : due) {
+            if (!(v.handle instanceof ViewerHandle h) || h.player == null) continue;
+            tasks.runFor(h.player, () -> {
+                synchronized (this) {
+                    try { store.tickViewer(v, now, this); }
+                    catch (RuntimeException failure) { log().log(Level.WARNING, "Client blocks: tick failed", failure); }
+                }
+            });
+        }
     }
 
     private void membership(Handle h) {
@@ -302,24 +347,27 @@ public final class ClientBlocksRuntime implements ClientBlockStore.Env {
     // ------------------------------------------------------------------ events from the listener
 
     /** A real block changed (or may have) at a cell; {@code except} is not repaired (null = everyone). */
-    void changed(World world, int x, int y, int z, UUID except) {
+    synchronized void changed(World world, int x, int y, int z, UUID except) {
         store.realChanged(world.getUID(), x, y, z, except);
     }
 
-    boolean watched(World world, int x, int y, int z) { return store.watched(world.getUID(), x, y, z); }
+    boolean watched(World world, int x, int y, int z) {
+        if (store.openSetCount() == 0) return false;   // block events of every region come here: no lock while nothing is shown
+        synchronized (this) { return store.watched(world.getUID(), x, y, z); }
+    }
 
-    boolean watchedChunk(World world, int chunkX, int chunkZ) {
+    synchronized boolean watchedChunk(World world, int chunkX, int chunkZ) {
         return store.watchedChunk(world.getUID(), chunkX, chunkZ, world.getMinHeight() >> 4, (world.getMaxHeight() - 1) >> 4);
     }
 
     /** The client of {@code player} was told the real block at a cell: send the client block again for him. */
-    void repairFor(Player player, int x, int y, int z) { store.repair(player.getUniqueId(), x, y, z); }
+    synchronized void repairFor(Player player, int x, int y, int z) { store.repair(player.getUniqueId(), x, y, z); }
 
     /**
      * A player clicked or broke a cell. Returns true when Core showed him a client block there (the listener of
      * its set, if any, was told).
      */
-    boolean interact(Player player, Block block, ClientBlockInteract.Action action) {
+    synchronized boolean interact(Player player, Block block, ClientBlockInteract.Action action) {
         int x = block.getX(), y = block.getY(), z = block.getZ();
         ViewerModel v = store.find(player.getUniqueId());
         if (v == null || !v.world.equals(block.getWorld().getUID())) return false;
@@ -478,12 +526,12 @@ public final class ClientBlocksRuntime implements ClientBlockStore.Env {
         store.markUrgent(v, keys, n);
     }
 
-    void closeSet(Handle h) {
+    synchronized void closeSet(Handle h) {
         store.close(h.model);
         sharedSets.remove(h);
     }
 
-    void declaredCollision(Handle h) {
+    synchronized void declaredCollision(Handle h) {
         if (!collisionWarned.add(h.owner.getName())) return;
         log().warning("Client blocks: plugin " + h.owner.getName() + " shows client blocks that change what players can stand on or walk into (set '"
                 + h.model.name + "'). Players may rubber-band there, and anti-cheat plugins may flag them. See /vadmin packets.");
@@ -513,7 +561,7 @@ public final class ClientBlocksRuntime implements ClientBlockStore.Env {
     }
 
     /** Lines for {@code /vadmin packets}: open sets with owner, name, priority, size, viewers, pending, flags. */
-    public List<String[]> setRows() {
+    public synchronized List<String[]> setRows() {
         List<String[]> rows = new ArrayList<>();
         for (BlockSetModel set : store.openSets())
             rows.add(new String[]{set.owner, set.name, Integer.toString(set.priority), Integer.toString(set.size),
@@ -595,7 +643,7 @@ public final class ClientBlocksRuntime implements ClientBlockStore.Env {
                 keys[n] = cell(e.getKey());
                 ids[n++] = rt.states.id(data);
             }
-            rt.store.putAll(model, keys, ids, n);
+            synchronized (rt) { rt.store.putAll(model, keys, ids, n); }   // Folia: sets change on many region threads
             return this;
         }
 
@@ -612,7 +660,7 @@ public final class ClientBlocksRuntime implements ClientBlockStore.Env {
                 keys[n] = cell(e.getKey());
                 ids[n++] = rt.states.id(data);
             }
-            rt.store.replace(model, keys, ids, n);
+            synchronized (rt) { rt.store.replace(model, keys, ids, n); }   // Folia: sets change on many region threads
             return this;
         }
 
@@ -623,32 +671,32 @@ public final class ClientBlocksRuntime implements ClientBlockStore.Env {
             long[] keys = new long[cells.size()];
             int n = 0;
             for (BlockPosition p : cells) if (inWorld(p)) keys[n++] = cell(p);
-            rt.store.removeAll(model, keys, n);
+            synchronized (rt) { rt.store.removeAll(model, keys, n); }   // Folia: sets change on many region threads
             return this;
         }
 
         @Override public ClientBlockSet clearAll() {
             thread();
-            if (!model.closed) rt.store.clear(model);
+            synchronized (rt) { if (!model.closed) rt.store.clear(model); }
             return this;
         }
 
         @Override public ClientBlockSet expireAfter(long ticks) {
             thread();
-            if (!model.closed) rt.store.expireAfter(model, ticks);
+            synchronized (rt) { if (!model.closed) rt.store.expireAfter(model, ticks); }
             return this;
         }
 
         @Override public ClientBlockSet budget(int cellsPerTick) {
             thread();
-            rt.store.budget(model, cellsPerTick);
+            synchronized (rt) { rt.store.budget(model, cellsPerTick); }   // Folia: sets change on many region threads
             return this;
         }
 
         @Override public ClientBlockSet collision(boolean changesCollision) {
             thread();
             if (model.closed) return this;
-            rt.store.collision(model, changesCollision);
+            synchronized (rt) { rt.store.collision(model, changesCollision); }
             if (changesCollision) rt.declaredCollision(this);
             return this;
         }
@@ -659,7 +707,7 @@ public final class ClientBlocksRuntime implements ClientBlockStore.Env {
             return this;
         }
 
-        @Override public int pending() { thread(); return model.closed ? 0 : rt.store.pending(model); }
+        @Override public int pending() { thread(); synchronized (rt) { return model.closed ? 0 : rt.store.pending(model); } }
         @Override public int size() { return model.size; }
         @Override public boolean covers(BlockPosition cell) { return !model.closed && model.covers(cell.x(), cell.y(), cell.z()); }
         @Override public boolean isClosed() { return model.closed; }

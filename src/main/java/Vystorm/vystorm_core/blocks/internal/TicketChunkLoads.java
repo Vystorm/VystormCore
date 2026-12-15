@@ -51,6 +51,11 @@ public final class TicketChunkLoads implements ChunkLoads {
         void runOnServer(Runnable task);
         boolean stopping();
         long nanos();
+        /**
+         * Folia (0.88.0): every region has its own thread, so "loaded" is not asked from the global tick; each load goes
+         * through {@link ChunkSource#loadAsync} and completes on the thread of the chunk's region.
+         */
+        default boolean regionThreaded() { return false; }
     }
 
     static final int DEFAULT_REQUESTS_PER_TICK = 8;
@@ -79,7 +84,8 @@ public final class TicketChunkLoads implements ChunkLoads {
     private final Host host;
     private final ConcurrentLinkedDeque<Request> waiting = new ConcurrentLinkedDeque<>();
     private final AtomicInteger waitingCount = new AtomicInteger();
-    private final Set<Request> inFlight = new HashSet<>();
+    private final Set<Request> inFlight = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    // guarded by this: on Folia loads complete on the threads of many regions
     private final Map<TicketKey, Ticket> tickets = new HashMap<>();
     private volatile int requestsPerTick = DEFAULT_REQUESTS_PER_TICK;
     private volatile double syncMillisPerTick = DEFAULT_SYNC_MS;
@@ -100,7 +106,7 @@ public final class TicketChunkLoads implements ChunkLoads {
             request.future.completeExceptionally(new CancellationException("The server is stopping"));
             return request.future;
         }
-        if (host.serverThread() && source.isLoaded(world, chunkX, chunkZ)) {
+        if (!host.regionThreaded() && host.serverThread() && source.isLoaded(world, chunkX, chunkZ)) {
             finish(request, source.loaded(world, chunkX, chunkZ), null);
             return request.future;
         }
@@ -144,7 +150,7 @@ public final class TicketChunkLoads implements ChunkLoads {
         Request request;
         while ((request = poll()) != null) {
             if (request.future.isDone()) continue;
-            if (source.isLoaded(request.world, request.x, request.z)) {
+            if (!host.regionThreaded() && source.isLoaded(request.world, request.x, request.z)) {
                 finish(request, source.loaded(request.world, request.x, request.z), null);
                 continue;
             }
@@ -161,7 +167,8 @@ public final class TicketChunkLoads implements ChunkLoads {
                 continue;
             }
             load.whenComplete((chunk, failure) -> {
-                if (host.serverThread()) completeAsync(current, chunk, failure);
+                // Folia: complete on the chunk's own region thread, where the plugin may use the chunk at once
+                if (host.regionThreaded() || host.serverThread()) completeAsync(current, chunk, failure);
                 else host.runOnServer(() -> completeAsync(current, chunk, failure));
             });
         }
@@ -189,7 +196,7 @@ public final class TicketChunkLoads implements ChunkLoads {
         while (scanned < SYNC_SCAN_PER_TICK && (request = poll()) != null) {
             scanned++;
             if (request.future.isDone()) continue;
-            if (source.isLoaded(request.world, request.x, request.z)) {
+            if (!host.regionThreaded() && source.isLoaded(request.world, request.x, request.z)) {
                 finish(request, source.loaded(request.world, request.x, request.z), null);
                 continue;
             }
@@ -236,7 +243,7 @@ public final class TicketChunkLoads implements ChunkLoads {
         if (keys.size() > GENERATED_MEMORY) { var oldest = keys.iterator(); oldest.next(); oldest.remove(); }
     }
 
-    /** Server thread: adds the ticket and completes the future, or fails it. */
+    /** Server thread (Folia: the chunk's region thread): adds the ticket and completes the future, or fails it. */
     private void finish(Request request, Chunk chunk, Throwable failure) {
         if (request.future.isDone()) return;
         if (failure != null) { request.future.completeExceptionally(failure); return; }
@@ -245,19 +252,23 @@ public final class TicketChunkLoads implements ChunkLoads {
                     + request.world.getName() + " does not exist and generate is false"));
             return;
         }
-        TicketKey key = new TicketKey(request.plugin, request.world, request.x, request.z);
-        Ticket ticket = tickets.get(key);
-        if (ticket == null || ticket.dead) {
-            ticket = new Ticket();
-            tickets.put(key, ticket);
-            source.addTicket(chunk, request.plugin);
+        Hold hold;
+        synchronized (this) {
+            TicketKey key = new TicketKey(request.plugin, request.world, request.x, request.z);
+            Ticket ticket = tickets.get(key);
+            if (ticket == null || ticket.dead) {
+                ticket = new Ticket();
+                tickets.put(key, ticket);
+                source.addTicket(chunk, request.plugin);
+            }
+            ticket.holds++;
+            hold = new Hold(request, chunk, key, ticket);
         }
-        ticket.holds++;
-        Hold hold = new Hold(request, chunk, key, ticket);
+        // outside the lock: the plugin's callbacks run here
         if (!request.future.complete(hold)) hold.close();
     }
 
-    private void releaseHold(TicketKey key, Ticket ticket, World world) {
+    private synchronized void releaseHold(TicketKey key, Ticket ticket, World world) {
         if (ticket.dead) return;
         if (--ticket.holds > 0) return;
         ticket.dead = true;
@@ -279,6 +290,7 @@ public final class TicketChunkLoads implements ChunkLoads {
             inFlight.remove(request);
             request.future.completeExceptionally(cancelled);
         }
+        synchronized (this) {
         for (var entry : List.copyOf(tickets.entrySet())) {
             if (entry.getKey().plugin() != plugin) continue;
             Ticket ticket = entry.getValue();
@@ -287,17 +299,20 @@ public final class TicketChunkLoads implements ChunkLoads {
             World world = entry.getKey().world();
             if (world != null) source.removeTicket(world, entry.getKey().x(), entry.getKey().z(), plugin);
         }
+        }
     }
 
     /** Server thread: fails everything that waits and removes every ticket (Core disables). */
     public void shutdown() {
         cancelAll("Vystorm Core is stopping");
+        synchronized (this) {
         for (var entry : List.copyOf(tickets.entrySet())) {
             entry.getValue().dead = true;
             World world = entry.getKey().world();
             if (world != null) source.removeTicket(world, entry.getKey().x(), entry.getKey().z(), entry.getKey().plugin());
         }
         tickets.clear();
+        }
     }
 
 
@@ -334,7 +349,7 @@ public final class TicketChunkLoads implements ChunkLoads {
 
         @Override public void close() {
             if (!closed.compareAndSet(false, true)) return;
-            if (host.serverThread()) releaseHold(key, ticket, world);
+            if (host.regionThreaded() || host.serverThread()) releaseHold(key, ticket, world);
             else host.runOnServer(() -> releaseHold(key, ticket, world));
         }
 

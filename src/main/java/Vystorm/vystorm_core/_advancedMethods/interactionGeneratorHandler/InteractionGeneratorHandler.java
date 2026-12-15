@@ -22,7 +22,7 @@ public class InteractionGeneratorHandler implements InteractionGeneratorInterfac
             this.owner = owner; this.entity = entity; this.rightClick = rightClick; this.attack = attack;
         }
     }
-    private final Map<UUID, Registration> entries = new HashMap<>();
+    private final Map<UUID, Registration> entries = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
     private void thread() {
         if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("Interaction entities require the server thread");
     }

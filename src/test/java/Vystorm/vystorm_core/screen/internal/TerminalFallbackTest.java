@@ -66,6 +66,7 @@ class TerminalFallbackTest {
         var p = mock(Player.class);
         var packets = mock(ScreenPackets.class);
         when(p.isOnline()).thenReturn(true);
+        when(p.getUniqueId()).thenReturn(UUID.randomUUID());   // the terminal registry is concurrent (Folia): no null keys
         when(owner.isEnabled()).thenReturn(true);
         when(p.getOpenInventory()).thenReturn(mock(org.bukkit.inventory.InventoryView.class));
         var service = new InventoryScreens(owner,packets);

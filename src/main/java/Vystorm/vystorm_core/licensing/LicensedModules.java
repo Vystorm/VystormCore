@@ -40,7 +40,7 @@ public final class LicensedModules {
         Session session = new Session(owner, core, request, status);
         SESSIONS.put(owner, session);
         try {
-            session.watchdog = owner.getServer().getScheduler().runTaskTimer(core, session::tick, 20L, 20L);
+            session.watchdog = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "licensing").timer(20L, 20L, session::tick);
             session.exchange("acquire");
         } catch (RuntimeException failure) {
             session.finish(State.FAILED);
@@ -119,7 +119,7 @@ public final class LicensedModules {
                 RamModuleClassLoader ready = prepared;
                 boolean unavailable = failed;
                 try {
-                    owner.getServer().getScheduler().runTask(core, () -> accept(call, action, reply, ready, unavailable));
+                    Vystorm.vystorm_core.schedule.TaskGroup.of(core, "licensing").now(() -> accept(call, action, reply, ready, unavailable));
                 } catch (RuntimeException stopped) {
                     if (ready != null) ready.close();
                     // A remote acquire/renew may already have succeeded. Its bounded lease expires server-side.

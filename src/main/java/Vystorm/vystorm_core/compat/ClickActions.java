@@ -21,7 +21,7 @@ public final class ClickActions implements Listener {
     private static Plugin owner;
     private record Entry(Plugin provider,Consumer<Player> action,long expires,int uses) {}
     private ClickActions() {}
-    public static void initialize(Plugin core) { owner=core;Bukkit.getPluginManager().registerEvents(new ClickActions(),core);Bukkit.getScheduler().runTaskTimer(core,ClickActions::purge,1200,1200); }
+    public static void initialize(Plugin core) { owner=core;Bukkit.getPluginManager().registerEvents(new ClickActions(),core);Vystorm.vystorm_core.schedule.TaskGroup.of(core,"click-actions").timer(1200,1200,ClickActions::purge); }
     public static void shutdown() { ACTIONS.clear();owner=null; }
     public static ClickEvent callback(Consumer<Player> action,int uses,Duration lifetime) {
         Plugin provider=StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE).walk(frames -> frames

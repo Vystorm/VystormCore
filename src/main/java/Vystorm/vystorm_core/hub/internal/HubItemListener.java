@@ -17,7 +17,7 @@ public final class HubItemListener {
     private final Plugin core;
     private final API api;
     private final HubItem item;
-    private final Set<UUID> pending = new HashSet<>();
+    private final Set<UUID> pending = java.util.concurrent.ConcurrentHashMap.newKeySet();   // Folia: players on many region threads
     HubItemListener(Plugin core, API api) {
         this.core = core;
         this.api = api;
@@ -45,7 +45,7 @@ public final class HubItemListener {
     }
 
     private void later(Player player, Runnable action) {
-        Bukkit.getScheduler().runTask(core, () -> { if (player.isOnline()) action.run(); });
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "hub").entity(player, () -> { if (player.isOnline()) action.run(); });
     }
 
     private boolean screenOwnsClick(Player player) {
@@ -59,7 +59,7 @@ public final class HubItemListener {
     private void open(Player player) {
         UUID id = player.getUniqueId();
         if (!pending.add(id)) return;
-        Bukkit.getScheduler().runTask(core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "hub").entity(player, () -> {
             pending.remove(id);
             if (player.isOnline()) api.gui().hub().open(player, null);
         });
@@ -136,10 +136,11 @@ public final class HubItemListener {
                         (p,v) -> { prefs.setBool(core,p,"hub-item",v); item.sync(p); return null; }),
                 Setting.number("slot", lang.ref("hub.slot"), lang.ref("hub.hint"), 1, 9, 1, p -> (double)item.slot(p)+1,
                         (p,v) -> { prefs.setNumber(core,p,"hub-slot",v-1); item.sync(p); return null; }))));
-        Bukkit.getScheduler().runTaskTimer(core, () -> Bukkit.getOnlinePlayers().forEach(HubChestFallback::poll), 10L, 10L);
+        Vystorm.vystorm_core.schedule.TaskGroup hubTasks = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "hub");
+        hubTasks.timer(10L, 10L, () -> hubTasks.eachPlayer(HubChestFallback::poll));
         // Creative inventory packets can replace a stack without a normal pickup/place gesture.
-        Bukkit.getScheduler().runTaskTimer(core, () -> Bukkit.getOnlinePlayers().stream()
-                .filter(p -> p.getGameMode() == org.bukkit.GameMode.CREATIVE).forEach(item::sync), 20L, 20L);
+        hubTasks.timer(20L, 20L, () -> hubTasks.eachPlayer(p -> {
+            if (p.getGameMode() == org.bukkit.GameMode.CREATIVE) item.sync(p); }));
         HubPack.register(core, api);
     }
 }

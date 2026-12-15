@@ -69,7 +69,7 @@ public final class PlaceholderRuntime implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPluginDisable(PluginDisableEvent event) {
         if (event.getPlugin() == core || !core.isEnabled()) return;
-        try { core.getServer().getScheduler().runTask(core, this::refresh); }
+        try { Vystorm.vystorm_core.schedule.TaskGroup.of(core, "placeholders").now(this::refresh); }
         catch (RuntimeException stopping) { /* the server is shutting down; Core's own disable disconnects */ }
     }
 

@@ -56,7 +56,7 @@ public final class HubScreen implements InventoryHolder, HubCanvas {
         if (cell == null || cell.click() == null) return;
         var type = right ? ClickType.RIGHT : ClickType.LEFT;
         // A provider can open a different inventory. Leave the screen input callback before handing over.
-        player.getServer().getScheduler().runTask(main.getPlugin(), () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(main.getPlugin(), "hub").entity(player, () -> {
             if (live() && screen && bodyCells[index] == cell) click(cell,type);
         });
     }
@@ -102,7 +102,7 @@ public final class HubScreen implements InventoryHolder, HubCanvas {
     public void clickDockPin() {
         if (!live() || dockPin == null) return;
         String tab = selected;
-        player.getServer().getScheduler().runTask(main.getPlugin(), () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(main.getPlugin(), "hub").entity(player, () -> {
             if (!live() || !tab.equals(selected)) return;
             Vystorm.vystorm_core.screen.internal.DockRuntime.toggleLinked(player, tab);
             refresh(false);

@@ -30,8 +30,8 @@ public final class VisitEngine implements VisitService {
     private final WorldLookup worlds;
     private final VisitSnapshotStore store;
     private final Map<UUID, VisitImpl> visits = new ConcurrentHashMap<>();
-    private final Set<UUID> ownTeleports = new HashSet<>();
-    private final Map<UUID, Long> lastEntry = new HashMap<>();
+    private final Set<UUID> ownTeleports = java.util.concurrent.ConcurrentHashMap.newKeySet();   // Folia: players on many region threads
+    private final Map<UUID, Long> lastEntry = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
     private final VisitRecovery recovery;
     private final VisitVisibility visibility;
     private final ExecutorService snapshotWrites;

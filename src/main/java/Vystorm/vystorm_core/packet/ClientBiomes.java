@@ -28,11 +28,12 @@ public final class ClientBiomes {
     static final Set<String> VERIFIED_VERSIONS = Set.of("26.2", "26.3", "26.4");
     private static final Map<UUID, View> VIEWS = new HashMap<>();
     private static BukkitTask task;
+    private static volatile Plugin core;
     private static int cursor;
     private ClientBiomes() {}
     public static boolean supported() { return VERIFIED_VERSIONS.contains(Vystorm.vystorm_core.compat.PlatformCompat.getMinecraftVersion()) && BiomePackets.available(); }
     /** Start a view, or retain the identical existing view. One owner per player. Returns false on unsupported runtime. */
-    public static boolean snow(Plugin owner, Player viewer, Set<String> excludedBiomes) {
+    public static synchronized boolean snow(Plugin owner, Player viewer, Set<String> excludedBiomes) {
         thread(); Objects.requireNonNull(owner); Objects.requireNonNull(viewer);
         Set<String> excluded = Set.copyOf(excludedBiomes);
         if (!supported() || !owner.isEnabled() || !viewer.isOnline()) return false;
@@ -48,11 +49,11 @@ public final class ClientBiomes {
     /** Replace a spatial overlay (<=4096 four-block-aligned quart cells, <=16 chunks).
      * Composes over snow views, takes destination biome keys, never edits server biomes.
      * Vanilla quart resolution/blending can tint adjacent blocks. @since 0.36.0 */
-    public static boolean project(Plugin owner, Player viewer, Map<BlockPosition, NamespacedKey> cells) {
+    public static synchronized boolean project(Plugin owner, Player viewer, Map<BlockPosition, NamespacedKey> cells) {
         thread(); return ProjectedBiomes.replace(owner, viewer, cells);
     }
     /** Restore the snowy base view if present, otherwise real biomes. @since 0.36.0 */
-    public static void clearProjection(Plugin owner, Player viewer) {
+    public static synchronized void clearProjection(Plugin owner, Player viewer) {
         thread(); ProjectedBiomes.clear(owner, viewer);
     }
     static void sendBase(Player viewer, Collection<Chunk> chunks, BiomePackets fallback,
@@ -62,62 +63,79 @@ public final class ClientBiomes {
         (snow ? base.adapter : fallback).send(viewer, chunks, snow, cells);
     }
     /** Restore current real biome data to the viewer and release the view. */
-    public static void clear(Plugin owner, Player viewer) {
+    public static synchronized void clear(Plugin owner, Player viewer) {
         thread(); View view = VIEWS.get(viewer.getUniqueId());
         if (view != null && view.owner == owner) { VIEWS.remove(viewer.getUniqueId()); view.restore(); }
     }
-    public static void release(Plugin owner) {
+    public static synchronized void release(Plugin owner) {
         thread(); ProjectedBiomes.release(owner); for (View view : List.copyOf(VIEWS.values())) if (view.owner == owner) clear(owner, view.player);
     }
-    public static void shutdown() {
+    public static synchronized void shutdown() {
         thread(); ProjectedBiomes.shutdown(); for (View view : List.copyOf(VIEWS.values())) clear(view.owner, view.player);
         if (task != null) { task.cancel(); task = null; }
     }
     /** Core lifecycle wiring; starts one shared budgeted sender. */
     public static void initialize(Plugin core) {
         thread(); if (task != null) return;
+        ClientBiomes.core = core;
         if (!supported()) core.getLogger().info("Client-only biome effects unavailable: the packet codec is verified only for 26.2 to 26.4.");
         Bukkit.getPluginManager().registerEvents(new Listener() {
-            @EventHandler public void quit(PlayerQuitEvent e) { VIEWS.remove(e.getPlayer().getUniqueId()); ProjectedBiomes.forget(e.getPlayer()); }
-            @EventHandler public void world(PlayerChangedWorldEvent e) { VIEWS.remove(e.getPlayer().getUniqueId()); ProjectedBiomes.forget(e.getPlayer()); }
-            @EventHandler(priority=EventPriority.MONITOR) public void respawn(PlayerRespawnEvent e) { VIEWS.remove(e.getPlayer().getUniqueId()); ProjectedBiomes.forget(e.getPlayer()); }
+            @EventHandler public void quit(PlayerQuitEvent e) { synchronized (ClientBiomes.class) { VIEWS.remove(e.getPlayer().getUniqueId()); ProjectedBiomes.forget(e.getPlayer()); } }
+            @EventHandler public void world(PlayerChangedWorldEvent e) { synchronized (ClientBiomes.class) { VIEWS.remove(e.getPlayer().getUniqueId()); ProjectedBiomes.forget(e.getPlayer()); } }
+            @EventHandler(priority=EventPriority.MONITOR) public void respawn(PlayerRespawnEvent e) { synchronized (ClientBiomes.class) { VIEWS.remove(e.getPlayer().getUniqueId()); ProjectedBiomes.forget(e.getPlayer()); } }
             @EventHandler public void loaded(Vystorm.vystorm_core.compat.ClientEvents.Loaded e) {
+                if (VIEWS.isEmpty() && ProjectedBiomes.idle()) return;   // every chunk of every player: no lock while nothing is shown
+                synchronized (ClientBiomes.class) {
                 ProjectedBiomes.loaded(e.getPlayer(), e.getWorld().getUID(), Vystorm.vystorm_core.compat.PlatformCompat.getChunkKey(e.getChunk()));
                 View view = VIEWS.get(e.getPlayer().getUniqueId());
                 if (view != null && view.world.equals(e.getWorld().getUID())) view.pending.add(Vystorm.vystorm_core.compat.PlatformCompat.getChunkKey(e.getChunk()));
+                }
             }
         }, core);
-        task = Bukkit.getScheduler().runTaskTimer(core, ClientBiomes::tick, 1, 1);
+        task = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "client-biomes").timer(1, 1, ClientBiomes::tick);
     }
-    private static void tick() {
+    private static synchronized void tick() {
+        if (core != null && Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded()) { tickRegions(); return; }
         ProjectedBiomes.tick();
         int budget = 64;
         List<View> current = new ArrayList<>(VIEWS.values());
         if (!current.isEmpty()) { Collections.rotate(current, -(cursor % current.size())); cursor = (cursor + 8) % current.size(); }
-        for (View view : current) {
-            if (!view.owner.isEnabled()) { clear(view.owner, view.player); continue; }
-            if (!view.player.isOnline() || !view.world.equals(view.player.getWorld().getUID())) { VIEWS.remove(view.player.getUniqueId()); continue; }
-            // A bounded periodic refresh also repairs biome updates from other providers.
-            // A bounded periodic refresh also repairs biome updates from other providers. While a player changes world
-            // or leaves, Paper has no chunk loader for them and the sent-chunk queries throw: skip them this tick.
-            if (++view.ticks % 200 == 0) view.pending.addAll(sentKeys(view.player));
-            if (budget <= 0) continue;
-            List<Chunk> batch = new ArrayList<>();
-            Iterator<Long> it = view.pending.iterator();
-            while (it.hasNext() && batch.size() < Math.min(8, budget)) {
-                long key = it.next(); it.remove();
-                int x = (int) key, z = (int)(key >> 32);
-                if (sent(view.player, key) && view.player.getWorld().isChunkLoaded(x,z)) batch.add(view.player.getWorld().getChunkAt(x,z));
-            }
-            if (!batch.isEmpty()) {
-                try { sendComposed(view.adapter, view.player, batch, true); }
-                catch (ReflectiveOperationException | RuntimeException failure) {
-                    ProviderFailures.report("ClientBiomes", view.owner.getName(), "send", failure);
-                    clear(view.owner, view.player);
-                }
-                budget -= batch.size();
-            }
+        for (View view : current) budget -= tickOne(view, budget);
+    }
+
+    /**
+     * Folia: this timer runs on the global region thread; each view reads its player's chunks on his own thread, under
+     * this class's lock, with its own share of 8 chunks per tick.
+     */
+    private static void tickRegions() {
+        var tasks = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "client-biomes");
+        java.util.function.BiConsumer<Player, Runnable> perPlayer = (player, work) -> tasks.runFor(player, () -> { synchronized (ClientBiomes.class) { work.run(); } });
+        ProjectedBiomes.tick(perPlayer);
+        for (View view : List.copyOf(VIEWS.values())) perPlayer.accept(view.player, () -> { if (VIEWS.get(view.player.getUniqueId()) == view) tickOne(view, 8); });
+    }
+
+    /** One view's work of this tick within {@code budget} chunks; returns how many it sent. */
+    private static int tickOne(View view, int budget) {
+        if (!view.owner.isEnabled()) { clear(view.owner, view.player); return 0; }
+        if (!view.player.isOnline() || !view.world.equals(view.player.getWorld().getUID())) { VIEWS.remove(view.player.getUniqueId()); return 0; }
+        // A bounded periodic refresh also repairs biome updates from other providers. While a player changes world
+        // or leaves, Paper has no chunk loader for them and the sent-chunk queries throw: skip them this tick.
+        if (++view.ticks % 200 == 0) view.pending.addAll(sentKeys(view.player));
+        if (budget <= 0) return 0;
+        List<Chunk> batch = new ArrayList<>();
+        Iterator<Long> it = view.pending.iterator();
+        while (it.hasNext() && batch.size() < Math.min(8, budget)) {
+            long key = it.next(); it.remove();
+            int x = (int) key, z = (int)(key >> 32);
+            if (sent(view.player, key) && view.player.getWorld().isChunkLoaded(x,z)) batch.add(view.player.getWorld().getChunkAt(x,z));
         }
+        if (batch.isEmpty()) return 0;
+        try { sendComposed(view.adapter, view.player, batch, true); }
+        catch (ReflectiveOperationException | RuntimeException failure) {
+            ProviderFailures.report("ClientBiomes", view.owner.getName(), "send", failure);
+            clear(view.owner, view.player);
+        }
+        return batch.size();
     }
     private static void sendComposed(BiomePackets adapter, Player player, Collection<Chunk> chunks, boolean snowy)
             throws ReflectiveOperationException {

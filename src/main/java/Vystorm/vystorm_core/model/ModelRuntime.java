@@ -57,8 +57,17 @@ public final class ModelRuntime {
     private volatile ModelRenderer renderer;
     private final Host host;
     private final boolean shows;
-    private final Map<UUID, ModelInstance> instances = new LinkedHashMap<>();
-    private long tick;
+    // Folia (0.88.0): mobs get and lose models on many region threads
+    private final Map<UUID, ModelInstance> instances = new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile long tick;
+    /** Folia: runs one model's tick on the thread that owns its mob; null: every model ticks in {@link #tick()}. */
+    private volatile MobTasks onMobThread;
+
+    /** Runs {@code work} on the thread that owns the mob, or {@code retired} when the mob is gone first. */
+    @FunctionalInterface
+    public interface MobTasks { void run(LivingEntity mob, Runnable work, Runnable retired); }
+
+    public void mobThreads(MobTasks handOver) { this.onMobThread = handOver; }
     private BiConsumer<String, Throwable> log = (m, e) -> {};
     private java.util.function.Consumer<ModelInstance> detachedHook = i -> {};
 
@@ -136,12 +145,30 @@ public final class ModelRuntime {
 
     public void tick() {
         tick++;
+        MobTasks own = onMobThread;
         for (ModelInstance instance : instances()) {
-            try { tick(instance); }
-            catch (RuntimeException | LinkageError failure) {
-                log.accept("Model " + instance.modelId() + " failed and was removed", failure);
-                remove(instance);
+            if (own != null) {
+                // Folia: this timer runs on the global region thread; the mob and its bones belong to its region
+                if (instance.tickQueued) continue;
+                instance.tickQueued = true;
+                own.run(instance.hitbox(), () -> {
+                    instance.tickQueued = false;
+                    if (!instance.removed && instances.get(instance.hitbox().getUniqueId()) == instance) tickSafely(instance);
+                }, () -> {   // the mob is gone: the model goes too
+                    instance.tickQueued = false;
+                    if (!instance.removed) remove(instance);
+                });
+                continue;
             }
+            tickSafely(instance);
+        }
+    }
+
+    private void tickSafely(ModelInstance instance) {
+        try { tick(instance); }
+        catch (RuntimeException | LinkageError failure) {
+            log.accept("Model " + instance.modelId() + " failed and was removed", failure);
+            remove(instance);
         }
     }
 

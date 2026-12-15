@@ -31,14 +31,14 @@ public final class RoutineMessages {
     public static final String FREQUENCY_15_SECONDS = "15s";
     public static final String FREQUENCY_60_SECONDS = "60s";
     private static final String PREF_FREQUENCY = "routine-notification-frequency";
-    private static RoutineMessages active;
+    private static volatile RoutineMessages active;
 
     private final Plugin core;
     private final API api;
-    private final Map<UUID, PlayerQueue> queues = new HashMap<>();
+    private final Map<UUID, PlayerQueue> queues = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
     private final TaskGroup tasks;
     private final Listener listener;
-    private boolean stopped;
+    private volatile boolean stopped;
 
     private static final class PlayerQueue {
         final RoutineQueue buffer = new RoutineQueue();
@@ -114,7 +114,7 @@ public final class RoutineMessages {
                 lang.ref("notifications.preference.section-description"), java.util.List.of(frequency)));
     }
 
-    private void enqueue(Plugin provider, Player viewer, Component message) {
+    private synchronized void enqueue(Plugin provider, Player viewer, Component message) {
         String frequency = frequency(core, viewer);
         long delay = delayFor(frequency);
         UUID id = viewer.getUniqueId();
@@ -134,7 +134,7 @@ public final class RoutineMessages {
         current.buffer.add(provider, message);
     }
 
-    private void frequencyChanged(Player player, String value) {
+    private synchronized void frequencyChanged(Player player, String value) {
         UUID id = player.getUniqueId();
         PlayerQueue current = queues.get(id);
         if (current == null) return;
@@ -149,26 +149,33 @@ public final class RoutineMessages {
     private void drainDue() {
         if (stopped || !core.isEnabled()) return;
         long now = System.currentTimeMillis();
-        Iterator<Map.Entry<UUID, PlayerQueue>> iterator = queues.entrySet().iterator();
-        while (iterator.hasNext()) {
-            var entry = iterator.next();
-            Player player = Bukkit.getPlayer(entry.getKey());
-            if (player == null || !player.isOnline()) { iterator.remove(); continue; }
-            PlayerQueue queue = entry.getValue();
-            removeDisabledProviders(queue);
-            if (queue.buffer.isEmpty()) { iterator.remove(); continue; }
-            long currentDelay = delayFor(frequency(core, player));
-            if (currentDelay == 0) {
-                iterator.remove();
-                deliver(player, queue.buffer.drain());
-            } else if (currentDelay != queue.delayMillis) {
-                queue.delayMillis = currentDelay;
-                queue.dueAtMillis = now + currentDelay;
-            } else if (now >= queue.dueAtMillis) {
-                iterator.remove();
-                deliver(player, queue.buffer.drain());
-            }
+        for (UUID id : java.util.List.copyOf(queues.keySet())) {
+            Player player = Bukkit.getPlayer(id);
+            if (player == null || !player.isOnline()) { queues.remove(id); continue; }
+            // Folia: the player's setting and language are read on his own thread (inline on Paper)
+            tasks.runFor(player, () -> {
+                RoutineQueue.Snapshot due = takeDue(id, player, now);
+                if (due != null) deliver(player, due);
+            });
         }
+    }
+
+    /** The player's messages when they are due now, or null; the lock covers the queue only, not the sending. */
+    private synchronized RoutineQueue.Snapshot takeDue(UUID id, Player player, long now) {
+        PlayerQueue queue = queues.get(id);
+        if (queue == null || stopped) return null;
+        removeDisabledProviders(queue);
+        if (queue.buffer.isEmpty()) { queues.remove(id, queue); return null; }
+        long currentDelay = delayFor(frequency(core, player));
+        if (currentDelay == 0 || currentDelay == queue.delayMillis && now >= queue.dueAtMillis) {
+            queues.remove(id, queue);
+            return queue.buffer.drain();
+        }
+        if (currentDelay != queue.delayMillis) {
+            queue.delayMillis = currentDelay;
+            queue.dueAtMillis = now + currentDelay;
+        }
+        return null;
     }
 
     private void removeDisabledProviders(PlayerQueue queue) {
@@ -195,7 +202,7 @@ public final class RoutineMessages {
         if (snapshot.omitted() > 0) Vystorm.vystorm_core.compat.PlatformCompat.sendMessage(viewer, lang.component(viewer, "notifications.routine-omitted", "count", snapshot.omitted()));
     }
 
-    private void releaseInternal(Plugin provider) {
+    private synchronized void releaseInternal(Plugin provider) {
         for (PlayerQueue queue : queues.values()) {
             queue.buffer.remove(provider);
             if (queue.buffer.isEmpty()) queue.dueAtMillis = 0;
@@ -203,7 +210,7 @@ public final class RoutineMessages {
         queues.values().removeIf(queue -> queue.buffer.isEmpty());
     }
 
-    private void stopInternal() {
+    private synchronized void stopInternal() {
         if (stopped) return;
         stopped = true;
         queues.clear();

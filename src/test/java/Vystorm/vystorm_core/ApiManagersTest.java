@@ -112,7 +112,8 @@ class ApiManagersTest {
             new NewManager<>("mobs", API::mobs, API::overrideMobHandler, () -> new MobsInterface() {}),
             new NewManager<>("runtime", API::runtime, API::overrideRuntimeHandler, () -> new RuntimeInterface() {}),
             new NewManager<>("placeholders", API::placeholders, API::overridePlaceholderHandler, () -> new Vystorm.vystorm_core._advancedMethods.placeholderHandler.PlaceholderInterface() {}),
-            new NewManager<>("blocks", API::blocks, API::overrideBlocksHandler, () -> new Vystorm.vystorm_core.blocks.BlockWritesInterface() {}));
+            new NewManager<>("blocks", API::blocks, API::overrideBlocksHandler, () -> new Vystorm.vystorm_core.blocks.BlockWritesInterface() {}),
+            new NewManager<>("assistant", API::assistant, API::overrideAssistantHandler, () -> new Vystorm.vystorm_core.assistant.AssistantInterface() {}));
 
     @TestFactory
     Stream<DynamicTest> givenNewManager_whenAccessedAndOverridden_thenDefaultThenReplacementAndNullRejected() {

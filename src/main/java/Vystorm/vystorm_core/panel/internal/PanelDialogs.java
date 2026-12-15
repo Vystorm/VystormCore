@@ -29,7 +29,7 @@ final class PanelDialogs {
     private static final String TABS = "dialog.tabs";
 
     private final PanelHub hub;
-    private final Map<UUID, PanelHub.Session> current = new HashMap<>();
+    private final Map<UUID, PanelHub.Session> current = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
     private Supplier<DialogInterface> api = () -> Vystorm.vystorm_core.main.getApi().dialogs();
     private Plugin owner;
 
@@ -191,7 +191,7 @@ final class PanelDialogs {
     }
 
     /** Spieler, deren letzte Dialog-Aktion per {@code closeAndThen} übergeben hat: {@link #show} zeigt den Dialog nicht neu. */
-    private final java.util.Set<UUID> handedOff = new java.util.HashSet<>();
+    private final java.util.Set<UUID> handedOff = java.util.concurrent.ConcurrentHashMap.newKeySet();   // Folia: players on many region threads
 
     /** True once after an action handed the player over (closeAndThen); used by {@link PanelScreens}. */
     boolean takeHandoff(UUID player) { return handedOff.remove(player); }

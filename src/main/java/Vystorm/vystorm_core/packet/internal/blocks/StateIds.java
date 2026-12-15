@@ -20,7 +20,7 @@ final class StateIds {
     /** 0 unknown, 1 not solid, 2 solid. */
     private byte[] solid = new byte[64];
 
-    int id(BlockData data) {
+    synchronized int id(BlockData data) {   // Folia: sets change on many region threads
         Integer id = ids.get(data);
         if (id != null) return id;
         BlockData copy = data.clone();
@@ -32,11 +32,11 @@ final class StateIds {
     }
 
     /** The shared copy; never hand it to code Core does not own without cloning it. */
-    BlockData data(int id) { return states.get(id); }
+    synchronized BlockData data(int id) { return states.get(id); }
 
-    int size() { return states.size(); }
+    synchronized int size() { return states.size(); }
 
-    boolean solid(int id) {
+    synchronized boolean solid(int id) {
         if (id >= solid.length) solid = Arrays.copyOf(solid, Math.max(id + 1, solid.length * 2));
         byte known = solid[id];
         if (known == 0) {

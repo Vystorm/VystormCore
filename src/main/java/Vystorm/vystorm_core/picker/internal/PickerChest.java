@@ -190,7 +190,7 @@ final class PickerChest {
         ClickType type = event.getClick();
         busy = true;
         // the action may open a dialog or another menu: never from inside the click event
-        Bukkit.getScheduler().runTask(rt.core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(rt.core, "pickers").entity(flow.viewer, () -> {
             busy = false;
             if (!flow.ended && showing()) run(slot, type);
         });
@@ -276,7 +276,7 @@ final class PickerChest {
 
     /** After the prompt: the search text (null = unchanged) and the chest again, one tick later. */
     private void back(String text) {
-        Bukkit.getScheduler().runTask(rt.core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(rt.core, "pickers").entity(flow.viewer, () -> {
             flow.prompting = false;
             if (flow.ended || !flow.viewer.isOnline()) return;
             rt.touch(flow);

@@ -187,4 +187,30 @@ class NetworkRoutingTest {
         assertThrows(FrameException.class, () -> state.apply(Frame.of(FrameType.STATE_SNAPSHOT, new byte[]{0, 0, 0, 5})));
         assertEquals(1, state.playerCount());
     }
+
+    @Test
+    void givenProxyDecidedASwitch_thenOldAndNewServerGetTheSignalAndOthersNot() throws Exception {
+        startHub();
+        ParticipantNode lobby = participant("lobby", Runnable::run);
+        ParticipantNode survival = participant("survival", Runnable::run);
+        ParticipantNode creative = participant("creative", Runnable::run);
+        await(() -> lobby.connected() && survival.connected() && creative.connected());
+        BlockingQueue<String> got = new LinkedBlockingQueue<>();
+        for (ParticipantNode n : List.of(lobby, survival, creative)) {
+            n.subscribe(SwitchSignal.CHANNEL, (from, data) -> got.add(n.serverName() + ":" + SwitchSignal.decode(data).orElseThrow()));
+        }
+        UUID player = UUID.randomUUID();
+        hubNode.playerSwitching(player, "lobby", "survival");
+        List<String> received = new ArrayList<>();
+        for (int i = 0; i < 2; i++) received.add(got.poll(5, TimeUnit.SECONDS));
+        SwitchSignal expected = new SwitchSignal(player, "lobby", "survival");
+        assertTrue(received.contains("lobby:" + expected), received.toString());
+        assertTrue(received.contains("survival:" + expected), received.toString());
+        assertNull(got.poll(300, TimeUnit.MILLISECONDS), "uninvolved servers get nothing");
+        hubNode.playerSwitching(player, "", "creative"); // first connect: only the new server
+        assertEquals("creative:" + new SwitchSignal(player, "", "creative"), got.poll(5, TimeUnit.SECONDS));
+        hubNode.playerSwitching(player, "creative", "creative");
+        assertNull(got.poll(300, TimeUnit.MILLISECONDS), "no signal when the target is the current server");
+        assertThrows(IllegalArgumentException.class, () -> lobby.broadcast(SwitchSignal.CHANNEL, new byte[0]), "plugins cannot forge it");
+    }
 }

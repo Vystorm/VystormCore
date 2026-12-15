@@ -32,6 +32,7 @@ class TerminalSessionTest {
         Fixture(Vystorm.vystorm_core.screen.TerminalCrafting crafting) {
             when(owner.isEnabled()).thenReturn(true);
             when(p.isOnline()).thenReturn(true);
+            when(p.getUniqueId()).thenReturn(java.util.UUID.randomUUID());   // the terminal registry is concurrent (Folia): no null keys
             when(p.getOpenInventory()).thenReturn(view);
             when(view.getTopInventory()).thenReturn(grid);
             when(p.getInventory()).thenReturn(bottom);

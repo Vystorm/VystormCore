@@ -144,6 +144,12 @@ public final class HubRuntime {
 
     public void playerLeft(UUID player) { node.playerLeft(player); }
 
+    /** The proxy is about to move a player ({@code fromServer} empty on the first connect); see {@link SwitchSignal}. */
+    public void playerSwitching(UUID player, String fromServer, String toServer) {
+        if (!validName(toServer) || (fromServer != null && !fromServer.isEmpty() && !validName(fromServer))) return;
+        node.playerSwitching(player, fromServer, toServer);
+    }
+
     private boolean onPairReply(String serverName, String offerId, byte[] publicKey) {
         Pairing.HubSide offer = offers.get(serverName);
         if (offer == null || !offer.offer().offerId().equals(offerId)) return false;

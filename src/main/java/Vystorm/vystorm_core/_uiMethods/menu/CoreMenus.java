@@ -54,7 +54,7 @@ public final class CoreMenus {
         menu.options().copyDefaults(true);
         if (!broken) save(menu, file);
         // Core loads at STARTUP, before the worlds; the level folder is known from the first tick on.
-        org.bukkit.Bukkit.getScheduler().runTask(core, () -> PauseMenuPack.sync(core, menu.getBoolean("pause-menu"), menu.getString("pause-menu-language", "auto")));
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "menus").now(() -> PauseMenuPack.sync(core, menu.getBoolean("pause-menu"), menu.getString("pause-menu-language", "auto")));
         api.settings().register(core, SettingsSection.server("menu", "Vystorm Core", lang.ref("settings.menu.description"), "vystorm_core.admin",
                 List.of(Setting.toggle("pause-menu", lang.ref("settings.menu.pause-menu"),
                         lang.ref("settings.menu.pause-menu-hint"),

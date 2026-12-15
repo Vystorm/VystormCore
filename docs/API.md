@@ -26,6 +26,52 @@ Import the value types from `Vystorm.vystorm_core.quest`. Quest IDs and provider
 - `configure(QuestRules)` sets server-wide limits, rotations and nearby party sharing. `QuestChangeEvent` carries the player, definition and resulting progress or completion. Core emits completion even for a repeatable quest with zero cooldown. Use `overrideQuestHandler(QuestInterface)` to install a replacement.
 - Core registers the `quests` placeholder namespace with `active` and `tracked` values.
 
+## Assistant (0.88.0)
+
+Capability `assistant`. `api.assistant()` is the building block for an assistant plugin (Vystorm Assistant) that lets
+players and admins ask a language model about the server. Plugins describe what the assistant may do and know; Core
+decides what runs. Registering costs nothing: without an assistant plugin nothing is ever called.
+
+- `actions().register(plugin, AssistantAction)`: `AssistantAction.builder(id)` with `title` (for people, may be a
+  `lang.ref`), `description` (plain English for the model), `schema` (JSON object schema of the parameters),
+  `permission` (empty = everyone who may use the assistant), `kind` (`READ`, `CHANGE`, `SUPPORT`), `runs`
+  (`ASKER` default: the asker's thread, the main/global thread for the console; `GLOBAL`; `ASYNC`),
+  `targetsOthers(param, node)` (a call that names another player in `param` needs `node` too) and
+  `executor(call -> AssistantResult)`. The tool name the model sees is `<plugin>__<id>`.
+- `AssistantCall`: `asker()`, `player()`, `language()`, `params()` and the helpers `string`, `number`, `flag`.
+  Parameters come from the model: check them again like user input.
+- `AssistantResult.ok(text)`, `ok(text, data)`, `error(text)`, `withUndo(runnable)`: an undo step shows an Undo
+  button in the audit menu.
+- `knowledge().register(plugin, topic, Supplier<String>)` or `(plugin, topic, Function<CommandSender, String>)`: short
+  help texts (a README section, the commands the asker may use, the settings that matter). Never secrets.
+- `context().register(plugin, AssistantContextProvider)`: name/value lines about the asker right now (his arena, party,
+  listings). Only the asker's own data or public server facts; never other players' private data, addresses, id lists
+  or config secrets.
+- The gate, `call(caller, asker, toolName, params, afterConfirm)`: unknown tools, disabled plugins, missing permissions,
+  parameters that do not fit the schema (required keys, plain types, enums, unknown keys) are `REFUSED` and never
+  run. A `CHANGE` action answers `NEEDS_CONFIRM` at once; Core shows the asker a confirm dialog and chat buttons, runs
+  the action only after his click (permission checked again) and hands the outcome to `afterConfirm` (`CANCELLED`
+  after no or two minutes). `confirm`, `cancel` and `pending` work the same for console askers. Only
+  `toolsFor(asker)` may be offered to the model; a forged call of any other tool is refused here.
+- Audit: every action that ran, was refused or cancelled goes to `plugins/vystorm_core/assistant-audit/audit-<date>.jsonl`
+  (30 days kept; actions only, no questions or answers). `audit().recent(limit)`, `audit().undo(admin, id)` and
+  `audit().open(player)` (the menu, permission `vystorm_core.assistant.audit`, default op).
+- `provide(plugin)` / `provider()`: the installed assistant plugin.
+- For admin support steps: `api.settings().config().find(viewer, plugin, query, limit)` lists editable config values
+  (secrets and hidden keys never), `set(admin, plugin, file, path, value)` saves one value like the editor (checks,
+  backup, history, reload hook); `api.ressource().packs().resend(player)` sends Core's resource pack again.
+
+```java
+var assistant = api.assistant();
+assistant.actions().register(this, AssistantAction.builder("my-stats")
+        .title(lang.ref("assistant.my-stats")).description("Shows the asker's arena wins and losses.")
+        .permission("vystormarena.use")
+        .executor(call -> AssistantResult.ok(stats(call.player().orElseThrow())))
+        .build());
+assistant.knowledge().register(this, "basics", () -> "Arenas are wave fights. Join with /arena join <name>.");
+assistant.context().register(this, asker -> asker instanceof Player p ? Map.of("arena", arenaOf(p)) : Map.of());
+```
+
 ## The managers (0.64.0)
 
 Capability `CoreApi.Capability.MANAGERS` (`managers`, since `0.64.0`).
@@ -2047,6 +2093,7 @@ Capability names are strings in `CoreApi.Capability` (use the constants, e.g. `C
 | `RULE_CLAIMS` | `rule-claims` | 0.73.0 | `api.compat().gameRules().claims()`: `claim`, `release`, `claims`, `all`; `RuleClaim` |
 | `PACK_MERGE` | `pack-merge` | 0.74.0 | `resource-pack.yml merge.*`: Core finds other server packs (server.properties, pushes, pack plugins' zips, `merge.sources`), `/vadmin pack sources`, `/vadmin pack merge` preview, file-by-file merge with report (see "Merging other server packs (0.74.0)") |
 | `PACK_ASK` | `pack-ask` | 0.74.0 | Core asks the admin once per foreign pack before merging it (console, clickable chat, "Resource packs" admin menu, `/vadmin pack merge|leave|later|check <id>`); answers per pack origin in `resource-pack/answers.yml`; `merge.policy ask|merge|leave` |
+| `PACK_FALLBACK` | `pack-fallback` | 0.88.0 | Generic packs per plugin version from vystorm.net when players cannot download the server's pack (self-test, `FAILED_DOWNLOAD` switch, `fallback`/`fallback-base-url` in `resource-pack.yml`, `registerGeneric`, `usesFallback`, `fallbackActive`, `packs export`) |
 | `SCREEN_LAYOUT` | `screen-layout` | 0.74.0 | Screen layout building blocks for panels: scrolling regions, list rows, cards, bars, chips, switches, compact numbers, option chips, footer note (see 18.13) |
 | `PANEL_HEAD` | `panel-head` | 0.74.0 | A player's real skin head as a panel item or icon (`Ui.head`, `Ui.ItemIcon.screenSize`) (see 18.14) |
 | `PANEL_OUTLINED` | `panel-outlined` | 0.74.0 | Outlined buttons and the chosen button of a group (`Ui.Button.outlined()`, `selected(..)`) (see 18.14) |
@@ -2134,6 +2181,9 @@ Capability names are strings in `CoreApi.Capability` (use the constants, e.g. `C
 | `ONBOARDING` | `onboarding` | 0.26.5 | `_uiMethods.tutorial.CoreOnboarding.markFeature` |
 | `ROUTINE_MESSAGES` | `routine-messages` | 0.26.5 | `_uiMethods.notifications.RoutineMessages.send` |
 | `SCREEN_BRIDGE` | `screen-bridge` | 0.87.0 | `screen.MenuBridge`, `api.gui().screens().bridge(plugin, bridge)`: chest menus of plugins without Core as Vystorm Screens (see "Menus of other plugins") |
+| `PLAYER_HANDOFF` | `player-handoff` | 0.88.0 | `CoreApi.handoff()` / `api.database().handoff()` (`handoff.PlayerHandoff`: sections, lock with fencing epoch, load before join, save on autosave/switch/quit, offline read/edit), `api.database().storageMode(type)` (`database.StorageMode` for `storage.type: auto`), proxy switch signal (see section 11) |
+| `REGION_SCHEDULING` | `region-scheduling` | 0.88.0 | `TaskGroup` region, entity and async kinds, Folia's schedulers on Folia; `console(..)`, `command(..)`; `api.tasks().regionThreaded()`, `owns(..)`, `supports(ServerFeature)`, `unsupported(..)`; `api.compat().platform().teleport(..)`; `api.particle().repeat(owner, at, ..)` (see docs/FOLIA.md) |
+| `ASSISTANT` | `assistant` | 0.88.0 | `api.assistant()`: actions, knowledge and context for an assistant plugin, the permission and confirm gate, the audit log; `ConfigEditor.find/set`, `ResourcePacks.resend` (see "Assistant") |
 | `SCREENS` | `screens` | 0.57.0 | `screen.Screens`, `screen.ScreenSpec`, `screen.ScreenLayout`, `screen.ScreenWidget`, `screen.ScreenSession` |
 | `HUD_DOCK` | `hud-dock` | 0.82.0 | `screen.Dock`, `DockTile`, `DockView`, `DockLine`, `DockColor`, `DockTarget`, `DockSide` (HUD dock, see "HUD dock (0.82.0)") |
 | `HUD_WINDOW` | `hud-window` | 0.59.0 | `screen.Huds`, `screen.HudCard` (corner window at the top right from boss bar titles, placed by the Core pack shader; works with shader packs) |
@@ -3209,7 +3259,8 @@ int latest() / String owner()
 ```
 
 A database newer than your highest step → `IllegalStateException`. MySQL commits DDL implicitly: make steps idempotent
-(`IF NOT EXISTS`) or one DDL statement per step.
+(`IF NOT EXISTS`) or one DDL statement per step. Servers that start at the same time migrate one after another (a named lock per
+owner, `GET_LOCK`, since 0.88.0), so each step runs once in a network.
 
 ```java
 API core = CoreApi.api().orElseThrow();
@@ -3242,6 +3293,101 @@ while running are handled by the pool.
 thread – switch to the server thread for Bukkit access (the example above uses `thenAcceptAsync` with Bukkit's async
 scheduler). Pool startup, log lines and the local integration test (`SharedDatabaseIntegrationTest`, only against
 `127.0.0.1`/`localhost`) are described in [TECHNICAL.md](TECHNICAL.md#shared-database).
+
+### 11.1 `storage.type: auto` (0.88.0)
+
+Network-ready plugins default to `storage.type: auto` and ask Core what it means on this server:
+
+```java
+core.database().storageMode(getConfig().getString("storage.type", "auto")).thenAccept(mode -> {
+    switch (mode) {
+        case LOCAL -> useFiles();                    // database.shared is off (or the type names files)
+        case SHARED -> useSharedTables();            // Core's pool is reachable
+        case SHARED_UNAVAILABLE -> keepPlayersLocked(); // wanted but down: never fall back to files (that forks data)
+    }
+});
+```
+
+`database.StorageMode.resolve(type, status)` is the pure rule: `auto`/empty follows `database.shared` (off → `LOCAL`,
+reachable → `SHARED`, failed → `SHARED_UNAVAILABLE`); `mysql`, `mariadb`, `shared`, `network` → `SHARED` or
+`SHARED_UNAVAILABLE`; anything else (`yaml`, `json`, `file` ...) → `LOCAL`. The future completes on Core's init thread
+or the calling thread once Core's connection test is done.
+
+### 11.2 Player hand-off (0.88.0)
+
+Capability `player-handoff`. Player data that follows the player from server to server, like a player data bridge,
+but for plugin data and with fencing. `CoreApi.handoff()` or `api.database().handoff()` (`handoff.PlayerHandoff`,
+never null).
+
+**When it is on.** `active()` is true when `database.shared` is on and reachable, unless `player-handoff.enabled:
+false`. Without a shared database nothing changes: load handlers run with `LoadSource.LOCAL` (data `null`; load your
+own files) and nothing is written. When the database is configured but down, a player's sections are neither loaded nor
+saved (state `UNAVAILABLE`, retried every 5 s): fail closed, never fall back to local files.
+
+**How it works.** One row per player in `vcore_player_lock` (server, `epoch`, lease `until`, state) decides which server
+owns him; times are database time (`NOW()`), never server clocks. Every acquisition increments `epoch` (fencing): every
+write checks the epoch in the same transaction, so a server that lost the player can never overwrite newer data.
+`vcore_player_data` holds one row per player, plugin and section (`schema_version`, Minecraft `data_version`, writer
+stamp, payload).
+
+1. Login (`AsyncPlayerPreLoginEvent`): the server takes the lock. If another server still owns the player, it polls
+   (50 ms, backing off to 500 ms) up to `player-handoff.wait-seconds` (10). An expired lease (crashed server) is taken
+   over once it stayed unchanged for 2 s (an owner that only lost the database saves first). After the wait, `on-timeout: take-over` (default) loads the last save anyway, `deny` refuses the login.
+2. Join: every section's load handler runs at `LOWEST`, before your own join handlers. Rows written by a newer section
+   schema or a newer Minecraft data version, or rows the codec cannot read, are never loaded and never overwritten:
+   the player is held in `RECOVERY` and no section loads (all or nothing).
+3. Dirty sections are saved every `autosave-seconds` (60); the lease (`lease-seconds`, 45) is renewed every third of
+   it. Quit, server switch and stop save every section and release the lock in one transaction.
+4. Proxy switch signal: Core on Velocity (`ServerPreConnectEvent`) or BungeeCord (`ServerConnectEvent`) tells the old
+   server as soon as the target is decided (reserved channel `vystorm:switch`); it saves and releases at once, and the
+   new server starts taking the lock before the player arrives. Without the hub (or with a proxy Core older
+   than 0.88.0) the waiting server marks the lock row as wanted and the owner, polling every 500 ms, hands the player
+   over the same way; a switch then takes about 0.3 to 1 s instead of 0.1 to 0.5 s. If the player is still on the old server 5 s later (the switch failed), it takes him back.
+5. A failed final save writes `plugins/vystorm_core/handoff/recovery/<uuid>-<time>.yml` and is retried every
+   500 ms for up to 5 minutes; when a retry goes through, the file is marked `.restored`. Files are never merged
+   automatically. `/vnet handoff` lists them, `/vnet handoff restore <file>` writes one back while the player is offline.
+6. While a player is not `READY` and at least one section is registered, he is frozen (`freeze-until-ready`): no block
+   breaking or placing, no interaction, no inventory clicks, drops or pickups, no damage taken or dealt, with an action
+   bar hint after 3 s.
+
+```java
+PlayerHandoff handoff = CoreApi.handoff();
+HandoffSection<String> levels = handoff.register(this, "levels", 2, SectionCodec.of(
+        json -> json.getBytes(StandardCharsets.UTF_8),
+        (bytes, schema) -> schema == 1 ? migrateV1(new String(bytes, StandardCharsets.UTF_8)) : new String(bytes, StandardCharsets.UTF_8)));
+levels.onLoad((player, json, source) -> {           // player's thread, before your join handlers
+    if (source == LoadSource.LOCAL) loadFromFiles(player);  // hand-off off: your own storage, as before
+    else cache.put(player.getUniqueId(), json == null ? newPlayer() : parse(json));
+});
+levels.onSave(player -> toJson(cache.get(player.getUniqueId())));   // snapshot on the player's thread; null = keep row
+// whenever the data changes:
+levels.dirty(player);
+
+@Override public void onDisable() {
+    CoreApi.handoff().saveNow(this);   // first! Paper disables plugins before it kicks players on a stop
+    cache.clear();
+}
+```
+
+| Method | Behaviour |
+| --- | --- |
+| `active()` / `serverId()` | on with a reachable shared database; this server's id in the lock table (config `server-id`, else the proxy's name, else a generated id bound to the server folder) |
+| `register(plugin, key, schema, codec)` | once in `onEnable`; key `[a-z0-9_.-]{1,64}`, schema >= 1; players already online get their load call on the next tick |
+| `HandoffSection.onLoad(handler)` / `onSave(snapshot)` / `dirty(player)` | see above; a handler that throws marks that section as not loaded for the player, it is then never saved for him |
+| `state(uuid)` | `OFF`, `OFFLINE`, `LOADING`, `READY`, `HANDED_OFF`, `LOCKED_ELSEWHERE`, `UNAVAILABLE`, `RECOVERY`; only `READY` is written |
+| `whenReady(uuid)` | completes with the settled state; never exceptionally |
+| `offlineRead(uuid, section)` | reads the stored value (any thread, never writes); empty when missing or unreadable here |
+| `offlineEdit(uuid, section, edit)` | takes the lock briefly, applies `edit`, writes with fencing; `ONLINE` while the player is online anywhere (nothing written), `NOT_ACTIVE` without hand-off |
+| `saveNow(plugin)` | saves this plugin's sections for all owned players now (blocking, at most 10 s); call it first in `onDisable` |
+
+`SectionCodec`: `encode(value)`, `decode(bytes, storedSchema)`; `SectionCodec.bytes()`, `text()`, `of(encode, decode)`.
+Codecs must be pure (they also run on database threads). Items in a section: use
+`api.compat().storage()` item bytes, which carry the Minecraft data version, and keep one Minecraft version per network
+(mixed only during rolling upgrades; `player-handoff.min-writer-data-version` stops older servers from writing).
+
+Rules: never write a section's data anywhere else while hand-off is active; no write outside `onSave`, `saveNow` and
+`offlineEdit`. Changes on a crashed server since its last autosave are lost (`LoadSource.TAKEN_OVER` tells you).
+Vanilla data (inventory, ender chest, XP ...) is not synced by this service yet.
 
 ---
 
@@ -3983,6 +4129,7 @@ Plugins never assign CustomModelData numbers by hand. Capability: `RESOURCE_PACK
 | `static UUID packId()` (0.73.1) | Core's pack id; statuses of other ids are not Core's |
 | `static boolean exclusive()` (0.73.1) | `resource-pack.yml exclusive`: true = Core's send removes all other server packs first |
 | `static List<String> minecraftFiles()` (0.73.1) | Files of Core's pack under `assets/minecraft/` (also in overlay folders) as `path (module)`: vanilla files another server pack must not replace |
+| `static boolean registerGeneric(Plugin owner)`, `usesFallback(Player)`, `fallbackActive()` (0.88.0) | Generic packs from vystorm.net, see below |
 
 Core-internal members (not public API): `initialize()`, `shutdown()`, `ResourcePacks.Settings`, `PackBuilder`.
 
@@ -4005,6 +4152,67 @@ id, and the client replaces only that pack (checked in the 26.2 and 26.3 client 
 - Order: a pack added later sits above earlier ones. For the same file path the top pack wins; different paths
   coexist. Do not ship the files of `minecraftFiles()` (Core's `text.vsh` core shader and its 26.3 overlay copy, the
   white boss bar sprites): screens and the HUD window need Core's versions.
+
+#### Generic packs from vystorm.net (0.88.0)
+
+Some hosts (often free ones) filter plain HTTP on the game port: the client then reports `FAILED_DOWNLOAD` for
+`http://<host>:<port>/vystorm-pack-<sha1>.zip` although the server serves it. Since 0.88.0 Core has a fallback
+(`resource-pack.yml fallback: vystorm-net`, default; `fallback: off` switches it off; `fallback-base-url`, default
+`https://vystorm.net/packs`). `public-url` always wins: with it there is no fallback.
+
+- **Self-test:** after a new pack is published in `game-port` or `own-port` mode, Core sends HEAD to
+  `127.0.0.1:<port>` and, when `http.public-host` or `server-ip` is set, to that address (3 s each, off-thread) and logs
+  the result. The start line names the real address (`http.public-host`, else `server-ip`); without either, Core logs
+  the first URL it sends (the address that player joined with).
+- **Switch:** a `FAILED_DOWNLOAD`/`INVALID_URL` of Core's pack switches only that player: he gets the generic packs at
+  once, without a relog, and again after a rejoin (until a restart). Everyone switches for this run when the self-test
+  fails, or when `fallback-everyone-after` (default 2) different players fail within `fallback-everyone-minutes`
+  (default 10); `1` = the first failure switches everyone, `0` = only a failed self-test does. Players who already
+  loaded the server's own pack in this run keep it. One console line per switch with the reason; the line for
+  `FAILED_DOWNLOAD` explains the likely cause per mode (game port filtered / own port closed / `public-url` wrong /
+  generic pack not reachable). `/vadmin pack` shows the hosting mode, the self-test result and time, the fallback state
+  (off / not used / ready / per player with names / everyone with reason and time), the base URL and what fallback
+  players do without.
+- **Generic packs** are fixed per plugin and version, the same bytes on every server and Java version (no server
+  settings, stored zip entries, generated pictures written by Core itself), so vystorm.net can host them at
+  `<base>/<plugin>/<version>/<sha1>.zip`. Core sends several packs at once (one push per pack, clients since 1.20.3):
+  - `vystorm_core`: screen shaders with their 26.3/26.4 overlays, pointer, HUD and dock glyphs, menu item. It uses
+    Core's pack id, so its status is the player's `PackState`.
+  - `vystorm_core-chat`: the chat look (its own GUI shader), only where the chat look module is registered.
+  - one pack per plugin whose jar has a `vystorm-pack/` folder, registered with `registerGeneric(plugin)`.
+- **What fallback players miss:** modules without a generic pack (the `resource-pack/include/` folder, packs merged in
+  from other sources, custom item and mob content, block looks, any module registered with `register(...)` from
+  server data). Core logs the list. For such a player `hasRequiredAssets` is `false` for those modules, so plugins take
+  their way without the pack, exactly as for a player without Core's pack.
+
+| Method (`api.ressource().packs()`) | Notes |
+| --- | --- |
+| `boolean registerGeneric(Plugin owner)` | Registers the `vystorm-pack/` folder of the plugin's jar (paths as in a pack, e.g. `vystorm-pack/assets/myplugin/font/icons.json`) as module `generic-<plugin>`. Allowed: own namespaces, plus fonts and atlases under `minecraft` (the client joins those across packs). Not allowed: overlays and other `minecraft` files (they belong to Core's pack). `false` when there is no folder or a rule is broken (logged). Server thread. |
+| `boolean usesFallback(Player player)` | The player got the generic packs instead of the server's own pack |
+| `boolean fallbackActive()` | Core switched everyone who has not loaded the server's pack to the generic packs in this run (failed self-test or `fallback-everyone-after` players); a single player's switch shows only in `usesFallback` |
+
+Capability: `PACK_FALLBACK` (`pack-fallback`).
+
+**Making the packs at release** (`packs export`, no server needed; the Paper API and Adventure must be on the
+classpath, Core's screen classes name Bukkit types):
+
+```
+java -cp "Vystorm_Core.jar;paper-api.jar;adventure-api.jar;adventure-key.jar;examination-api.jar;examination-string.jar;option.jar" \
+     Vystorm.vystorm_core.pack.PackExport packs export --out <dir> <plugin.jar>...
+```
+
+It writes `<dir>/<plugin>/<version>/<sha1>.zip` and one JSON line per pack (`plugin`, `version`, `sha1`, `size`,
+`path`; `none` for a jar without generic pack). In the Core repository: `./gradlew exportGenericPack`
+(`-PpackJars=a.jar;b.jar`, `-PpackOut=<dir>`).
+
+**Checking a pack address like the client** (`packs check-url`, same classpath): asks the URL with the client's GET
+and headers (`User-Agent: Minecraft Java/<version>`, no cookies), checks status, content type, size and SHA-1, and
+names a Cloudflare refusal or challenge page; `--curl` prints the same request as a curl line. Details and the curl
+line for vystorm.net: docs/TECHNICAL.md, "Generic resource packs".
+
+```
+java -cp "<same classpath>" Vystorm.vystorm_core.pack.PackExport packs check-url <url> [--minecraft 26.3] [--sha1 <sha1>] [--curl]
+```
 
 #### Merging other server packs (0.74.0)
 
@@ -5117,6 +5325,17 @@ TaskGroup ai = TaskGroup.of(this, "ai");
 ai.timer(20L, 20L, this::tickDirectors);
 // onDisable: ai.close();
 ```
+
+**Threads and Folia (0.88.0, capability `region-scheduling`).** On Paper, Purpur and Spigot every kind below runs on the one main thread (async: off it), exactly as before. On Folia Core uses Folia's schedulers instead of the Bukkit scheduler, which does not exist there:
+
+| Method | Folia thread | Use it for |
+|---|---|---|
+| `now`, `later`, `timer` | global region thread | plugin-wide bookkeeping, world time/weather, console commands; never players, entities or blocks |
+| `region(Location, r)`, `regionLater(Location, delay, r)`, `regionTimer(Location, delay, period, r)`, `region(World, chunkX, chunkZ, r)` | thread owning that chunk | blocks, block entities, particles and entities at a place |
+| `entity(Entity, r)`, `entityLater(Entity, delay, r[, retired])`, `entityTimer(Entity, delay, period, r)` | thread owning the entity (follows it) | inventories, messages built from player state, teleports, anything about one player or mob. Does not run when the entity is gone (`retired` runs instead); returns `null` when Folia already knows it is gone |
+| `async`, `asyncLater`, `asyncTimer` | no tick thread | files, network |
+
+Helpers: `void eachPlayer(Consumer<Player>)` (each online player on his own thread; the replacement for a timer looping over `Bukkit.getOnlinePlayers()`), `boolean runFor(Entity, Runnable)` and `boolean runGlobal(Runnable)` (at once when the current thread owns it, else next tick), `CompletableFuture<T> call(Supplier<T>)` and `call(Entity, Supplier<T>)` (replace `callSyncMethod`), `CompletableFuture<Boolean> console(String)` (a console command on the global thread; on Folia it runs later) and `command(Player, String)` (the player's command on his thread) instead of `Bukkit.dispatchCommand`. Static facts, also on `api.tasks()`: `regionThreaded()`, `ownsGlobal()`, `owns(Location)`, `owns(Entity)`, `supports(String)` with the names in `TaskGroup.ServerFeature` (`runtime-worlds`, `bukkit-scheduler`, `main-thread`, `sync-teleport`, `scoreboards`; all true outside Folia) and `unsupported(plugin, feature, what)` (one console line per plugin, feature and text; returns false). `cancel()`/`close()` stop every kind. On Folia the returned `BukkitTask` is Core's own wrapper: keep and cancel it, but `Bukkit.getScheduler().cancelTask(id)` does not know its id. Guide for plugin authors: `docs/FOLIA.md`.
 
 #### CoreLifecycle and ProviderFailures
 
@@ -6805,6 +7024,8 @@ sub.close(); // also closed automatically when Core stops
 | `sendPlayer(UUID, String)` | asks the proxy to move an online player; `false` after 10 s or on failure |
 | `send` / `sendToPlayer` / `broadcast` | fire-and-forget; dropped silently when not connected or the target is unknown |
 | `subscribe(channel, NetworkListener)` | delivery on the main thread until closed |
+
+Since 0.88.0 the hub also sends Core's player hand-off signal (`vystorm:switch`, reserved) to the old and the new server as soon as the proxy decided a transfer; see section 11.2.
 
 Rules: channels are `"<plugin>:<name>"` in lowercase (`[a-z0-9_.-]{1,32}:[a-z0-9_./-]{1,64}`); `vystorm:*` is reserved and throws `IllegalArgumentException`. Payloads are opaque bytes, at most about 1 MiB per message. Messages are not persisted: a server that is offline at send time does not receive them later. Admin setup and security model: `docs/NETWORK.md`.
 

@@ -183,7 +183,7 @@ final class PackAsk {
                 s.note = "could not be read: " + failure;
                 s.zip = null;
             }
-            if (c.isEnabled()) Bukkit.getScheduler().runTask(c, () -> announce(s));
+            if (c.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(c, "packs").now(() -> announce(s));
         });
     }
 
@@ -201,13 +201,13 @@ final class PackAsk {
         if (!admin(player)) return;
         Plugin c = core;
         if (c == null || !c.isEnabled()) return;
-        Bukkit.getScheduler().runTaskLater(c, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(c, "packs").entityLater(player, 40L, () -> {
             if (!player.isOnline()) return;
             List<PackSources.Source> open = new ArrayList<>(pending());
             open.removeIf(s -> snoozed(s.key));
             if (!open.isEmpty()) Vystorm.vystorm_core.compat.PlatformCompat.sendMessage(player, lang().component(player, "pack.ask.pending-list", "count", open.size())
                     .clickEvent(ClickEvent.runCommand("/vadmin pack menu")));
-        }, 40L);
+        });
     }
 
     // ------------------------------------------------------------------ texts
@@ -392,7 +392,7 @@ final class PackAsk {
                 s.zip = null;
             }
             if (s.status == PackSources.Status.NOT_MERGEABLE) logger().warning("[ResourcePacks] " + s.key + " is not merged: " + s.note);
-            if (c.isEnabled()) Bukkit.getScheduler().runTask(c, () -> {
+            if (c.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(c, "packs").now(() -> {
                 String language = sender instanceof Player p ? lang().language(p) : consoleLanguage();
                 boolean rcon = sender instanceof org.bukkit.command.RemoteConsoleCommandSender;
                 List<String> lines = new ArrayList<>();
@@ -477,8 +477,8 @@ final class PackAsk {
     }
 
     /** Chest state per viewer: slot -> action. */
-    static final Map<java.util.UUID, Map<Integer, Runnable>> CHEST_ACTIONS = new HashMap<>();
-    static final Map<java.util.UUID, Inventory> CHESTS = new HashMap<>();
+    static final Map<java.util.UUID, Map<Integer, Runnable>> CHEST_ACTIONS = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
+    static final Map<java.util.UUID, Inventory> CHESTS = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
 
     static void chestClick(InventoryClickEvent event) {
         event.setCancelled(true);

@@ -29,7 +29,7 @@ public final class HitboxFlags {
         setData = nms("network.protocol.game.ClientboundSetEntityDataPacket").getConstructor(int.class, List.class);
         send = nms("server.network.ServerCommonPacketListenerImpl").getMethod("send", nms("network.protocol.Packet"));
         connection = nms("server.level.ServerPlayer").getField("connection");
-        playerHandle = Class.forName("org.bukkit.craftbukkit.entity.CraftPlayer").getMethod("getHandle");
+        playerHandle = Vystorm.vystorm_core.compat.internal.RawHandles.method(Class.forName("org.bukkit.craftbukkit.entity.CraftPlayer"));   // Folia: packets from any thread
     }
 
     /** The adapter, or null where this server does not fit (logged once by the caller). */

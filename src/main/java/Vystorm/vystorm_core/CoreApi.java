@@ -219,6 +219,13 @@ public final class CoreApi {
          */
         public static final String PACK_ASK = "pack-ask";
         /**
+         * Generic packs (0.88.0): when players cannot download the server's own pack, Core sends fixed packs per plugin and
+         * version from vystorm.net ({@code resource-pack.yml fallback}, {@code fallback-base-url}); a plugin's pack is the
+         * {@code vystorm-pack/} folder of its jar ({@code api.ressource().packs().registerGeneric(plugin)}),
+         * {@code usesFallback(player)}, {@code fallbackActive()}; {@code PackExport} writes the packs at release. @since 0.88.0
+         */
+        public static final String PACK_FALLBACK = "pack-fallback";
+        /**
          * Screen layout building blocks for panels on Vystorm Screens: {@code Ui.Box.scrollY} as an own scrolling region,
          * {@code Ui.Box.listRow(selected)}, {@code card()}, {@code bar()}, {@code Ui.Text.small()}, {@code code()},
          * {@code Ui.Badge.solid()}, {@code Ui.Toggle.asSwitch()}, {@code Ui.NumberField.compact()},
@@ -481,6 +488,22 @@ public final class CoreApi {
         public static final String MOB_SPAWN_RULES = "mob-spawn-rules";
         /** {@code TaskGroup} forgets one-shot tasks that have run and schedules through the plugin's server. @since 0.26.4 */
         public static final String TASK_GROUP_ONE_SHOTS = "task-group-one-shots";
+        /**
+         * {@code TaskGroup} schedules by region, entity and async and runs on Folia's region schedulers (Bukkit scheduler
+         * elsewhere); {@code api.tasks().regionThreaded()}, {@code owns(..)}, {@code supports(ServerFeature)}. @since 0.88.0
+         */
+        public static final String REGION_SCHEDULING = "region-scheduling";
+        /**
+         * Player data that follows the player across servers: {@link #handoff()} / {@code api.database().handoff()}
+         * (lock with fencing epoch, sections, switch signal from the proxy), {@code api.database().storageMode(type)}
+         * for {@code storage.type: auto}. @since 0.88.0
+         */
+        public static final String PLAYER_HANDOFF = "player-handoff";
+        /**
+         * {@code api.assistant()}: actions, knowledge and context for an assistant plugin, the permission and confirm gate
+         * for model tool calls and the audit log; {@code ConfigEditor.find/set}, {@code ResourcePacks.resend}. @since 0.88.0
+         */
+        public static final String ASSISTANT = "assistant";
         /** {@code mythic.MmoItemsBridge.idOf(ItemStack)}: MMOItems {@code TYPE:ID} of a stack. @since 0.26.4 */
         public static final String MMOITEMS_IDS = "mmoitems-ids";
         /** {@code WebServices.openOrLink(Player, String, String, Component, Runnable)} with its own link label. @since 0.26.4 */
@@ -724,6 +747,10 @@ public final class CoreApi {
         since.put(Capability.INVENTORY_COMBO, "0.77.0");
         since.put(Capability.PANEL_MAP, "0.76.0");
         since.put(Capability.SCREEN_BRIDGE, "0.87.0");
+        since.put(Capability.REGION_SCHEDULING, "0.88.0");
+        since.put(Capability.PLAYER_HANDOFF, "0.88.0");
+        since.put(Capability.PACK_FALLBACK, "0.88.0");
+        since.put(Capability.ASSISTANT, "0.88.0");
         SINCE = Collections.unmodifiableMap(since);
     }
 
@@ -764,6 +791,15 @@ public final class CoreApi {
      */
     public static Vystorm.vystorm_core.network.Network network() {
         return Vystorm.vystorm_core.network.paper.PaperNetwork.network();
+    }
+
+    /**
+     * Player data that follows the player across servers (never null; local no-op without shared database).
+     * See {@link Vystorm.vystorm_core.handoff.PlayerHandoff}.
+     * @since 0.88.0
+     */
+    public static Vystorm.vystorm_core.handoff.PlayerHandoff handoff() {
+        return Vystorm.vystorm_core.handoff.internal.HandoffRuntime.service();
     }
 
     /** The Core plugin, if loaded. */

@@ -50,11 +50,11 @@ final class BukkitVisitEnv implements VisitEnv {
     }
 
     @Override public void nextTick(Runnable task) {
-        if (core.isEnabled()) Bukkit.getScheduler().runTask(core, task);
+        if (core.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "worlds").now(task);
     }
 
     @Override public void later(long ticks, Runnable task) {
-        if (core.isEnabled()) Bukkit.getScheduler().runTaskLater(core, task, ticks);
+        if (core.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "worlds").later(ticks, task);
     }
 
     @Override public void warn(String message) { core.getLogger().warning("[ManagedWorlds] " + message); }
@@ -63,7 +63,7 @@ final class BukkitVisitEnv implements VisitEnv {
         return Vystorm.vystorm_core.compat.PlatformCompat.teleportAsync(player, to, PlayerTeleportEvent.TeleportCause.PLUGIN);
     }
 
-    @Override public boolean teleport(Player player, Location to) { return player.teleport(to, PlayerTeleportEvent.TeleportCause.PLUGIN); }
+    @Override public boolean teleport(Player player, Location to) { return Vystorm.vystorm_core.compat.PlatformCompat.teleport(player, to, PlayerTeleportEvent.TeleportCause.PLUGIN); }
     @Override public Location mainSpawn() { return Bukkit.getWorlds().getFirst().getSpawnLocation(); }
     @Override public World world(String name) { return name == null ? null : Bukkit.getWorld(name); }
     @Override public Player player(UUID id) { return Bukkit.getPlayer(id); }

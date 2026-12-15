@@ -41,11 +41,11 @@ public final class ScreenDialogs implements Vystorm.vystorm_core._uiMethods.dial
         @Override public Float getFloat(String key) { return null; }
     };
     private final Vystorm.vystorm_core._uiMethods.dialog.DialogInterface delegate;
-    private final Map<UUID, ScreenSession> open = new HashMap<>();
+    private final Map<UUID, ScreenSession> open = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
     /** 0.84.0: the tooltip shown in the hint area of a player's open dialog screen (plain text, null = idle line). */
-    private final Map<UUID, String> hints = new HashMap<>();
+    private final Map<UUID, String> hints = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
     /** 0.84.0: the tooltip of the button just clicked; the next dialog keeps showing it when it has the same tooltip (a toggled row). */
-    private final Map<UUID, String> carried = new HashMap<>();
+    private final Map<UUID, String> carried = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
 
     /** 0.85.3: players a dialog was opened for while {@link #opensDuring} runs; null outside of it. */
     private java.util.Set<UUID> openedNow;

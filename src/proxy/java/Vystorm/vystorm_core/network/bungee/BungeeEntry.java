@@ -10,7 +10,9 @@ import net.md_5.bungee.api.config.ServerInfo;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.event.PlayerDisconnectEvent;
 import net.md_5.bungee.api.event.PluginMessageEvent;
+import net.md_5.bungee.api.event.ServerConnectEvent;
 import net.md_5.bungee.api.event.ServerConnectedEvent;
+import net.md_5.bungee.event.EventPriority;
 import net.md_5.bungee.api.plugin.Command;
 import net.md_5.bungee.api.plugin.Listener;
 import net.md_5.bungee.api.plugin.Plugin;
@@ -52,6 +54,19 @@ public final class BungeeEntry extends Plugin implements Listener {
     @EventHandler
     public void onPluginMessage(PluginMessageEvent event) {
         if (ChannelMessage.CHANNEL.equals(event.getTag()) && event.getSender() instanceof ProxiedPlayer) event.setCancelled(true);
+    }
+
+    /**
+     * Player hand-off: once the target is decided (highest priority runs last), the old server saves and releases the
+     * player and the new one starts loading him.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onServerConnect(ServerConnectEvent event) {
+        HubRuntime r = runtime;
+        if (r == null || event.isCancelled() || event.getTarget() == null) return;
+        ProxiedPlayer player = event.getPlayer();
+        String from = player.getServer() == null ? "" : player.getServer().getInfo().getName();
+        r.playerSwitching(player.getUniqueId(), from, event.getTarget().getName());
     }
 
     @EventHandler

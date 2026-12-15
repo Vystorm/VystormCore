@@ -61,7 +61,7 @@ public final class PaperNetwork implements Network, PluginMessageListener {
         this.plugin = plugin;
         this.settings = settings;
         this.log = NetworkLog.of(plugin.getLogger());
-        this.mainThread = task -> { if (plugin.isEnabled()) plugin.getServer().getScheduler().runTask(plugin, task); };
+        this.mainThread = task -> { if (plugin.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(plugin, "network").now(task); };
         this.node = new ParticipantNode(mainThread, log);
     }
 
@@ -217,6 +217,9 @@ public final class PaperNetwork implements Network, PluginMessageListener {
     private void showBroadcast(String text) {
         for (Consumer<String> sink : broadcastSinks) sink.accept(text);
     }
+
+    /** Core services listen on reserved {@code vystorm:*} channels (player hand-off); closed when the network stops. */
+    public void subscribeCore(String channel, NetworkListener listener) { subscribeInternal(channel, listener); }
 
     private void subscribeInternal(String channel, NetworkListener listener) {
         try {

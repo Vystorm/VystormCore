@@ -21,7 +21,8 @@ public final class QuestService implements QuestInterface {
     private static final class WriteFailure extends UncheckedIOException {
         WriteFailure(IOException cause) { super(cause); }
     }
-    private final Map<String,List<Quest>> byType = new HashMap<>();
+    // Folia: read lock-free from every region thread (move events); changed only under the lock
+    private final Map<String,List<Quest>> byType = new java.util.concurrent.ConcurrentHashMap<>();
     private record Receiver(Plugin owner,RewardReceiver receiver) {}
     private final Map<String,Receiver> receivers = new HashMap<>();
     private final Set<UUID> dispatching = new HashSet<>();
@@ -55,9 +56,10 @@ public final class QuestService implements QuestInterface {
     private final BiConsumer<Player,Quest> reward;
     private final Consumer<QuestChangeEvent> events;
     BiPredicate<Player,String> inRegion = (player,region) -> false;
-    Consumer<Runnable> onServerThread = Runnable::run;
+    /** Runs work about a player on the thread that owns him (Folia), at once in tests. */
+    BiConsumer<Player,Runnable> onPlayerThread = (player,task) -> task.run();
     Clock clock = Clock.systemUTC();
-    private QuestRules rules = QuestRules.DEFAULT;
+    private volatile QuestRules rules = QuestRules.DEFAULT;
 
     public QuestService(Path directory, BiConsumer<Player,Quest> reward, Consumer<QuestChangeEvent> events) {
         this(directory, AtomicFilesInterface.DEFAULT, reward, events);
@@ -68,7 +70,7 @@ public final class QuestService implements QuestInterface {
         this.reward = reward;
         this.events = events;
     }
-    public synchronized QuestRules rules() { return rules; }
+    public QuestRules rules() { return rules; }
     public synchronized void configure(QuestRules next) { rules = Objects.requireNonNull(next); }
     public synchronized void registerType(Plugin owner, String type) {
         Objects.requireNonNull(owner);
@@ -95,7 +97,7 @@ public final class QuestService implements QuestInterface {
             }
         }
     }
-    synchronized boolean watches(String type) { return byType.containsKey(type); }
+    boolean watches(String type) { return byType.containsKey(type); }
     public synchronized Collection<Quest> definitions() { return registry.values().stream().map(Entry::quest).toList(); }
 
     private YamlConfiguration data(UUID id) {
@@ -359,10 +361,10 @@ public final class QuestService implements QuestInterface {
         return false;
     }
     public void advance(Player p, String type, String target, int amount) {
-        onServerThread.accept(() -> advanceNow(p,type,target,amount));
+        onPlayerThread.accept(p,() -> advanceNow(p,type,target,amount));
     }
-    synchronized void travel(Player p,String world,double blocks) {
-        if (Double.isFinite(blocks)) advanceNow(p,"travel",world,blocks);
+    void travel(Player p,String world,double blocks) {
+        if (Double.isFinite(blocks)) onPlayerThread.accept(p,() -> advanceNow(p,"travel",world,blocks));
     }
     private synchronized void advanceNow(Player p, String type, String target, double amount) {
         if (type.equals("deliver") || type.equals("collect")) return;

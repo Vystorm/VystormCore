@@ -58,9 +58,9 @@ public final class PickerRuntime implements Listener {
     private static volatile PickerRuntime current;
 
     final Plugin core;
-    private final Map<UUID, PlayerPickFlow> flows = new HashMap<>();
+    private final Map<UUID, PlayerPickFlow> flows = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players pick on their own region threads
     private int tokens;
-    private int timer = -1;
+    private org.bukkit.scheduler.BukkitTask timer;
     private boolean refreshQueued;
     /** World picks (0.71.0): the same one-flow-per-player rule across both kinds. */
     WorldPickRuntime world;
@@ -88,7 +88,7 @@ public final class PickerRuntime implements Listener {
                 .fallback(r::openChest)
                 .build());
         Bukkit.getPluginManager().registerEvents(r, core);
-        r.timer = Bukkit.getScheduler().runTaskTimer(core, r::tick, 20L, 20L).getTaskId();
+        r.timer = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "pickers").timer(20L, 20L, r::tick);
         PanelOpener.closedListener = r::screenClosed;
         PanelOpener.listIcons = r::screenHead;
         Vystorm.vystorm_core.knownplayers.internal.KnownPlayersAdmin.pickCommand = (sender, args) -> PickerAdmin.handle(r, sender, args);
@@ -112,8 +112,8 @@ public final class PickerRuntime implements Listener {
         PanelOpener.listIcons = null;
         Vystorm.vystorm_core.knownplayers.internal.KnownPlayersAdmin.pickCommand = null;
         HandlerList.unregisterAll(r);
-        if (r.timer != -1) {
-            try { Bukkit.getScheduler().cancelTask(r.timer); } catch (RuntimeException ignored) { }
+        if (r.timer != null) {
+            try { r.timer.cancel(); } catch (RuntimeException ignored) { }
         }
     }
 
@@ -401,7 +401,7 @@ public final class PickerRuntime implements Listener {
         }
     }
 
-    void later(Runnable task) { Bukkit.getScheduler().runTaskLater(core, task, RETURN_TICKS); }
+    void later(Runnable task) { Vystorm.vystorm_core.schedule.TaskGroup.of(core, "pickers").later(RETURN_TICKS, task); }
 
     void touch(PlayerPickFlow flow) { flow.lastActivity = System.currentTimeMillis(); }
 
@@ -490,12 +490,14 @@ public final class PickerRuntime implements Listener {
             // Spigot names no reason: a teleport, a quit or a death also close the chest. Decide one tick later,
             // when the quit and death handlers have run; a teleport just before the close is not a Back.
             boolean teleported = System.currentTimeMillis() - flow.teleportedAt < 1000;
-            Bukkit.getScheduler().runTask(core, () -> {
+            // Folia: on the player's thread; after a quit the same check runs as the retired callback (QUIT).
+            Runnable decide = () -> {
                 if (flow.ended) return;
                 PickEnd end = !flow.viewer.isOnline() ? PickEnd.QUIT : teleported || flow.viewer.isDead() ? PickEnd.INTERRUPTED : PickEnd.BACK;
                 end(flow, end, false);
                 if (end == PickEnd.BACK) returnLater(flow, null);
-            });
+            };
+            Vystorm.vystorm_core.schedule.TaskGroup.of(core, "pickers").entityLater(flow.viewer, -1, decide, decide);
             return;
         }
         PickEnd end = endForChest(reasonName);
@@ -559,10 +561,10 @@ public final class PickerRuntime implements Listener {
     private void queueRefresh() {
         if (refreshQueued || flows.isEmpty()) return;
         refreshQueued = true;
-        Bukkit.getScheduler().runTaskLater(core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "pickers").later(20L, () -> {
             refreshQueued = false;
             for (PlayerPickFlow f : List.copyOf(flows.values())) redraw(f);
-        }, 20L);
+        });
     }
 
     void redraw(PlayerPickFlow f) {
@@ -576,7 +578,9 @@ public final class PickerRuntime implements Listener {
 
     private void tick() {
         long now = System.currentTimeMillis();
-        for (PlayerPickFlow f : List.copyOf(flows.values())) if (timedOut(f, now)) end(f, PickEnd.TIMEOUT, true);
+        for (PlayerPickFlow f : List.copyOf(flows.values())) if (timedOut(f, now))
+            // Folia: this timer runs on the global region thread; the pick ends on the player's thread
+            Vystorm.vystorm_core.schedule.TaskGroup.of(core, "pickers").runFor(f.viewer, () -> { if (!f.ended) end(f, PickEnd.TIMEOUT, true); });
     }
 
     // ------------------------------------------------------------------ chest

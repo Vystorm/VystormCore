@@ -22,10 +22,12 @@ final class ManagedGuiRegistry {
     private static final long REPORT_NANOS = 60_000_000_000L;
     /** Last report per plugin, handler and error class ({@link #failure}). */
     private static final Map<String, Long> REPORTED = new java.util.concurrent.ConcurrentHashMap<>();
-    private final Map<Inventory, Session> sessions = new IdentityHashMap<>();
-    private final Map<String, Entry> entries = new LinkedHashMap<>();
-    private final Map<String, Function<Player, String>> reasons = new HashMap<>();
-    private final Map<String, String> requiredPermissions = new HashMap<>();
+    // Folia (0.88.0): menus open and close on the threads of many players; registrations come from plugin enables
+    private final Map<Inventory, Session> sessions = java.util.Collections.synchronizedMap(new IdentityHashMap<>());
+    private final Map<String, Entry> entries = java.util.Collections.synchronizedMap(new LinkedHashMap<>());
+    private List<Entry> entryList() { synchronized (entries) { return List.copyOf(entries.values()); } }
+    private final Map<String, Function<Player, String>> reasons = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, String> requiredPermissions = new java.util.concurrent.ConcurrentHashMap<>();
     private enum AccessState { ALLOWED, DISABLED, MISSING_PERMISSION, PREDICATE_DENIED, PROVIDER_FAILURE }
     private record AccessDecision(AccessState state, String requiredPermission) {
         boolean allowed() { return state == AccessState.ALLOWED; }
@@ -65,7 +67,7 @@ final class ManagedGuiRegistry {
         DebugMessages.mid("[ManagedGuiRegistry] Menu registered: " + id);
     }
     List<String> keys(Player player) {
-        return entries.values().stream().filter(e -> allowed(e, player)).map(Entry::key).toList();
+        return entryList().stream().filter(e -> allowed(e, player)).map(Entry::key).toList();
     }
     private AccessDecision decision(Entry e, Player player) {
         if (!e.owner.isEnabled()) return new AccessDecision(AccessState.DISABLED, null);
@@ -86,7 +88,7 @@ final class ManagedGuiRegistry {
     }
     List<MenuEntryView> entries(Player player) {
         thread();
-        return entries.values().stream().filter(e -> allowed(e, player))
+        return entryList().stream().filter(e -> allowed(e, player))
                 .map(e -> new MenuEntryView(e.key, text(e.title, player), e.icon, e.group, text(e.description, player))).toList();
     }
     void reason(Plugin owner, String key, Function<Player, String> reason) {
@@ -118,7 +120,7 @@ final class ManagedGuiRegistry {
         thread();
         List<MenuAccess> out = new ArrayList<>();
         var lang = Vystorm.vystorm_core.lang.Localization.get().core();
-        for (Entry e : entries.values()) {
+        for (Entry e : entryList()) {
             AccessDecision decision = decision(e, target);
             boolean access = decision.allowed();
             String reason = switch (decision.state()) {
@@ -138,19 +140,19 @@ final class ManagedGuiRegistry {
         return List.copyOf(out);
     }
     List<MenuEntryView> entries(Player player, String group) {
-        return entries.values().stream().filter(e -> e.group.equals(group) && allowed(e, player))
+        return entryList().stream().filter(e -> e.group.equals(group) && allowed(e, player))
                 .map(e -> new MenuEntryView(e.key, text(e.title, player), e.icon, e.group, text(e.description, player))).toList();
     }
 
     /** True while the group has at least one entry the player may open (used by category entries). */
     boolean hasVisible(Player player, String group) {
-        return entries.values().stream().anyMatch(e -> e.group.equals(group) && allowed(e, player));
+        return entryList().stream().anyMatch(e -> e.group.equals(group) && allowed(e, player));
     }
     boolean open(Player player, String key) {
         thread();
         Entry e = entries.get(key.toLowerCase(Locale.ROOT));
         if (e == null && !key.contains(":")) {
-            List<Entry> matches = entries.values().stream().filter(v -> v.key.endsWith(":" + key.toLowerCase(Locale.ROOT))).toList();
+            List<Entry> matches = entryList().stream().filter(v -> v.key.endsWith(":" + key.toLowerCase(Locale.ROOT))).toList();
             if (matches.size() == 1) e = matches.getFirst();
         }
         if (e == null || !allowed(e, player)) return false;
@@ -166,7 +168,7 @@ final class ManagedGuiRegistry {
     void directory(Player player, int requested, String group) {
         thread();
         Objects.requireNonNull(group);
-        List<Entry> visible = entries.values().stream().filter(e -> e.group.equals(group) && allowed(e, player)).toList();
+        List<Entry> visible = entryList().stream().filter(e -> e.group.equals(group) && allowed(e, player)).toList();
         // Reserve space for paging and returning to the main directory.
         final int perPage = 17;
         int pages = Math.max(1, (visible.size() + perPage - 1) / perPage);
@@ -250,11 +252,13 @@ final class ManagedGuiRegistry {
         Session s = sessions.get(inventory);
         if (s == null || s.viewer == null || !s.viewer.equals(e.getPlayer().getUniqueId())) return;
         // Observe the final result after all listeners and Paper's actual open have completed.
-        Bukkit.getScheduler().runTask(s.owner, () -> {
+        Runnable settle = () -> {
             if (sessions.get(inventory) != s || Vystorm.vystorm_core.compat.InventoryCompat.top(e.getPlayer().getOpenInventory()) == inventory) return;
             sessions.remove(inventory);
             try { s.callbacks.discarded(inventory); } catch (Throwable ex) { failure(s, "close", ex); }
-        });
+        };
+        // Folia: on the player's thread; a player who left settles the same way (retired callback).
+        Vystorm.vystorm_core.schedule.TaskGroup.of(s.owner, "gui").entityLater(e.getPlayer(), -1, settle, settle);
     }
     void close(InventoryCloseEvent e) {
         Session s = sessions.get(e.getInventory());
@@ -266,10 +270,11 @@ final class ManagedGuiRegistry {
         if (s.viewer != null && Vystorm.vystorm_core.screen.internal.ChestHandOver.active(e.getInventory())) {
             Inventory inventory = e.getInventory();
             try {
-                Bukkit.getScheduler().runTaskLater(s.owner, () -> {
+                Runnable settle = () -> {
                     if (sessions.get(inventory) != s || shownTo(e.getPlayer(), inventory)) return;
                     closed(s, e);
-                }, 2L);
+                };
+                Vystorm.vystorm_core.schedule.TaskGroup.of(s.owner, "gui").entityLater(e.getPlayer(), 2L, settle, settle);
                 return;
             } catch (RuntimeException noTask) { /* the owner is being disabled: close now */ }
         }
@@ -324,8 +329,10 @@ final class ManagedGuiRegistry {
         }
     }
     void unregister(Plugin owner) {
-        thread(); entries.values().removeIf(e -> { if (e.owner != owner) return false; reasons.remove(e.key); requiredPermissions.remove(e.key); return true; });
-        List<Inventory> owned = sessions.entrySet().stream().filter(e -> e.getValue().owner == owner).map(Map.Entry::getKey).toList();
+        thread();
+        synchronized (entries) { entries.values().removeIf(e -> { if (e.owner != owner) return false; reasons.remove(e.key); requiredPermissions.remove(e.key); return true; }); }
+        List<Inventory> owned;
+        synchronized (sessions) { owned = sessions.entrySet().stream().filter(e -> e.getValue().owner == owner).map(Map.Entry::getKey).toList(); }
         owned.forEach(this::release);
         DebugMessages.mid("[ManagedGuiRegistry] Menus released; owner=" + owner.getName());
     }
@@ -340,5 +347,5 @@ final class ManagedGuiRegistry {
         requiredPermissions.remove(id);
         return true;
     }
-    void clear() { thread(); List.copyOf(sessions.keySet()).forEach(this::release); entries.clear(); reasons.clear(); requiredPermissions.clear(); }
+    void clear() { thread(); List<Inventory> all; synchronized (sessions) { all = List.copyOf(sessions.keySet()); } all.forEach(this::release); entries.clear(); reasons.clear(); requiredPermissions.clear(); }
 }

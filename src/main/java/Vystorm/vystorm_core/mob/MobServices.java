@@ -59,7 +59,7 @@ public final class MobServices {
             ProviderFailures.report("MobServices", event.getEventName(), "fire off-thread",
                     new IllegalStateException("Cancellable event fired off the server thread; cancel/changes are not visible to the caller"));
         Plugin core = main.getPlugin();
-        if (core != null && core.isEnabled()) Bukkit.getScheduler().runTask(core, () -> Bukkit.getPluginManager().callEvent(event));
+        if (core != null && core.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "mobs").now(() -> Bukkit.getPluginManager().callEvent(event));
     }
 
     private static void ensureLifecycle() {

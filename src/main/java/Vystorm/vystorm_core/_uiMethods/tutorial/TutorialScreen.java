@@ -158,7 +158,7 @@ final class TutorialScreen {
         if (gif == null || gif.isBlank() || state.session == null) return;
         int position = state.position;
         MapPlayback.load(core, owner.getName() + ":" + gif, () -> owner.getResource(gif), new ScreenWidget.MapGrid(3, 2), 200)
-                .whenComplete((animation, failure) -> org.bukkit.Bukkit.getScheduler().runTask(core, () -> {
+                .whenComplete((animation, failure) -> Vystorm.vystorm_core.schedule.TaskGroup.of(core, "tutorial").entity(state.session.player(), () -> {
                     if (failure != null || state.position != position || !state.session.isOpen()) return;
                     state.playback = MapPlayback.play(core, state.session, "gif", animation.frames());
                 }));

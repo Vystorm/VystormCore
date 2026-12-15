@@ -347,7 +347,7 @@ final class Registry {
         if (!primaryThread.getAsBoolean()) {
             try {
                 Plugin core = Bukkit.getPluginManager().getPlugin("vystorm_core");
-                if (core != null && core.isEnabled()) { Bukkit.getScheduler().runTask(core, this::refresh); return; }
+                if (core != null && core.isEnabled()) { Vystorm.vystorm_core.schedule.TaskGroup.of(core, "commands").now(this::refresh); return; }
             } catch (RuntimeException | LinkageError ignored) { }
             return;
         }

@@ -28,7 +28,7 @@ import org.bukkit.plugin.Plugin;
  * <p>Preferred access: {@code api.particle().visuals()}.
  */
 public final class Visuals {
-    private static final Map<UUID, List<Session>> VIEWS = new HashMap<>();
+    private static final Map<UUID, List<Session>> VIEWS = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
     static {
         // Quit, world change, respawn: the client block sets are gone; drop the sessions too (no packets).
         ClientBlocksRuntime.onForget(id -> {
@@ -47,7 +47,7 @@ public final class Visuals {
     public static BlockView open(Plugin owner, Player viewer) {
         thread(); Objects.requireNonNull(owner); Objects.requireNonNull(viewer);
         if (!owner.isEnabled() || !viewer.isOnline()) throw new IllegalStateException("Inactive owner or viewer");
-        List<Session> views = VIEWS.computeIfAbsent(viewer.getUniqueId(), id -> new ArrayList<>(1));
+        List<Session> views = VIEWS.computeIfAbsent(viewer.getUniqueId(), id -> new java.util.concurrent.CopyOnWriteArrayList<>());
         views.removeIf(Session::gone);
         for (Session view : views) if (view.owner == owner) throw new IllegalStateException("Viewer already owns a block view");
         ClientBlockSet set;

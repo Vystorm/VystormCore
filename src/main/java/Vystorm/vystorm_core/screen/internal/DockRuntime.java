@@ -40,9 +40,12 @@ public final class DockRuntime implements Listener {
     private final Plugin core;
     private final Predicate<Player> packApplied;
     private final DockModel<Function<Player, DockView>> model;
-    private final Map<UUID, PlayerDock> players = new HashMap<>();
-    private final Set<String> failed = new HashSet<>();
-    private long tick, seenRevision;
+    private final Map<UUID, PlayerDock> players = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
+    private final Set<String> failed = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private volatile long tick;
+    private long seenRevision;
+    /** Hands each player's dock to his thread (Folia); null in tests. */
+    private Vystorm.vystorm_core.schedule.TaskGroup tasks;
     /** Pixel offsets of the right dock (below the status effect icons it moves further down), the left dock. */
     private final int rightTop, leftTop, capacity;
     /** True while the player has a Core screen or panel open: the dock would draw over its buttons. */
@@ -54,7 +57,7 @@ public final class DockRuntime implements Listener {
         Component last;
         final Map<String, DockView> views = new HashMap<>();
         final Map<String, Long> due = new HashMap<>();
-        final Set<String> dirty = new HashSet<>();
+        final Set<String> dirty = java.util.concurrent.ConcurrentHashMap.newKeySet();
         Plugin cardOwner; HudCard card; long cardUntil;
         Plugin targetOwner; DockTarget target; long targetUntil;
         int effectsTop = -1;
@@ -87,7 +90,8 @@ public final class DockRuntime implements Listener {
         };
         instance = new DockRuntime(core, packApplied, store, rightTop, leftTop, capacity);
         Bukkit.getPluginManager().registerEvents(instance, core);
-        Bukkit.getScheduler().runTaskTimer(core, instance::tick, 2L, 2L);
+        instance.tasks = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "dock");
+        instance.tasks.timer(2L, 2L, instance::tick);
     }
 
     /** Hides the dock of a player while the predicate holds (a Core screen/panel is open) and restores it afterwards. */
@@ -263,21 +267,29 @@ public final class DockRuntime implements Listener {
         tick += 2;
         boolean structure = model.revision() != seenRevision;
         seenRevision = model.revision();
+        // Folia: this timer runs on the global region thread; each dock is drawn on its player's thread
+        // (at once on Paper, Purpur and Spigot, where the main thread owns every player)
         for (Player player : Bukkit.getOnlinePlayers()) {
-            PlayerDock dock = players.get(player.getUniqueId());
-            if (dock == null) {
-                if (model.empty()) continue;
-                dock = dock(player);
-            }
-            if (structure) dock.stale = true;
-            if (!visible(player)) { hide(player, dock); dock.last = null; continue; }
-            boolean covered = covered(player);
-            if (covered != dock.covered) { dock.covered = covered; dock.stale = true; }
-            if (covered) { hide(player, dock); dock.last = null; continue; }
-            if (dock.card != null && tick >= dock.cardUntil) { dock.card = null; dock.cardOwner = null; dock.stale = true; }
-            if (dock.target != null && tick >= dock.targetUntil) { dock.target = null; dock.targetOwner = null; dock.stale = true; }
-            render(player, dock);
+            if (tasks == null) tickPlayer(player, structure);
+            else tasks.runFor(player, () -> tickPlayer(player, structure));
         }
+    }
+
+    private void tickPlayer(Player player, boolean structure) {
+        if (!player.isOnline()) return;
+        PlayerDock dock = players.get(player.getUniqueId());
+        if (dock == null) {
+            if (model.empty()) return;
+            dock = dock(player);
+        }
+        if (structure) dock.stale = true;
+        if (!visible(player)) { hide(player, dock); dock.last = null; return; }
+        boolean covered = covered(player);
+        if (covered != dock.covered) { dock.covered = covered; dock.stale = true; }
+        if (covered) { hide(player, dock); dock.last = null; return; }
+        if (dock.card != null && tick >= dock.cardUntil) { dock.card = null; dock.cardOwner = null; dock.stale = true; }
+        if (dock.target != null && tick >= dock.targetUntil) { dock.target = null; dock.targetOwner = null; dock.stale = true; }
+        render(player, dock);
     }
 
     private void render(Player player, PlayerDock dock) {

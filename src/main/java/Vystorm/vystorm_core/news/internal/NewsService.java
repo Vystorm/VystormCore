@@ -414,7 +414,7 @@ public final class NewsService implements Listener {
         try { post = s.board.post(plugin.getName(), title, text, System.currentTimeMillis(), s.maxPosts(), s.maxAgeDays()); }
         catch (IllegalArgumentException empty) { throw new IllegalArgumentException("title is blank"); }
         catch (IllegalStateException failed) { return Optional.empty(); }
-        if (s.core.isEnabled()) s.core.getServer().getScheduler().runTask(s.core, () -> s.announce(post));
+        if (s.core.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(s.core, "news").now(() -> s.announce(post));
         return Optional.of(post);
     }
 

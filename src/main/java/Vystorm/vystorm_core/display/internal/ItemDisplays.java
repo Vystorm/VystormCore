@@ -63,7 +63,7 @@ public final class ItemDisplays {
         if (owner == null) throw new IllegalStateException("Use spawn(owner, viewer, at, item, spec) outside a plugin call");
         return spawn(owner, viewer, at, item, spec);
     }
-    public int spawn(Plugin owner, Player viewer, Location at, ItemStack item, DisplaySpec spec) {
+    public synchronized int spawn(Plugin owner, Player viewer, Location at, ItemStack item, DisplaySpec spec) {
         if (!supported() || !owner.isEnabled() || !viewer.isOnline() || at.getWorld() != viewer.getWorld()) return -1;
         try {
             int id = packets.spawn(viewer, at, item, spec);
@@ -84,7 +84,7 @@ public final class ItemDisplays {
         try { packets.item(viewer, id, item); }
         catch (ReflectiveOperationException | RuntimeException failure) { failed("item", failure); }
     }
-    public void remove(Player viewer, int... ids) {
+    public synchronized void remove(Player viewer, int... ids) {
         var owned = shown.get(viewer);
         if (owned == null) return;
         int[] batch = Arrays.stream(ids).distinct().filter(owned::containsKey).toArray();
@@ -94,13 +94,13 @@ public final class ItemDisplays {
         for (int id : batch) owned.remove(id);
         if (owned.isEmpty()) shown.remove(viewer);
     }
-    public void removeAll(Plugin owner, Player viewer) {
+    public synchronized void removeAll(Plugin owner, Player viewer) {
         var owned = shown.get(viewer);
         if (owned != null) remove(viewer, owned.entrySet().stream().filter(e -> e.getValue() == owner)
                 .mapToInt(Map.Entry::getKey).toArray());
     }
-    void release(Plugin owner) { List.copyOf(shown.keySet()).forEach(viewer -> removeAll(owner, viewer)); }
-    void clear(Player viewer) {
+    synchronized void release(Plugin owner) { List.copyOf(shown.keySet()).forEach(viewer -> removeAll(owner, viewer)); }
+    synchronized void clear(Player viewer) {
         var owned = shown.get(viewer);
         if (owned != null) remove(viewer, owned.keySet().stream().mapToInt(Integer::intValue).toArray());
     }

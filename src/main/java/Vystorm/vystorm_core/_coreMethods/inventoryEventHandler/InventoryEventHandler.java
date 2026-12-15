@@ -25,15 +25,17 @@ public final class InventoryEventHandler implements InventoryEventInterface {
     private record UseIntent(int tick, int slot, org.bukkit.inventory.ItemStack original, BooleanSupplier valid,
                              long epoch, long generation) {}
 
-    private final List<PlayerWatch> playerWatches = new ArrayList<>();
-    private final List<InventoryWatch> inventoryWatches = new ArrayList<>();
-    private final List<UseWatch> useWatches = new ArrayList<>();
+    // Folia (0.88.0): watches are registered on plugin enables and read on the threads of many players
+    private final List<PlayerWatch> playerWatches = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final List<InventoryWatch> inventoryWatches = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final List<UseWatch> useWatches = new java.util.concurrent.CopyOnWriteArrayList<>();
+    // pending changes, use intents and the two flags are guarded by this
     private final Map<PlayerWatch, IdentityHashMap<Player, List<BooleanSupplier>>> pendingPlayers = new IdentityHashMap<>();
     private final Map<InventoryWatch, IdentityHashMap<Inventory, List<BooleanSupplier>>> pendingInventories = new IdentityHashMap<>();
     private boolean drainScheduled;
-    private final Map<Player, Long> useEpochs = new WeakHashMap<>();
+    private final Map<Player, Long> useEpochs = java.util.Collections.synchronizedMap(new WeakHashMap<>());   // Folia: players on many region threads
     private final IdentityHashMap<Player, UseIntent> useIntents = new IdentityHashMap<>();
-    private long useGeneration;
+    private volatile long useGeneration;
     private boolean intentCleanupScheduled;
 
     private static void thread() {
@@ -76,7 +78,7 @@ public final class InventoryEventHandler implements InventoryEventInterface {
     @Override public void invalidateUses(Player player) {
         thread(); Objects.requireNonNull(player, "player");
         useEpochs.merge(player, 1L, Long::sum);
-        useIntents.remove(player);
+        synchronized (this) { useIntents.remove(player); }
     }
 
     @Override public void forgetUsePlayer(Player player) {
@@ -86,23 +88,27 @@ public final class InventoryEventHandler implements InventoryEventInterface {
 
     @Override public void discardUseIntent(Player player) {
         thread(); Objects.requireNonNull(player, "player");
-        useIntents.remove(player);
+        synchronized (this) { useIntents.remove(player); }
     }
 
     @Override public void captureUseIntent(Player player, int slot, org.bukkit.inventory.ItemStack original, BooleanSupplier valid) {
         thread(); Objects.requireNonNull(player, "player"); Objects.requireNonNull(original, "original"); Objects.requireNonNull(valid, "valid");
         if (slot < 0 || (slot > 8 && slot != 40)) throw new IllegalArgumentException("slot must be 0..8 or 40");
-        useIntents.put(player, new UseIntent(Vystorm.vystorm_core.compat.PlatformCompat.getCurrentTick(), slot, original.clone(), valid,
-                useEpochs.getOrDefault(player, 0L), useGeneration));
+        UseIntent captured = new UseIntent(Vystorm.vystorm_core.compat.PlatformCompat.getCurrentTick(), slot, original.clone(), valid,
+                useEpochs.getOrDefault(player, 0L), useGeneration);
+        synchronized (this) {
+        useIntents.put(player, captured);
         if (!intentCleanupScheduled) {
             intentCleanupScheduled = true;
-            Bukkit.getScheduler().runTask(main.getPlugin(), this::clearStaleUseIntents);
+            Vystorm.vystorm_core.schedule.TaskGroup.of(main.getPlugin(), "inventory-events").now(this::clearStaleUseIntents);
+        }
         }
     }
 
     @Override public void confirmBoneMealUse(Player player) {
         thread(); Objects.requireNonNull(player, "player");
-        UseIntent intent = useIntents.remove(player);
+        UseIntent intent;
+        synchronized (this) { intent = useIntents.remove(player); }
         if (intent == null || intent.tick() != Vystorm.vystorm_core.compat.PlatformCompat.getCurrentTick()
                 || intent.generation() != useGeneration || intent.epoch() != useEpochs.getOrDefault(player, 0L)
                 || !validIntent(intent, player) || !decreasedByOne(player, intent)) return;
@@ -115,11 +121,13 @@ public final class InventoryEventHandler implements InventoryEventInterface {
     @Override public void changed(Player player, BooleanSupplier valid) {
         thread(); Objects.requireNonNull(player, "player"); Objects.requireNonNull(valid, "valid");
         boolean queued = false;
-        for (PlayerWatch watch : List.copyOf(playerWatches)) {
-            if (!watch.owner().isEnabled()) continue;
-            pendingPlayers.computeIfAbsent(watch, ignored -> new IdentityHashMap<>())
-                    .computeIfAbsent(player, ignored -> new ArrayList<>()).add(valid);
-            queued = true;
+        synchronized (this) {
+            for (PlayerWatch watch : playerWatches) {
+                if (!watch.owner().isEnabled()) continue;
+                pendingPlayers.computeIfAbsent(watch, ignored -> new IdentityHashMap<>())
+                        .computeIfAbsent(player, ignored -> new ArrayList<>()).add(valid);
+                queued = true;
+            }
         }
         if (queued) scheduleDrain();
     }
@@ -128,30 +136,34 @@ public final class InventoryEventHandler implements InventoryEventInterface {
 
     @Override public void changed(Inventory inventory, BooleanSupplier valid) {
         thread(); Objects.requireNonNull(inventory, "inventory"); Objects.requireNonNull(valid, "valid");
-        boolean queued = false;
-        for (InventoryWatch watch : List.copyOf(inventoryWatches)) {
-            if (!watch.owner().isEnabled() || !accepts(watch, inventory)) continue;
-            pendingInventories.computeIfAbsent(watch, ignored -> new IdentityHashMap<>())
-                    .computeIfAbsent(inventory, ignored -> new ArrayList<>()).add(valid);
-            queued = true;
+        List<InventoryWatch> accepted = new ArrayList<>();
+        for (InventoryWatch watch : inventoryWatches)   // the plugins' predicates run outside the lock
+            if (watch.owner().isEnabled() && accepts(watch, inventory)) accepted.add(watch);
+        if (accepted.isEmpty()) return;
+        synchronized (this) {
+            for (InventoryWatch watch : accepted)
+                pendingInventories.computeIfAbsent(watch, ignored -> new IdentityHashMap<>())
+                        .computeIfAbsent(inventory, ignored -> new ArrayList<>()).add(valid);
         }
-        if (queued) scheduleDrain();
+        scheduleDrain();
     }
 
     @Override public void removeAll(Plugin owner) {
         thread(); Objects.requireNonNull(owner, "owner");
         playerWatches.removeIf(watch -> watch.owner() == owner);
         inventoryWatches.removeIf(watch -> watch.owner() == owner);
-        pendingPlayers.keySet().removeIf(watch -> watch.owner() == owner);
-        pendingInventories.keySet().removeIf(watch -> watch.owner() == owner);
+        synchronized (this) {
+            pendingPlayers.keySet().removeIf(watch -> watch.owner() == owner);
+            pendingInventories.keySet().removeIf(watch -> watch.owner() == owner);
+        }
         useWatches.removeIf(watch -> watch.owner() == owner);
     }
 
     @Override public void clear() {
         thread();
-        playerWatches.clear(); inventoryWatches.clear(); useWatches.clear(); pendingPlayers.clear(); pendingInventories.clear();
+        playerWatches.clear(); inventoryWatches.clear(); useWatches.clear();
         useEpochs.clear(); useGeneration++;
-        useIntents.clear();
+        synchronized (this) { pendingPlayers.clear(); pendingInventories.clear(); useIntents.clear(); }
     }
 
     private Plugin checkedOwner(Plugin owner) {
@@ -185,33 +197,65 @@ public final class InventoryEventHandler implements InventoryEventInterface {
     }
 
     private void clearStaleUseIntents() {
-        thread(); intentCleanupScheduled = false;
+        thread();
         int tick = Vystorm.vystorm_core.compat.PlatformCompat.getCurrentTick();
-        useIntents.entrySet().removeIf(entry -> entry.getValue().tick() < tick);
+        synchronized (this) {
+            intentCleanupScheduled = false;
+            useIntents.entrySet().removeIf(entry -> entry.getValue().tick() < tick);
+        }
     }
 
     private void scheduleDrain() {
-        if (drainScheduled) return;
-        drainScheduled = true;
-        Bukkit.getScheduler().runTask(main.getPlugin(), this::drain);
+        synchronized (this) {
+            if (drainScheduled) return;
+            drainScheduled = true;
+        }
+        Vystorm.vystorm_core.schedule.TaskGroup.of(main.getPlugin(), "inventory-events").now(this::drain);
     }
 
     private void drain() {
         thread();
-        drainScheduled = false;
-        Map<PlayerWatch, IdentityHashMap<Player, List<BooleanSupplier>>> players = new IdentityHashMap<>(pendingPlayers);
-        Map<InventoryWatch, IdentityHashMap<Inventory, List<BooleanSupplier>>> inventories = new IdentityHashMap<>(pendingInventories);
-        pendingPlayers.clear(); pendingInventories.clear();
-        players.forEach((watch, changed) -> changed.forEach((player, signals) -> {
+        Map<PlayerWatch, IdentityHashMap<Player, List<BooleanSupplier>>> players;
+        Map<InventoryWatch, IdentityHashMap<Inventory, List<BooleanSupplier>>> inventories;
+        synchronized (this) {
+            drainScheduled = false;
+            players = new IdentityHashMap<>(pendingPlayers);
+            inventories = new IdentityHashMap<>(pendingInventories);
+            pendingPlayers.clear(); pendingInventories.clear();
+        }
+        players.forEach((watch, changed) -> changed.forEach((player, signals) -> onOwner(player, () -> {
             if (contains(playerWatches, watch) && watch.owner().isEnabled() && player.isOnline() && valid(signals)) {
                 invoke("player callback", watch.owner(), () -> watch.callback().accept(player));
             }
-        }));
-        inventories.forEach((watch, changed) -> changed.forEach((inventory, signals) -> {
+        })));
+        inventories.forEach((watch, changed) -> changed.forEach((inventory, signals) -> onOwner(inventory, () -> {
             if (contains(inventoryWatches, watch) && watch.owner().isEnabled() && valid(signals)) {
                 invoke("inventory callback", watch.owner(), () -> watch.callback().accept(inventory));
             }
-        }));
+        })));
+    }
+
+    /** Folia (0.88.0): a player's callback runs on his own thread; elsewhere right here (the server thread). */
+    private static void onOwner(Player player, Runnable work) {
+        if (!Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded()) { work.run(); return; }
+        Vystorm.vystorm_core.schedule.TaskGroup.of(main.getPlugin(), "inventory-events").runFor(player, work);
+    }
+
+    /**
+     * Folia (0.88.0): an inventory's callback runs on the thread of its player or of its block's region, a virtual
+     * inventory (no place) on the global region thread; elsewhere right here (the server thread).
+     */
+    private static void onOwner(Inventory inventory, Runnable work) {
+        if (!Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded()) { work.run(); return; }
+        var tasks = Vystorm.vystorm_core.schedule.TaskGroup.of(main.getPlugin(), "inventory-events");
+        if (inventory instanceof org.bukkit.inventory.PlayerInventory own && own.getHolder() instanceof Player player) {
+            tasks.runFor(player, work);
+            return;
+        }
+        org.bukkit.Location at = null;
+        try { at = inventory.getLocation(); } catch (RuntimeException | LinkageError unknown) { /* no place */ }
+        if (at != null && at.getWorld() != null) tasks.region(at, work);
+        else tasks.runGlobal(work);
     }
 
     private boolean valid(List<BooleanSupplier> signals) {

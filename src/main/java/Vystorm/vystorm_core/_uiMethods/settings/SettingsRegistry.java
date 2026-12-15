@@ -22,8 +22,10 @@ import java.util.function.Supplier;
 public final class SettingsRegistry implements SettingsInterface {
     private static final int SECTIONS_PER_PAGE = 16;
     record Entry(Plugin owner, String key, SettingsSection section) {}
-    private final Map<String, Entry> entries = new LinkedHashMap<>();
-    private final Map<String, SettingPolicy> policies = new HashMap<>();
+    // Folia (0.88.0): players open settings on their own threads while plugins register on the global one
+    private final Map<String, Entry> entries = java.util.Collections.synchronizedMap(new LinkedHashMap<>());
+    private List<Entry> entryList() { synchronized (entries) { return List.copyOf(entries.values()); } }
+    private final Map<String, SettingPolicy> policies = new java.util.concurrent.ConcurrentHashMap<>();
     /** Add metadata only for a setting owned by this plugin. Server thread only. @since 0.26.5 */
     public void policy(Plugin owner, String section, String id, SettingPolicy policy) {
         thread();
@@ -79,7 +81,7 @@ public final class SettingsRegistry implements SettingsInterface {
         entries.put(key, new Entry(owner, key, section));
     }
 
-    @Override public void unregister(Plugin owner) { thread(); entries.values().removeIf(e -> { if (e.owner != owner) return false; policies.keySet().removeIf(k -> k.startsWith(e.key + "/")); groups.remove(e.key); return true; }); }
+    @Override public void unregister(Plugin owner) { thread(); synchronized (entries) { entries.values().removeIf(e -> { if (e.owner != owner) return false; policies.keySet().removeIf(k -> k.startsWith(e.key + "/")); groups.remove(e.key); return true; }); } }
     @Override public void clear() { thread(); entries.clear(); policies.clear(); groups.clear(); }
 
     /**
@@ -103,7 +105,7 @@ public final class SettingsRegistry implements SettingsInterface {
     // ------------------------------------------------------------------ grouped sections (0.27.0, ConfigEditor)
 
     /** Section key → group; grouped sections are listed behind one entry instead of one button each. */
-    private final Map<String, String> groups = new HashMap<>();
+    private final Map<String, String> groups = new java.util.concurrent.ConcurrentHashMap<>();
     private java.util.function.BiConsumer<Player, String> groupOpener;
 
     /** Marks a registered section as part of the config-editor group (hidden from the flat server list). */
@@ -123,11 +125,11 @@ public final class SettingsRegistry implements SettingsInterface {
     private boolean allowed(Entry e, Player player) { return e.owner.isEnabled() && e.section.allowed(player); }
 
     private List<Entry> visible(Player player, SettingScope scope) {
-        return entries.values().stream().filter(e -> e.section.scope() == scope && allowed(e, player)).toList();
+        return entryList().stream().filter(e -> e.section.scope() == scope && allowed(e, player)).toList();
     }
 
     @Override public List<String> keys(Player player) {
-        return entries.values().stream().filter(e -> allowed(e, player)).map(Entry::key).toList();
+        return entryList().stream().filter(e -> allowed(e, player)).map(Entry::key).toList();
     }
 
     @Override public List<SettingsSection> sections(Player player, SettingScope scope) {
@@ -223,7 +225,7 @@ public final class SettingsRegistry implements SettingsInterface {
         String k = key.toLowerCase(Locale.ROOT);
         Entry e = entries.get(k);
         if (e == null && !k.contains(":")) {
-            List<Entry> matches = entries.values().stream().filter(v -> v.section.id().equals(k)).toList();
+            List<Entry> matches = entryList().stream().filter(v -> v.section.id().equals(k)).toList();
             if (matches.size() == 1) e = matches.getFirst();
         }
         return e;

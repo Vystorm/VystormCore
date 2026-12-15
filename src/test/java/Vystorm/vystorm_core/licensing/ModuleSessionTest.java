@@ -51,7 +51,7 @@ public class ModuleSessionTest {
             when(owner.isEnabled()).thenReturn(true); when(core.isEnabled()).thenReturn(true);
             when(owner.getName()).thenReturn("PaidTest");
             Server server = mock(Server.class);
-            when(owner.getServer()).thenReturn(server); when(server.getScheduler()).thenReturn(scheduler);
+            when(owner.getServer()).thenReturn(server); when(core.getServer()).thenReturn(server); when(server.getScheduler()).thenReturn(scheduler);
             when(scheduler.runTask(eq(core), any(Runnable.class))).thenAnswer(i -> {
                 queued.add(i.getArgument(1)); scheduled.release(); return mock(BukkitTask.class);
             });

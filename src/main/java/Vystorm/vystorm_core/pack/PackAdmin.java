@@ -86,8 +86,48 @@ public final class PackAdmin {
         counts.forEach((state, n) -> states.append(states.isEmpty() ? "" : ", ").append(state.name().toLowerCase(Locale.ROOT)).append(' ').append(n));
         lang.send(sender, "pack.admin.players", "states", states.isEmpty() ? "-" : states.toString());
         lang.send(sender, "qol.decline-count", "count", ResourcePacks.declines);
+        fallback(sender);
         PackAsk.list(sender);
         lang.send(sender, "pack.admin.usage");
+    }
+
+    /**
+     * 0.88.0: hosting mode, self-test result and time, the fallback state (off, not used, ready, per player with names,
+     * everyone with reason and time), the rule for everyone, the base URL of the generic packs and what fallback players
+     * do without.
+     */
+    private static void fallback(CommandSender sender) {
+        var lang = Vystorm.vystorm_core.lang.Localization.get().core();
+        String selfTest = ResourcePacks.selfTestLine();
+        String selfTestText = selfTest.isEmpty() ? lang.plain(sender, "pack.admin.selftest-none")
+                : lang.plain(sender, selfTest.startsWith("passed") ? "pack.admin.selftest-passed" : "pack.admin.selftest-failed",
+                        "time", time(ResourcePacks.selfTestAt()), "detail", selfTest.substring(selfTest.indexOf(':') + 1).trim());
+        lang.send(sender, "pack.admin.hosting", "mode", ResourcePacks.hostingMode(), "selftest", selfTestText);
+        String state = ResourcePacks.fallbackState();
+        switch (state) {
+            case "off" -> { lang.send(sender, "pack.admin.fallback-off"); return; }
+            case "not-used" -> { lang.send(sender, "pack.admin.fallback-not-used"); return; }
+            case "everyone" -> lang.send(sender, "pack.admin.fallback-everyone", "time", time(ResourcePacks.fallbackSince()),
+                    "reason", ResourcePacks.fallbackReason(), "kept", ResourcePacks.serverPackPlayers());
+            case "players" -> {
+                List<String> names = ResourcePacks.fallbackPlayers();
+                lang.send(sender, "pack.admin.fallback-players", "count", names.size(), "names", String.join(", ", names));
+            }
+            default -> lang.send(sender, "pack.admin.fallback-ready");
+        }
+        int[] rule = ResourcePacks.everyoneRuleNow();
+        if (rule[0] == 0) lang.send(sender, "pack.admin.fallback-rule-selftest");
+        else lang.send(sender, "pack.admin.fallback-rule", "after", rule[0], "minutes", rule[1]);
+        lang.send(sender, "pack.admin.fallback-base", "url", ResourcePacks.fallbackBaseUrl());
+        List<String> missing = ResourcePacks.missingForFallbackNow();
+        if (missing.isEmpty()) lang.send(sender, "pack.admin.fallback-missing-none");
+        else lang.send(sender, "pack.admin.fallback-missing", "missing", String.join("; ", missing));
+    }
+
+    private static String time(long millis) {
+        if (millis <= 0) return "-";
+        return java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss").format(
+                java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()));
     }
 
     /** {@code /vadmin pack sources} (0.74.0): every foreign pack Core found, with its state. */

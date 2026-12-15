@@ -166,7 +166,7 @@ public final class PanelOpener {
     public static volatile ListIcons listIcons;
 
     /** Server thread only: per player, the input whose typing box opens after the current screen action (one use). */
-    private static final java.util.Map<java.util.UUID, String> typeNext = new java.util.HashMap<>();
+    private static final java.util.Map<java.util.UUID, String> typeNext = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
 
     /**
      * 0.71.0: called from a panel handler on a Vystorm Screen: after the action the redrawn screen opens the typing box

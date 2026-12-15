@@ -50,7 +50,9 @@ public final class ModelInstance implements ModelHandle {
     boolean dying;
     long removeAt = Long.MAX_VALUE;
     long flashUntil = -1;
-    boolean removed;
+    volatile boolean removed;
+    /** Folia: a tick of this model is queued on its mob's thread. */
+    volatile boolean tickQueued;
     private Object rendererState;
 
     public ModelInstance(BakedModel model, LivingEntity hitbox, ModelOptions options, ModelRuntime runtime) {

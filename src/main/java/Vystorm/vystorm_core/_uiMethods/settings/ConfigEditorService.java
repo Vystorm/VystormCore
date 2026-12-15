@@ -412,6 +412,57 @@ final class ConfigEditorService {
         return true;
     }
 
+    /**
+     * Editable values of one plugin whose path, label or description contains {@code query} (all when blank), for the
+     * assistant (0.88.0). Secret and hidden keys are never listed; the viewer needs the plugin's config permission.
+     */
+    List<ConfigEditor.Found> find(CommandSender viewer, String plugin, String query, int limit) {
+        PluginState state = byName(plugin);
+        if (state == null || !allowed(state, viewer)) return List.of();
+        String wanted = query == null ? "" : query.toLowerCase(Locale.ROOT).trim();
+        List<ConfigEditor.Found> out = new ArrayList<>();
+        for (var entry : List.copyOf(state.leaves.entrySet())) {
+            String key = entry.getKey(), file = key.substring(0, key.indexOf(':')), path = entry.getValue().path();
+            if (secret(path) || hidden(state, path)) continue;
+            OptionView view = option(state, file, path);
+            String text = (path + " " + Objects.toString(view.label(), "") + " " + Objects.toString(view.description(), "")).toLowerCase(Locale.ROOT);
+            if (!wanted.isEmpty() && !text.contains(wanted)) continue;
+            out.add(new ConfigEditor.Found(state.owner.getName(), file, path, String.valueOf(view.current()), String.valueOf(view.def()),
+                    view.label(), view.description()));
+            if (out.size() >= Math.max(1, limit)) break;
+        }
+        return out;
+    }
+
+    /** Saves one value like the editor does (checks, backup, history, reload hook); null when saved, else the problem. */
+    String set(Player admin, String plugin, String file, String path, Object value) {
+        PluginState state = byName(plugin);
+        if (state == null || !allowed(state, admin) || path == null || secret(path) || hidden(state, path))
+            return lang().text(admin, "common.settings-gone");
+        String target = file == null || file.isBlank() ? MAIN_FILE : file;
+        Leaf leaf = state.leaves.get(target + ":" + path);
+        return change(admin, state, target, path, leaf == null ? value : fit(leaf.setting(), value));
+    }
+
+    /** Text or numbers from callers (an assistant passes text) in the form the option needs; unknown stays as it is and is refused later. */
+    static Object fit(Setting setting, Object value) {
+        if (value == null) return null;
+        String text = String.valueOf(value).trim();
+        return switch (setting.kind()) {
+            case TOGGLE -> value instanceof Boolean ? value : switch (text.toLowerCase(java.util.Locale.ROOT)) {
+                case "true", "on", "yes", "1" -> Boolean.TRUE;
+                case "false", "off", "no", "0" -> Boolean.FALSE;
+                default -> value;
+            };
+            case NUMBER -> {
+                if (value instanceof Number) yield value;
+                try { yield Double.parseDouble(text.replace(',', '.')); } catch (NumberFormatException notNumber) { yield value; }
+            }
+            case CHOICE -> setting.options().stream().map(Setting.Option::id).filter(id -> id.equalsIgnoreCase(text)).findFirst().orElse(text);
+            case TEXT -> String.valueOf(value);
+        };
+    }
+
     /** Back navigation from a registry section: the plugin page of that section, else the overview. */
     void openFrom(Player player, String sectionKey) {
         if (sectionKey != null) {

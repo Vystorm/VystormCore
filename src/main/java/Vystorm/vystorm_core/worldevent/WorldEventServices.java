@@ -113,7 +113,7 @@ public final class WorldEventServices {
     private static void onMainThread(Runnable action) {
         if (Bukkit.isPrimaryThread()) { action.run(); return; }
         Plugin core = main.getPlugin();
-        if (core != null && core.isEnabled()) Bukkit.getScheduler().runTask(core, action);
+        if (core != null && core.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "world-events").now(action);
     }
 
     private static void ensureLifecycle() {

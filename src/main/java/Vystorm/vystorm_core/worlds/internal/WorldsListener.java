@@ -130,7 +130,7 @@ final class WorldsListener implements Listener {
         return managed != null && managed.spec().protects(protection) && !visits.bypass(player, managed);
     }
 
-    private final java.util.Map<java.util.UUID, Long> lastHint = new java.util.HashMap<>();
+    private final java.util.Map<java.util.UUID, Long> lastHint = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
     private void hint(Player player) {
         long now = System.currentTimeMillis();
         if (now - lastHint.getOrDefault(player.getUniqueId(), 0L) < 10000) return;

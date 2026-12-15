@@ -63,7 +63,8 @@ public final class LookRuntime {
                 resolved.put(look.key(), new LooksLayer.Resolved(claim.noPack(), null));
             } else resolved.put(look.key(), new LooksLayer.Resolved(look.wireId(), null));
         }
-        var providers = List.copyOf(sources.values());
+        List<LookSource> providers;
+        synchronized (sources) { providers = List.copyOf(sources.values()); }
         if (!active.isEmpty()) watchPacks();
         if (layer == null) {
             layer = new LooksLayer(looks, fallback, providers, () -> {
@@ -85,7 +86,7 @@ public final class LookRuntime {
         }
         if (modelsChanged && !packQueued) {
             var core = main.getPlugin();
-            Bukkit.getScheduler().runTask(core, () -> {
+            Vystorm.vystorm_core.schedule.TaskGroup.of(core, "looks").now(() -> {
                 packQueued = false;
                 Map<String,String> models = new HashMap<>();
                 List<LookPack.Shaped> shaped = new ArrayList<>();
@@ -111,8 +112,9 @@ public final class LookRuntime {
     private final Set<UUID> packed = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final java.util.function.Predicate<UUID> packCheck = id -> !Vystorm.vystorm_core.pack.ResourcePacks.sendsPack() || packed.contains(id);
     private org.bukkit.event.Listener packListener;
-    private final Map<String, Claim> active = new TreeMap<>();
-    private final Map<Plugin, LookSource> sources = new LinkedHashMap<>();
+    // Folia (0.88.0): claims come from plugin enables, reads from player threads and netty
+    private final Map<String, Claim> active = new java.util.concurrent.ConcurrentSkipListMap<>();
+    private final Map<Plugin, LookSource> sources = java.util.Collections.synchronizedMap(new LinkedHashMap<>());
     private static PacketViewInterface view() { return main.getApi().packages().packetView(); }
     private LookPool pool() {
         if (!view().supported()) return null;

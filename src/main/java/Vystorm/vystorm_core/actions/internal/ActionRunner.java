@@ -112,7 +112,8 @@ public final class ActionRunner {
 
     private static void onMainThread(Runnable task) {
         Plugin core = Vystorm.vystorm_core.CoreApi.plugin();
-        if (core != null && core.isEnabled() && !Bukkit.isPrimaryThread()) Bukkit.getScheduler().runTask(core, task);
+        // Folia: every region thread counts as "primary"; the log's callbacks belong to the global region thread
+        if (core != null && core.isEnabled() && !Vystorm.vystorm_core.schedule.TaskGroup.ownsGlobal()) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "actions").now(task);
         else task.run();
     }
 
@@ -147,7 +148,7 @@ public final class ActionRunner {
             done.accept(new DispatchResult(true, true, List.copyOf(got), null));
             return;
         }
-        Bukkit.getScheduler().runTaskLater(owner, () -> deliver(owner, got, done, ticks + 1, size), 1L);
+        Vystorm.vystorm_core.schedule.TaskGroup.of(owner, "actions").later(1L, () -> deliver(owner, got, done, ticks + 1, size));
     }
 
     /** Whether this server captures a dispatched command's answer ({@code Server#createCommandSender}, Paper/Purpur). */
@@ -163,6 +164,30 @@ public final class ActionRunner {
         if (line.isEmpty()) { done.accept(new DispatchResult(false, false, List.of(), "empty")); return; }
         if (VanillaDispatch.blocked(line) != null) { done.accept(new DispatchResult(false, false, List.of(), "blocked")); return; }
         if (missing(actor, VanillaDispatch.permissions(line)) != null) { done.accept(new DispatchResult(false, false, List.of(), "no-permission")); return; }
+        if (owner != null && Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded()) { dispatchFolia(owner, actor, line, done); return; }
+        dispatchHere(owner, actor, line, done);
+    }
+
+    /**
+     * Folia: the console and the captured sender may only dispatch on the global region thread, a player only on his
+     * own thread. {@code done} comes back on the player's thread for a player, else on the global one.
+     */
+    private static void dispatchFolia(Plugin owner, CommandSender actor, String line, Consumer<DispatchResult> done) {
+        var tasks = Vystorm.vystorm_core.schedule.TaskGroup.of(owner, "actions");
+        boolean captured = !(actor instanceof Player && VanillaDispatch.contextual(line)) && feedbackFactory() != null;
+        if (actor instanceof Player player) {
+            Consumer<DispatchResult> back = result -> tasks.runFor(player, () -> done.accept(result));
+            if (captured) tasks.runGlobal(() -> dispatchHere(owner, actor, line, back));
+            else tasks.runFor(player, () -> {
+                player.performCommand("minecraft:" + line);
+                done.accept(new DispatchResult(true, false, List.of(), null));
+            });
+            return;
+        }
+        tasks.runGlobal(() -> dispatchHere(owner, actor, line, done));
+    }
+
+    private static void dispatchHere(Plugin owner, CommandSender actor, String line, Consumer<DispatchResult> done) {
         // The captured sender is console-like: for a player it is used only for lines without selectors and relative
         // coordinates, so nothing in the line resolves against another source or skips minecraft.command.selector.
         Method factory = actor instanceof Player && VanillaDispatch.contextual(line) ? null : feedbackFactory();
@@ -178,6 +203,14 @@ public final class ActionRunner {
             } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
                 owner.getLogger().fine("Captured dispatch unavailable, running as the sender: " + failure);
             }
+        }
+        if (actor instanceof Player player && owner != null && !Vystorm.vystorm_core.schedule.TaskGroup.owns(player)) {
+            // Folia, captured dispatch failed on the global thread: the player's own command runs on his thread
+            Vystorm.vystorm_core.schedule.TaskGroup.of(owner, "actions").runFor(player, () -> {
+                player.performCommand("minecraft:" + line);
+                done.accept(new DispatchResult(true, false, List.of(), null));
+            });
+            return;
         }
         if (actor instanceof Player player) player.performCommand("minecraft:" + line);
         else Bukkit.dispatchCommand(actor, "minecraft:" + line);

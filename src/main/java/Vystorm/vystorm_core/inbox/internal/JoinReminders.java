@@ -12,7 +12,7 @@ import java.util.UUID;
 
 /** Collect both services' join notices in the same server tick. */
 public final class JoinReminders {
-    private static final java.util.Map<UUID, Player> scheduled = new java.util.HashMap<>();
+    private static final java.util.Map<UUID, Player> scheduled = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
     private final StringBuilder contents = new StringBuilder();
     private final List<Component> links = new ArrayList<>();
 
@@ -26,7 +26,7 @@ public final class JoinReminders {
     public static void schedule(Plugin core, Player player) {
         UUID id = player.getUniqueId();
         if (scheduled.put(id, player) == player) return;
-        core.getServer().getScheduler().runTaskLater(core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "reminders").entityLater(player, 100L, () -> {
             if (scheduled.get(id) != player) return;
             scheduled.remove(id);
             if (!player.isOnline()) return;
@@ -34,7 +34,7 @@ public final class JoinReminders {
             NewsService.collectReminder(player, reminder);
             InboxService.collectReminder(player, reminder);
             reminder.send(core, player);
-        }, 100L);
+        });
     }
 
     public static void snooze(Plugin core, Player player) {

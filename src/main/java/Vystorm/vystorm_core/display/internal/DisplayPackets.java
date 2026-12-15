@@ -52,7 +52,7 @@ public final class DisplayPackets {
         asNmsCopy = Class.forName("org.bukkit.craftbukkit.inventory.CraftItemStack").getMethod("asNMSCopy", ItemStack.class);
         send = nms("server.network.ServerCommonPacketListenerImpl").getMethod("send", nms("network.protocol.Packet"));
         connection = nms("server.level.ServerPlayer").getField("connection");
-        playerHandle = Class.forName("org.bukkit.craftbukkit.entity.CraftPlayer").getMethod("getHandle");
+        playerHandle = Vystorm.vystorm_core.compat.internal.RawHandles.method(Class.forName("org.bukkit.craftbukkit.entity.CraftPlayer"));   // Folia: packets from any thread
         // 1.21.x: UnsafeValues#nextEntityId(); 26.2: nextEntityId(World). Both take ids from the server's own counter,
         // so fake ids never collide with real entities.
         Method world = null, plain = null;

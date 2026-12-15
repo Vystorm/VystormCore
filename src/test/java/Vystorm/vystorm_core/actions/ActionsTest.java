@@ -78,8 +78,12 @@ class ActionsTest {
         ActionLogInterface log = ActionRunner.log(owner);
         List<ActionLogEntry> recent = log.recent(10);
         assertEquals(List.of("error", "ok", "no-permission"), recent.stream().map(ActionLogEntry::result).toList());
-        log.flush();
+        // the store writes only after its worker has read the existing files; in a full test run that can take a moment
         Path file = log.folder().resolve(ActionLogFormat.fileName(Instant.now()));
+        for (long until = System.nanoTime() + 5_000_000_000L; ; Thread.sleep(25)) {
+            log.flush();
+            if (Files.exists(file) || System.nanoTime() > until) break;
+        }
         List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
         assertEquals(3, lines.size());
         assertTrue(lines.get(1).contains("gamerule spawn_phantoms false"));

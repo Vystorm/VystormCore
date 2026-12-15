@@ -42,7 +42,7 @@ public final class MapPlayback {
     public static CompletableFuture<Animation> load(Plugin plugin, String key, Supplier<InputStream> source, ScreenWidget.MapGrid grid, int maxFrames) {
         return CACHE.computeIfAbsent(key, k -> {
             CompletableFuture<Animation> future = new CompletableFuture<>();
-            Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            Vystorm.vystorm_core.schedule.TaskGroup.of(plugin, "map-playback").async(() -> {
                 try (InputStream in = source.get()) {
                     if (in == null) throw new java.io.FileNotFoundException(key);
                     List<Integer> delays = new ArrayList<>();
@@ -67,7 +67,7 @@ public final class MapPlayback {
         int[] index = { 0 };
         long[] due = { 0 };
         BukkitTask[] task = { null };
-        task[0] = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+        task[0] = Vystorm.vystorm_core.schedule.TaskGroup.of(plugin, "map-playback").entityTimer(session.player(), 2L, 1L, () -> {
             if (!session.isOpen()) { task[0].cancel(); return; }
             long now = System.currentTimeMillis();
             if (now < due[0]) return;
@@ -75,7 +75,7 @@ public final class MapPlayback {
             session.setMap(widgetId, frame.pixels());
             due[0] = now + frame.delayMillis() - 25;   // the timer runs every tick; keep the GIF's pace
             index[0] = (index[0] + 1) % frames.size();
-        }, 2L, 1L);
+        });
         return task[0];
     }
 

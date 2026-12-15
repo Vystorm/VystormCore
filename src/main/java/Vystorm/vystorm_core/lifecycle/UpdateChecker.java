@@ -71,7 +71,7 @@ public final class UpdateChecker implements Listener {
         if (config != null && !config.getBoolean("enabled", true)) return;
         UpdateChecker checker = new UpdateChecker(core);
         long hours = config == null ? 6 : Math.clamp(config.getLong("interval-hours", 6), 1, 168);
-        checker.task = core.getServer().getScheduler().runTaskTimerAsynchronously(core, checker::check, 20L * 60, 20L * 3600 * hours);
+        checker.task = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "update-check").asyncTimer(20L * 60, 20L * 3600 * hours, checker::check);
         core.getServer().getPluginManager().registerEvents(checker, core);
         instance = checker;
     }
@@ -192,9 +192,9 @@ public final class UpdateChecker implements Listener {
         var lang = Vystorm.vystorm_core.lang.Localization.get().core();
         if (recheck) {
             lang.send(sender, "updates.checking");
-            core.getServer().getScheduler().runTaskAsynchronously(core, () -> {
+            Vystorm.vystorm_core.schedule.TaskGroup.of(core, "update-check").async(() -> {
                 check();
-                if (core.isEnabled()) core.getServer().getScheduler().runTask(core, () -> send(sender, false));
+                if (core.isEnabled()) Vystorm.vystorm_core.schedule.TaskGroup.of(core, "update-check").now(() -> send(sender, false));
             });
             return;
         }
@@ -222,7 +222,7 @@ public final class UpdateChecker implements Listener {
     public void join(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         if (!player.hasPermission("vystorm_core.admin") || !core.getConfig().getBoolean("update-check.notify-on-join", true)) return;
-        core.getServer().getScheduler().runTaskLater(core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "update-check").entityLater(player, 60L, () -> {
             if (!player.isOnline()) return;
             List<Result> updates = updates().stream().filter(r -> {
                 String key = "update-" + UUID.nameUUIDFromBytes(r.plugin().getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -237,6 +237,6 @@ public final class UpdateChecker implements Listener {
                     "list", String.join(", ", updates.stream().map(r -> r.plugin() + " " + r.latest()).toList()))
                     .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/vadmin updates"))
                     .hoverEvent(lang.component(player, "updates.join-hover")));
-        }, 60L);
+        });
     }
 }

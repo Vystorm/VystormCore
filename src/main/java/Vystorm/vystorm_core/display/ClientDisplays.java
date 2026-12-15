@@ -60,8 +60,8 @@ public final class ClientDisplays {
     private static final Set<MapWall> WALLS = new LinkedHashSet<>();
     private static final Map<String, MapWall> BY_ENTITY = new HashMap<>();
     private static final IdPool MAP_IDS = new IdPool(MAP_ID_FIRST, MAP_ID_COUNT);
-    private static final Set<UUID> RECHECK = new HashSet<>();
-    private static final Map<UUID, Long> LAST_CLICK = new HashMap<>();
+    private static final Set<UUID> RECHECK = java.util.concurrent.ConcurrentHashMap.newKeySet();   // Folia: quits and loads of many regions
+    private static final Map<UUID, Long> LAST_CLICK = new java.util.concurrent.ConcurrentHashMap<>();
     private static DisplayPackets packets;
     private static Map<String, Integer> sizes = Map.of();
     private static String unsupported;
@@ -95,7 +95,7 @@ public final class ClientDisplays {
     public static Optional<String> unsupportedReason() { if (itemDisplaysSupported()) return Optional.empty(); probe(); return Optional.ofNullable(unsupported); }
 
     /** A new client-only map wall, or empty when unsupported or the owner is disabled. */
-    public static Optional<MapWall> mapWall(Plugin owner, MapWall.Spec spec) {
+    public static synchronized Optional<MapWall> mapWall(Plugin owner, MapWall.Spec spec) {
         thread();
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(spec, "spec");
@@ -119,19 +119,19 @@ public final class ClientDisplays {
     }
 
     /** Removes every wall of the plugin (also done automatically when it disables). */
-    public static void release(Plugin owner) {
+    public static synchronized void release(Plugin owner) {
         thread();
         for (MapWall wall : List.copyOf(WALLS)) if (wall.owner == owner) remove(wall);
     }
 
     /** Map packets per player and in total per tick (defaults 8 and 64). A full tile is 16 KiB before compression. */
-    public static void budgets(int mapsPerPlayerPerTick, int mapsPerTick) {
+    public static synchronized void budgets(int mapsPerPlayerPerTick, int mapsPerTick) {
         thread();
         perPlayer = Math.clamp(mapsPerPlayerPerTick, 1, 256);
         perTick = Math.clamp(mapsPerTick, perPlayer, 4096);
     }
 
-    public static Stats stats() {
+    public static synchronized Stats stats() {
         thread();
         int viewers = 0, frames = 0;
         for (MapWall wall : WALLS) for (MapWall.Viewer v : wall.viewers.values()) { viewers++; for (boolean s : v.shown) if (s) frames++; }
@@ -168,14 +168,14 @@ public final class ClientDisplays {
         if (task != null) return;
         core = JavaPlugin.getProvidingPlugin(ClientDisplays.class);
         Bukkit.getPluginManager().registerEvents(new Events(), core);
-        task = Bukkit.getScheduler().runTaskTimer(core, ClientDisplays::tick, 1, 1);
+        task = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "client-displays").timer(1, 1, ClientDisplays::tick);
     }
 
-    static void recheck(Player player) { RECHECK.add(player.getUniqueId()); }
+    static synchronized void recheck(Player player) { RECHECK.add(player.getUniqueId()); }
 
     private static String key(UUID world, int entityId) { return world + ":" + entityId; }
 
-    static void remove(MapWall wall) {
+    static synchronized void remove(MapWall wall) {
         if (wall.removed) return;
         wall.removed = true;
         WALLS.remove(wall);
@@ -187,18 +187,30 @@ public final class ClientDisplays {
         for (int id : wall.mapIds) MAP_IDS.give(id);
     }
 
-    private static void forget(Player player) {
+    private static synchronized void forget(Player player) {
         for (MapWall wall : WALLS) wall.viewers.remove(player.getUniqueId());
         RECHECK.add(player.getUniqueId());
     }
 
-    private static void tick() {
+    private static synchronized void tick() {
         tick++;
         if (WALLS.isEmpty()) return;
         long started = System.nanoTime();
         for (MapWall wall : List.copyOf(WALLS)) if (!wall.owner.isEnabled()) remove(wall);
+        boolean folia = Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded();
         for (Player player : Bukkit.getOnlinePlayers()) {
-            if (!RECHECK.remove(player.getUniqueId()) && (tick + (player.getEntityId() & 3)) % 4 != 0) continue;
+            // Folia: the entity id is read on the player's thread only; the stagger then uses his UUID
+            int stagger = folia ? player.getUniqueId().hashCode() : player.getEntityId();
+            if (!RECHECK.remove(player.getUniqueId()) && (tick + (stagger & 3)) % 4 != 0) continue;
+            if (folia && core != null) {
+                // Folia: what the client was sent is read on the player's own thread
+                Vystorm.vystorm_core.schedule.TaskGroup.of(core, "client-displays").runFor(player, () -> {
+                    synchronized (ClientDisplays.class) {
+                        try { visibility(player); } catch (RuntimeException inTransition) { RECHECK.add(player.getUniqueId()); }
+                    }
+                });
+                continue;
+            }
             // between worlds or while leaving Paper has no chunk loader for the player and isChunkSent throws: next tick
             try { visibility(player); } catch (RuntimeException inTransition) { RECHECK.add(player.getUniqueId()); }
         }
@@ -324,7 +336,7 @@ public final class ClientDisplays {
         return tiles;
     }
 
-    private static void click(Player player, int entityId, boolean attack, EquipmentSlot hand) {
+    private static synchronized void click(Player player, int entityId, boolean attack, EquipmentSlot hand) {
         MapWall wall = BY_ENTITY.get(key(player.getWorld().getUID(), entityId));
         if (wall == null || wall.removed || wall.clicks == null || !wall.isViewing(player)) return;
         if (!attack && hand == EquipmentSlot.OFF_HAND) return;
@@ -359,6 +371,11 @@ public final class ClientDisplays {
     }
 
     private static void chunk(Player player, long key) {
+        if (WALLS.isEmpty()) return;   // every chunk of every player comes here: no lock while there are no walls
+        synchronized (ClientDisplays.class) { chunkLocked(player, key); }
+    }
+
+    private static void chunkLocked(Player player, long key) {
         for (MapWall wall : WALLS) {
             MapWall.Viewer viewer = wall.viewers.get(player.getUniqueId());
             if (viewer == null) continue;
@@ -373,7 +390,7 @@ public final class ClientDisplays {
     private static final class Events implements Listener {
         @EventHandler public void quit(PlayerQuitEvent e) {
             UUID id = e.getPlayer().getUniqueId();
-            for (MapWall wall : WALLS) { wall.viewers.remove(id); wall.own.remove(id); }
+            synchronized (ClientDisplays.class) { for (MapWall wall : WALLS) { wall.viewers.remove(id); wall.own.remove(id); } }
             RECHECK.remove(id);
             LAST_CLICK.remove(id);
         }

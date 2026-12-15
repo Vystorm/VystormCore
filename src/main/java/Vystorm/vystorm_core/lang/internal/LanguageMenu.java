@@ -139,7 +139,7 @@ public final class LanguageMenu {
         String code = slots.get(event.getRawSlot());
         if (code == null) return;
         busy = true;
-        Bukkit.getScheduler().runTask(core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "language").entity(event.getWhoClicked(), () -> {
             busy = false;
             Player player = Bukkit.getPlayer(viewer);
             if (player == null || !isOpen(player)) return;

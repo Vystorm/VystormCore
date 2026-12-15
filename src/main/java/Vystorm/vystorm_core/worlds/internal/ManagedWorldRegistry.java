@@ -22,6 +22,8 @@ public final class ManagedWorldRegistry implements WorldLookup {
     public interface Host {
         boolean primaryThread();
         default boolean stopping() { return false; }
+        /** False where worlds cannot be created or unloaded while the server runs (Folia). */
+        default boolean runtimeWorlds() { return true; }
         /** Schon geladene Welt dieses Namens oder {@code null}. */
         World loaded(String name);
         /** Vermuteter Ordner vor dem ersten Laden (Paper 26: {@code <level>/dimensions/minecraft/<name>}). */
@@ -69,6 +71,10 @@ public final class ManagedWorldRegistry implements WorldLookup {
         requireThread();
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(spec, "spec");
+        if (!host.runtimeWorlds()) {
+            host.log("Plugin world " + spec.id() + " of " + owner.getName() + " is not created: this server cannot create worlds while it runs (Folia).");
+            throw new ManagedWorldException(Reason.BUKKIT_FAILED, "worlds cannot be created while the server runs on this server (Folia): " + spec.worldName());
+        }
         if (byId.containsKey(spec.id())) throw new ManagedWorldException(Reason.ID_TAKEN, "world id already registered: " + spec.id());
         if (host.loaded(spec.worldName()) != null)
             throw new ManagedWorldException(Reason.ALREADY_LOADED, "world " + spec.worldName() + " is already loaded and not managed – refusing to touch it");

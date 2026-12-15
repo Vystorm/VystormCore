@@ -176,7 +176,7 @@ final class EntryPickChest {
         int slot = event.getRawSlot();
         ClickType type = event.getClick();
         busy = true;
-        Bukkit.getScheduler().runTask(rt.core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(rt.core, "pickers").entity(flow.viewer, () -> {
             busy = false;
             if (!flow.ended && showing()) run(slot, type);
         });
@@ -273,7 +273,7 @@ final class EntryPickChest {
     }
 
     private void back(String text) {
-        Bukkit.getScheduler().runTask(rt.core, () -> {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(rt.core, "pickers").entity(flow.viewer, () -> {
             flow.prompting = false;
             if (flow.ended || !flow.viewer.isOnline()) return;
             rt.touch(flow);

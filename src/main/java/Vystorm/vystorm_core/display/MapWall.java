@@ -81,8 +81,8 @@ public final class MapWall {
     /** Spawn and metadata packets per tile, built on first use and re-sent to every viewer (they never change). */
     final Object[] spawnPackets, dataPackets;
     byte[] shared;
-    final Map<UUID, byte[]> own = new HashMap<>();
-    final Map<UUID, Viewer> viewers = new LinkedHashMap<>();
+    final Map<UUID, byte[]> own = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: read without the lock
+    final Map<UUID, Viewer> viewers = java.util.Collections.synchronizedMap(new LinkedHashMap<>());   // changed under ClientDisplays.class
     Consumer<Click> clicks;
     boolean removed;
 
@@ -113,6 +113,10 @@ public final class MapWall {
 
     /** Content shown to every viewer without own content. Only the changed rectangle of each tile is sent. */
     public void shared(byte[] pixels) {
+        synchronized (ClientDisplays.class) { sharedLocked(pixels); }   // Folia: walls change on many region threads
+    }
+
+    private void sharedLocked(byte[] pixels) {
         ClientDisplays.thread();
         check(pixels);
         if (removed) return;
@@ -123,6 +127,10 @@ public final class MapWall {
 
     /** Content only this viewer sees (replaces the shared content for them). */
     public void content(Player viewer, byte[] pixels) {
+        synchronized (ClientDisplays.class) { contentLocked(viewer, pixels); }   // Folia: walls change on many region threads
+    }
+
+    private void contentLocked(Player viewer, byte[] pixels) {
         ClientDisplays.thread();
         Objects.requireNonNull(viewer);
         check(pixels);
@@ -136,6 +144,10 @@ public final class MapWall {
 
     /** Drops the viewer's own content; they see the shared content again. */
     public void clearContent(Player viewer) {
+        synchronized (ClientDisplays.class) { clearContentLocked(viewer); }   // Folia: walls change on many region threads
+    }
+
+    private void clearContentLocked(Player viewer) {
         ClientDisplays.thread();
         byte[] old = own.remove(viewer.getUniqueId());
         Viewer state = viewers.get(viewer.getUniqueId());
@@ -148,7 +160,7 @@ public final class MapWall {
     public boolean hasOwnContent(Player viewer) { return own.containsKey(viewer.getUniqueId()); }
 
     /** Players who currently get this wall (in range, same world). */
-    public List<Player> viewers() { return viewers.values().stream().map(v -> v.player).toList(); }
+    public List<Player> viewers() { synchronized (viewers) { return viewers.values().stream().map(v -> v.player).toList(); } }
 
     public boolean isViewing(Player player) { return viewers.containsKey(player.getUniqueId()); }
 
@@ -157,6 +169,10 @@ public final class MapWall {
 
     /** Sends the whole wall to this viewer again (frames and all map colours). */
     public void resend(Player player) {
+        synchronized (ClientDisplays.class) { resendLocked(player); }   // Folia: walls change on many region threads
+    }
+
+    private void resendLocked(Player player) {
         ClientDisplays.thread();
         Viewer state = viewers.get(player.getUniqueId());
         if (state != null) java.util.Arrays.fill(state.shown, false);

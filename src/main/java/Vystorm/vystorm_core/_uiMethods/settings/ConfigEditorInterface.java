@@ -166,4 +166,10 @@ public interface ConfigEditorInterface {
      * part named {@code credentials}.
      */
     default boolean secret(String path) { return ConfigEditor.secret(path); }
+
+    /** See {@link ConfigEditor#find}. @since 0.88.0 */
+    default List<ConfigEditor.Found> find(CommandSender viewer, String plugin, String query, int limit) { return ConfigEditor.find(viewer, plugin, query, limit); }
+
+    /** See {@link ConfigEditor#set}. @since 0.88.0 */
+    default String set(Player admin, String plugin, String file, String path, Object value) { return ConfigEditor.set(admin, plugin, file, path, value); }
 }

@@ -322,7 +322,7 @@ final class AreaPickRuntime {
         if (f.scan != null) f.scan.cancel();
         AreaGuard.Scan[] made = new AreaGuard.Scan[1];
         f.scan = made[0] = new AreaGuard.Scan(box, asker(f, box.world()), task -> {
-            try { Bukkit.getScheduler().runTaskAsynchronously(rt.core, task); }
+            try { Vystorm.vystorm_core.schedule.TaskGroup.of(rt.core, "pickers").async(task); }
             // never inline: the cell test of a large box must not run on the server thread
             catch (RuntimeException | LinkageError disabled) { if (made[0] != null) made[0].fail("guard-failed"); }
         }, System::nanoTime, SCAN_DEADLINE_NANOS);

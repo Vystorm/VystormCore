@@ -35,8 +35,8 @@ public final class RewardPouch {
     private final API core;
     private final String namespace;
     private final NamespacedKey receipt;
-    private final Map<UUID, VersionedStore<Document>> stores = new HashMap<>();
-    private final Set<UUID> uncertain = new HashSet<>();
+    private final Map<UUID, VersionedStore<Document>> stores = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
+    private final Set<UUID> uncertain = java.util.concurrent.ConcurrentHashMap.newKeySet();   // Folia: players on many region threads
 
     private RewardPouch(Plugin owner, API core, String namespace) {
         this.owner = Objects.requireNonNull(owner); this.core = Objects.requireNonNull(core);

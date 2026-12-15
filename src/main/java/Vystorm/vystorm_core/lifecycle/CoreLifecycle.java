@@ -87,6 +87,8 @@ public final class CoreLifecycle implements Listener {
             new Step("Screens", owner -> { Vystorm.vystorm_core.screen.internal.InventoryScreens.releaseOwner(owner); try { Vystorm.vystorm_core.screen.internal.ScreenRuntime.get().release(owner); } catch (IllegalStateException notRunning) { } }),
             new Step("ManagedWorlds", Vystorm.vystorm_core.worlds.ManagedWorlds::release),
             new Step("WorldSurvey", Vystorm.vystorm_core.survey.WorldSurvey::release),
+            new Step("PlayerHandoff", Vystorm.vystorm_core.handoff.internal.HandoffRuntime::release),
+            new Step("Assistant", Vystorm.vystorm_core.assistant.internal.AssistantRuntime::releaseShared),
             new Step("Localization", owner -> Vystorm.vystorm_core.lang.Localization.get().unregister(owner)));
 
     private record Step(String name, Consumer<Plugin> action) {}

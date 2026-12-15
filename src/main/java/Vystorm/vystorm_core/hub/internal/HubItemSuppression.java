@@ -13,7 +13,7 @@ import org.bukkit.plugin.Plugin;
 /** Counted per-owner suppressions of the hub compass, keyed by player id. */
 public final class HubItemSuppression {
     private static final HubItemSuppression INSTANCE = new HubItemSuppression();
-    private final Map<UUID, Map<String, Integer>> holds = new HashMap<>();
+    private final Map<UUID, Map<String, Integer>> holds = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: players on many region threads
     private volatile Consumer<Player> sync = p -> {};
 
     public static HubItemSuppression get() {

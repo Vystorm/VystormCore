@@ -125,8 +125,8 @@ final class MenuShareImport {
         try { uri = endpoint(origin, code); }
         catch (RuntimeException | IOException invalid) { lang.send(sender, "file-menus.admin.import-error"); return; }
         Path ticket = plugin.getDataFolder().toPath().resolve("editor-shares").resolve(code + ".pull");
-        var scheduler = plugin.getServer().getScheduler();
-        scheduler.runTaskAsynchronously(plugin, () -> {
+        var scheduler = Vystorm.vystorm_core.schedule.TaskGroup.of(plugin, "menu-import");
+        scheduler.async(() -> {
             try {
                 if (!Files.isRegularFile(ticket, LinkOption.NOFOLLOW_LINKS) || Files.size(ticket) > 1024) throw new IOException("ticket");
                 var lines = Files.readAllLines(ticket);
@@ -134,7 +134,7 @@ final class MenuShareImport {
                     throw new IOException("ticket");
                 String token = lines.get(1);
                 Document doc = document(code, request(uri, token, -1));
-                scheduler.runTask(plugin, () -> {
+                scheduler.now(() -> {
                     if (FileMenuService.shared() != service || !service.enabled() || !sender.hasPermission("vystorm_core.admin")
                             || sender instanceof Player p && !p.isOnline()) return;
                     try {
@@ -153,18 +153,18 @@ final class MenuShareImport {
                             return;
                         }
                         lang.send(sender, "file-menus.admin.import-loaded", "file", doc.parsed().id() + ".json");
-                        scheduler.runTaskAsynchronously(plugin, () -> {
+                        scheduler.async(() -> {
                             try {
                                 if (doc.revision() < 0) throw new IOException("conditional delete unavailable");
                                 request(uri, token, doc.revision());
                                 Files.deleteIfExists(ticket);
                             }
-                            catch (IOException failed) { scheduler.runTask(plugin, () -> lang.send(sender, "file-menus.admin.import-cleanup")); }
+                            catch (IOException failed) { scheduler.now(() -> lang.send(sender, "file-menus.admin.import-cleanup")); }
                         });
                     } catch (IOException | RuntimeException failed) { lang.send(sender, "file-menus.admin.import-error"); }
                 });
             } catch (IOException | RuntimeException | StackOverflowError failed) {
-                scheduler.runTask(plugin, () -> lang.send(sender, "file-menus.admin.import-error"));
+                scheduler.now(() -> lang.send(sender, "file-menus.admin.import-error"));
             }
         });
     }
