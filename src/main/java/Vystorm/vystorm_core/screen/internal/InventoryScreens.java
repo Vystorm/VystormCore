@@ -605,7 +605,10 @@ public final class InventoryScreens implements Listener {
         if (mirror.hub != null) {
             mirror.hub.screen(true);
             mirror.hubRevision = mirror.hub.revision();
-            return HubInventoryLayout.draw(mirror.hub,player,profile,bottom,cursor);
+            double pixel;
+            try { pixel = ScreenProfiles.terminalPixelStep(core, player, ScreenRuntime.hideHudEnabled()) * ScreenRuntime.PIXEL; }
+            catch (RuntimeException | LinkageError unknown) { pixel = 0; }
+            return HubInventoryLayout.draw(mirror.hub,player,profile,bottom,cursor,pixel);
         }
         InventoryListLayout.Spec spec = list(mirror.top);
         if (spec != null) {

@@ -744,6 +744,7 @@ panel:
     scroll: "<gray>Rotella: scorri · accovacciati o Chiudi: esci"
   dialog:
     apply: Applica
+    type-hint: "Clicca prima nel campo, poi scrivi."
     web: Aprire la pagina web
     rejected: Questo valore non si adatta.
     close: Chiudi
@@ -1552,6 +1553,13 @@ screen:
     custom-ok: "Applica"
     custom-bad: "<red>Inseriscila così: 2560x1440"
     unavailable: "<yellow>Le impostazioni dello schermo richiedono uno schermo; riprova a terra e fuori dal combattimento."
+    background-label: "Sfondo"
+    background-dark: "Stanza scura"
+    background-see-through: "Trasparente"
+    darkness-label: "Oscuramento"
+    darkness-0: "Leggero"
+    darkness-1: "Medio"
+    darkness-2: "Forte"
   classic:
     "on": "<gray>Schermi classici attivi: gli schermi fluttuano davanti a te e il mirino fa da cursore (funziona con ogni shader)."
     "off": "<gray>Schermi classici disattivati: i menu restano fissi sullo schermo con un puntatore."

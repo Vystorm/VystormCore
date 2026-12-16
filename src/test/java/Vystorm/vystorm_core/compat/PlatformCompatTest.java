@@ -49,6 +49,46 @@ class PlatformCompatTest {
             verify(player).teleport(target,TeleportCause.PLUGIN);
         }
     }
+    @Test void givenFoliaGlobalThreadWhenCurrentTickAskedThenCoresOwnClockAnswersWithoutTheRegionCounter() {
+        // Folia's Bukkit.getCurrentTick() throws "No currently ticking region" off region threads (global region thread)
+        Vystorm.vystorm_core.schedule.internal.Dispatchers.useForTests(null,true);
+        try(var bukkit=mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getCurrentTick).thenThrow(new IllegalStateException("No currently ticking region"));
+            int first=PlatformCompat.getCurrentTick();
+            assertEquals(first,PlatformCompat.getCurrentTick(),"stable within one tick");
+            bukkit.verify(Bukkit::getCurrentTick,never());
+        } finally { Vystorm.vystorm_core.schedule.internal.Dispatchers.useForTests(null,null); }
+    }
+    @Test void givenFoliaPlayerOnHisThreadWhenTeleportedThenHisScreenClosesBeforeTheTeleportStarts() {
+        // Folia dismounts before any teleport event; an open screen refuses that dismount and the teleport answered false
+        var dispatch=mock(Vystorm.vystorm_core.schedule.internal.Dispatch.class);
+        Player player=mock(Player.class);Location target=new Location(mock(World.class),10,64,20);
+        when(dispatch.owns(player)).thenReturn(true);
+        when(player.teleportAsync(target,TeleportCause.PLUGIN)).thenReturn(java.util.concurrent.CompletableFuture.completedFuture(true));
+        java.util.List<String> order=new java.util.ArrayList<>();
+        var before=PlatformCompat.releaseScreen;
+        PlatformCompat.releaseScreen=p->order.add("screen closed");
+        Vystorm.vystorm_core.schedule.internal.Dispatchers.useForTests(p->dispatch,true);
+        try {
+            when(player.teleportAsync(target,TeleportCause.PLUGIN)).thenAnswer(a->{order.add("teleport");return java.util.concurrent.CompletableFuture.completedFuture(true);});
+            assertTrue(PlatformCompat.teleportAsync(player,target,TeleportCause.PLUGIN).join());
+            assertEquals(java.util.List.of("screen closed","teleport"),order);
+            order.clear();
+            Vystorm.vystorm_core.schedule.internal.Dispatchers.useForTests(null,false);   // Paper: the teleport event closes it
+            assertTrue(PlatformCompat.teleportAsync(player,target,TeleportCause.PLUGIN).join());
+            assertEquals(java.util.List.of("teleport"),order);
+        } finally {
+            PlatformCompat.releaseScreen=before;
+            Vystorm.vystorm_core.schedule.internal.Dispatchers.useForTests(null,null);
+        }
+    }
+    @Test void givenPaperWhenCurrentTickAskedThenTheServerCounterAnswers() {
+        Vystorm.vystorm_core.schedule.internal.Dispatchers.useForTests(null,false);
+        try(var bukkit=mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getCurrentTick).thenReturn(4711);
+            assertEquals(4711,PlatformCompat.getCurrentTick());
+        } finally { Vystorm.vystorm_core.schedule.internal.Dispatchers.useForTests(null,null); }
+    }
     @Test void givenNegativeChunkCoordinatesWhenPackedThenBothCoordinatesSurvive() {
         for(int x:new int[]{Integer.MIN_VALUE,-31,0,31,Integer.MAX_VALUE})
             for(int z:new int[]{Integer.MIN_VALUE,-99,0,99,Integer.MAX_VALUE}) {

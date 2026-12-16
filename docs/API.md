@@ -425,7 +425,7 @@ required survey stays on while that plugin is enabled.
 | `rooms().component(room, maxChunks)` | The joined rooms, at most `maxChunks` chunks. |
 | `rooms().isSkyConnected(room)` | True if a mouth is found within 256 chunks. |
 | `openCells().chunk(world, cx, cz)` | `OpenChunk` of a loaded, surveyed chunk: one `long[64]` per 16x16x16 section, a new immutable snapshot after every change. |
-| `openCells().request(world, cx, cz)` | `CompletableFuture<OpenChunk>` for a loaded chunk that has only its stored record so far (records offered at load carry no cells): Core snapshots it at once (an audit ahead of the sampled ones) or surveys it, and completes on the server thread; fails when the chunk unloads. For plugins that reveal rooms near players. |
+| `openCells().request(world, cx, cz)` | `CompletableFuture<OpenChunk>` for a loaded chunk that has only its stored record so far (records offered at load carry no cells): Core snapshots it at once (an audit ahead of the sampled ones) or surveys it, and completes on the server thread (Folia: the chunk's region thread); fails when the chunk unloads. For plugins that reveal rooms near players. |
 | `precompute().start(world, x, z, radius, JobOptions)` | A job over the square around x, z (blocks), ring by ring: `SurveyJob` with `pause()`, `resume()`, `cancel()`, `progress()` (done, total, skipped, chunks per second, ETA). |
 | `listen(plugin, listener, serverThread)` | `SurveyListener.surveyed(survey)`, `invalidated(world, cx, cz)`, `changed(before, after)`; removed with the plugin. |
 | `invalidate(world, x, y, z)`, `invalidateChunk(world, cx, cz)` | For changes Core cannot see (a plugin writing blocks without events). Writes announced with `BlocksEditedEvent` are seen (0.69.0). |
@@ -433,7 +433,9 @@ required survey stays on while that plugin is enabled.
 **Threads.** A survey never runs on the server thread. Core takes the chunk snapshots there within a per-tick
 budget (`survey.snapshots-per-tick`, `survey.millis-per-tick`; a running job may raise them), surveys on its worker
 pool (`survey.workers`) and writes files on its own file thread. Futures complete on a worker thread: hop back to the
-server thread before touching the world.
+server thread before touching the world. On Folia (since 0.88.1) each chunk is read on the thread of its region, and
+listeners with `serverThread = true` as well as `openCells().request(..)` are called on the thread of the region that
+owns the chunk concerned (docs/FOLIA.md).
 
 **Storage.** One record per chunk (format C: rule hash, stamp, room table, seeds per section, border runs, reach
 runs, the sky column per column since format 2, CRC32; about 400 bytes in the median, under 800 bytes at the 95th percentile in real Overworld regions, about 80 of them for the sky columns) in

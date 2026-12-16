@@ -197,7 +197,10 @@ public final class ScreenDialogs implements Vystorm.vystorm_core._uiMethods.dial
             }
             back.run();
         });
-        delegate.open(core, player, new Vystorm.vystorm_core.compat.dialog.DialogRequest(request.title(), List.of(), List.of(field.build()), List.of(apply),
+        // 0.88.1: the game never puts the cursor into a dialog's text box (no focus call in its dialog screen): typed keys went
+        // nowhere until the player clicked the box, so "search does not work". The line says so.
+        var hint = List.of(Vystorm.vystorm_core.compat.dialog.DialogBody.plainMessage(lang.component(player, "panel.dialog.type-hint")));
+        delegate.open(core, player, new Vystorm.vystorm_core.compat.dialog.DialogRequest(request.title(), hint, List.of(field.build()), List.of(apply),
                 Player::isOnline, back, lang.plain(player, "menu.back"), 2));
     }
 

@@ -316,9 +316,11 @@ public final class ScreenRuntime {
     }
 
     /** {@link #later} for work about this player. */
-    private void laterFor(Player player, Runnable task) {
+    private void laterFor(Player player, Runnable task) { laterFor(player, 2L, task); }
+
+    private void laterFor(Player player, long ticks, Runnable task) {
         PlayerTasks own = playerTasks;
-        if (own != null) own.run(player, 2L, task);
+        if (own != null) own.run(player, ticks, task);
         else later.accept(task);
     }
 
@@ -604,6 +606,25 @@ public final class ScreenRuntime {
      */
     public void autoMapHoles(java.util.function.BooleanSupplier on) { autoMapHoles = on == null ? () -> false : on; }
 
+    private volatile java.util.function.Supplier<String> backgroundDefault = () -> "dark";
+
+    /**
+     * {@code screens.background}: what players who chose nothing in the Display settings see behind screens that use the
+     * standard backdrop: {@code dark} (the black room, default) or {@code see-through}. Asked when a screen opens.
+     */
+    public void backgroundDefault(java.util.function.Supplier<String> style) { backgroundDefault = style == null ? () -> "dark" : style; }
+
+    /** The player's background style: his own choice, else the server's {@code screens.background}. */
+    ScreenBackground.Style backgroundStyle(Player player) {
+        ScreenBackground.Style fallback;
+        try { fallback = ScreenBackground.Style.parse(backgroundDefault.get()); } catch (RuntimeException failed) { fallback = ScreenBackground.Style.DARK; }
+        return ScreenBackground.style(core, player, fallback);
+    }
+
+    ScreenBackground.Look backgroundFor(Player player, ScreenSpec.Backdrop asked) {
+        return ScreenBackground.of(asked, backgroundStyle(player), ScreenBackground.level(core, player));
+    }
+
     /** Whether a screen opened now for {@code player} cuts holes for its maps: asked by the paint demo, or automatic on a client that cannot draw maps. */
     boolean holesWanted(Player player) {
         if (holesFor.contains(player.getUniqueId())) return true;
@@ -739,11 +760,82 @@ public final class ScreenRuntime {
     /** 0.85.3: true inside the {@code Closed} input of a screen that another screen replaces (do not open the old one again). */
     public boolean replacing(Player player) { return replacing.contains(player.getUniqueId()); }
 
+    /**
+     * 0.88.1: what a replaced PINNED screen leaves for the screen that takes its place (black room, blocks shown as
+     * air, hidden entities, drawn displays). The next screen keeps what it can use and removes the rest once it is
+     * drawn; when no screen follows, {@link #openReplacing} releases it at once.
+     */
+    final class Carry {
+        BlackRoom room;
+        Location roomEye;
+        final List<Location> hidden = new java.util.ArrayList<>();
+        NearbyEntityHiding nearby;
+        final List<Entity> entities = new java.util.ArrayList<>();
+
+        /** Gives the world back to {@code viewer}, except blocks in {@code keep} (still hidden by the next screen). */
+        void release(Player viewer, java.util.Collection<Location> keep) {
+            try { hud.show(viewer, this); } catch (RuntimeException | LinkageError gone) { }
+            // what the screen open now shows in place of the world stays: its black room and the blocks it hides. Taken at
+            // release time: a screen opened after this one was handed over (not through openReplacing) builds its room
+            // before the leftovers go, and restoring the overlap punched holes into that room (proof run 2026-12-16)
+            keep = stillShown(viewer, keep);
+            if (room != null) {
+                try { room.close(viewer, keep); } catch (RuntimeException | LinkageError failure) { core.getLogger().warning("[Screens] Restoring backdrop for " + viewer.getName() + " failed: " + failure); }
+                room = null;
+            }
+            if (viewer.isOnline()) for (Location at : hidden) {
+                if (keep.contains(at)) continue;
+                try { viewer.sendBlockChange(at, at.getBlock().getBlockData()); } catch (RuntimeException | LinkageError gone) { }
+            }
+            hidden.clear();
+            for (Entity e : entities) {
+                try { ScreenRuntime.this.entities.remove(e); } catch (RuntimeException | LinkageError gone) { }
+            }
+            entities.clear();
+            if (nearby != null) {
+                try { nearby.showAll(viewer); } catch (RuntimeException | LinkageError gone) { }
+                nearby = null;
+            }
+        }
+    }
+
+    /** {@code keep} plus every cell the viewer's open screen shows in place of the world (its black room, hidden blocks). */
+    private java.util.Set<Location> stillShown(Player viewer, java.util.Collection<Location> keep) {
+        java.util.Set<Location> cells = new java.util.HashSet<>(keep);
+        Session now = sessions.get(viewer.getUniqueId());
+        if (now != null) {
+            cells.addAll(now.hidden);
+            BlackRoom room = now.blackRoom;
+            if (room != null) cells.addAll(room.cells());
+        }
+        return cells;
+    }
+
+    /** 0.88.1: replaced screens' leftovers by player, taken by the next screen in {@link #openReplacing}. */
+    private final Map<UUID, Carry> carries = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static boolean sameBlock(Location a, Location b) {
+        return a != null && b != null && a.getWorld() != null && a.getWorld().equals(b.getWorld())
+                && a.getBlockX() == b.getBlockX() && a.getBlockY() == b.getBlockY() && a.getBlockZ() == b.getBlockZ();
+    }
+
     private ScreenOpenResult openReplacing(Plugin owner, Player player, ScreenSpec spec, Origin origin, boolean tellRefusal) {
+        UUID id = player.getUniqueId();
+        try { return openReplacing0(owner, player, spec, origin, tellRefusal); }
+        finally {
+            // no screen took the leftovers over (refused, fallback, failed build): the world comes back now
+            Carry left = carries.remove(id);
+            if (left != null) left.release(player, List.of());
+        }
+    }
+
+    private ScreenOpenResult openReplacing0(Plugin owner, Player player, ScreenSpec spec, Origin origin, boolean tellRefusal) {
         // 0.60.0: a new screen replaces the one that is open (like opening another inventory). Before, the open
         // screen made every further open fall back to the classic menu without a word ("/vmenu opens the wrong menu").
-        if (sessions.containsKey(player.getUniqueId())) {
+        Session old = sessions.get(player.getUniqueId());
+        if (old != null) {
             UUID id = player.getUniqueId();
+            old.handOver = true;   // 0.88.1: its drawing stays until the new screen is drawn
             boolean first = replacing.add(id);
             try { close(player, ScreenInput.Reason.PLUGIN); }
             finally { if (first) replacing.remove(id); }
@@ -785,6 +877,7 @@ public final class ScreenRuntime {
         if (mode == ScreenSpec.Mode.AUTO || mode == ScreenSpec.Mode.PINNED)
             mode = packLoaded.test(player) && !classic.test(player) ? ScreenSpec.Mode.PINNED : ScreenSpec.Mode.FLOATING;
         Session session = new Session(owner, player, spec, mode, origin);
+        session.carry = carries.remove(player.getUniqueId());
         sessions.put(player.getUniqueId(), session);
         try {
             session.build();
@@ -879,7 +972,17 @@ public final class ScreenRuntime {
             if (clicking.contains(id) || (clicked != null && now - clicked <= CLICK_CLOSES_MILLIS)) guards.put(id, new Guard(now, now + GUARD_MILLIS));
             if (reason == ScreenInput.Reason.QUIT) { lastLeftClick.remove(id); lastClick.remove(id); guards.remove(id); }
         } finally {
+            // 0.88.1: closed by code, menus usually open the next screen at once (a tile, Back, Search): the drawing stays
+            // for that screen; when none follows, it goes a moment later (releaseLeftovers)
+            if (reason == ScreenInput.Reason.PLUGIN && returnPlayer) session.handOver = true;
             session.finish(reason,returnPlayer);
+            if (session.handOver && !replacing.contains(id)) {
+                Carry left = carries.get(id);
+                if (left != null) {
+                    try { laterFor(player, () -> { if (carries.remove(id, left)) left.release(player, List.of()); }); }
+                    catch (RuntimeException schedulerGone) { if (carries.remove(id, left)) left.release(player, List.of()); }
+                }
+            }
             // 0.71.1: quit and kick run before the player file is saved: Core's changes must not be saved with it
             if (reason == ScreenInput.Reason.QUIT) hiding.release(player);
         }
@@ -966,6 +1069,12 @@ public final class ScreenRuntime {
     }
 
     private void followOne(Session session) {
+        if (session.nearby.due()) session.hideNearEntities();
+        BlackRoom room = session.blackRoom;
+        if (room != null) {
+            try { room.tick(session.player); }
+            catch (RuntimeException | LinkageError failure) { }
+        }
         Location at = session.player.getLocation();
         if (at.getYaw() == session.followYaw && at.getPitch() == session.followPitch) return;
         session.followYaw = at.getYaw();
@@ -1210,6 +1319,17 @@ public final class ScreenRuntime {
         /** Blocks shown as air to the viewer while an opaque backdrop is open (restored on close). */
         final List<Location> hidden = new java.util.ArrayList<>();
         BlackRoom blackRoom;
+        /** 0.88.1: entities near the viewer hidden from them while this PINNED screen is open (name tags shone through). */
+        final NearbyEntityHiding nearby = new NearbyEntityHiding(core, tag);
+        /** 0.88.1: true when another screen replaces this one (it hands its drawing over), and what the screen before left. */
+        boolean handOver;
+        Carry carry;
+        /**
+         * The backdrop this player gets (his Display choice for the standard backdrop) and the factor for the PINNED distance:
+         * below 1 in the dark room and when see-through, where the screen is drawn nearer and smaller, so it looks the same.
+         */
+        final ScreenBackground.Look look;
+        double near = 1.0;
         final float anchorYaw, anchorPitch;
         final Map<String, ScreenWidget> widgets = new LinkedHashMap<>();
         final Map<String, TextDisplay> displays = new LinkedHashMap<>();
@@ -1338,6 +1458,8 @@ public final class ScreenRuntime {
             this.anchorPitch = Math.max(-60f, Math.min(60f, eye.getPitch()));
             this.layout = withBack(player, origin, spec.layout());
             this.holesAsked = holesWanted(player);
+            this.look = backgroundFor(player, spec.backdrop());
+            if (mode == ScreenSpec.Mode.PINNED && look.opacity() > 0 && !look.opaque()) near = ScreenBackground.SEE_THROUGH_NEAR;
             indexWidgets(layout);
         }
 
@@ -1358,13 +1480,16 @@ public final class ScreenRuntime {
         }
 
         void build() {
-            // The black room is centred on the block of the eye: seat the viewer on that block's centre, so every wall is
-            // as far away as the room allows and cannot cut the panel corners.
+            closeClientScreen();
+            // The black room is centred on the block of the eye: seat the viewer so the eye is in that block's centre (also
+            // in height), so every wall is as far away as the room allows and cannot cut the panel corners.
             Location seat = saved;
-            if (mode == ScreenSpec.Mode.PINNED && spec.backdrop() == ScreenSpec.Backdrop.BLACK && spec.backdrop().opacity() >= 255) {
+            if (mode == ScreenSpec.Mode.PINNED && look.room()) {
                 seat = saved.clone();
                 seat.setX(saved.getBlockX() + 0.5);
                 seat.setZ(saved.getBlockZ() + 0.5);
+                double eyeHeight = player.getEyeHeight();
+                if (eyeHeight > 0) seat.setY(Math.floor(saved.getY() + eyeHeight) + 0.5 - eyeHeight);
             }
             mount = entities.mount(player, seat);
             if (mount != null) mount.addPassenger(player);
@@ -1395,10 +1520,16 @@ public final class ScreenRuntime {
 
         void buildVisuals() {
             hideHand();
-            hideNearBlocks();
+            Carry before = carry;
+            carry = null;
+            if (before != null) adopt(before);
+            if (blackRoom == null) hideNearBlocks();
+            hideNearEntities();
             centreClickBox();
             updateHoles();
-            if (mode == ScreenSpec.Mode.PINNED && spec.backdrop() != ScreenSpec.Backdrop.NONE) backdrop = entities.text(player, panelLocation(), this::placeBackdrop);
+            // not in the dark room (owner 2026-12-15: "not needed in a black box and only disturbs", on wide screens a black
+            // band behind the panel): the room alone gives the black
+            if (mode == ScreenSpec.Mode.PINNED && look.opacity() > 0 && blackRoom == null) backdrop = entities.text(player, panelLocation(), this::placeBackdrop);
             background = entities.text(player, panelLocation(), d -> placeBackground(d));
             spawnBackgroundParts();
             spawnWidgets();
@@ -1409,6 +1540,46 @@ public final class ScreenRuntime {
             }
             // 0.66.2: no draw() pass here: every widget is complete in its spawn, a second pass only wrote the same values
             built = true;
+            // 0.88.1: the screen this one replaced goes only after the new one is drawn (no frame without a screen), and a
+            // moment later still: the client renders a new display entity only from its first client tick on, so removing the old
+            // drawing in the same tick left one empty frame on 26.3
+            if (before != null) {
+                List<Location> keep = hidden;
+                try { laterFor(player, 1L, () -> before.release(player, keep)); }
+                catch (RuntimeException | LinkageError notScheduled) { before.release(player, keep); }
+            }
+        }
+
+        /**
+         * 0.88.1: takes over what the replaced screen left: its hidden entities, and its black room when this screen
+         * would build the same room around the same seat. Everything else of it goes after this screen is drawn.
+         */
+        private void adopt(Carry before) {
+            nearby.adopt(before.nearby);
+            if (before.room != null && mode == ScreenSpec.Mode.PINNED && look.room() && sameBlock(before.roomEye, eye)) {
+                blackRoom = before.room;
+                before.room = null;
+                near = blackRoom.fit(eye, BlackRoom.PANEL_REACH * viewCorner());
+            }
+        }
+
+        /**
+         * 0.88.1: this screen is replaced by another one (see {@link ScreenRuntime#openReplacing}): instead of taking
+         * its room, hidden blocks and drawn entities away (the world flashed for a few frames until the next screen
+         * was drawn, "the black flickers when switching menus"), they are handed to the next screen, which removes
+         * them once it is drawn. Mount and click box go at once: the next screen has its own from the first tick.
+         */
+        private void leaveForNext(Carry next) {
+            next.room = blackRoom;
+            next.roomEye = eye == null ? null : eye.clone();
+            blackRoom = null;
+            next.hidden.addAll(hidden);
+            hidden.clear();
+            next.nearby = nearby;
+            for (Entity e : allEntities()) if (e != null && e != mount && e != interaction) next.entities.add(e);
+            displays.clear();
+            Carry earlier = carries.put(player.getUniqueId(), next);
+            if (earlier != null) earlier.release(player, List.of());
         }
 
         /** Puts the click box around the seated eye, where it was spawned before 0.65.0. */
@@ -1438,7 +1609,9 @@ public final class ScreenRuntime {
 
         private Location pointerLocation() {
             ScreenGeometry.Vec n = ScreenGeometry.direction(anchorYaw, anchorPitch);
-            Location at = eye.clone().add(n.x() * PINNED_DISTANCE, n.y() * PINNED_DISTANCE, n.z() * PINNED_DISTANCE);
+            // nearer than every panel layer (26.3 draws text displays far to near), also when the screen is drawn nearer (near)
+            double r = PINNED_DISTANCE * near;
+            Location at = eye.clone().add(n.x() * r, n.y() * r, n.z() * r);
             at.setYaw(anchorYaw + 180f);
             at.setPitch(-anchorPitch);
             return at;
@@ -1454,7 +1627,7 @@ public final class ScreenRuntime {
             double k = pinned ? 1.0 : FLOATING_DISTANCE;
             if (pinned) {
                 double[] o = ScreenGeometry.textOrigin(x, bottomY, scale, scale, widthPx, lines);
-                double f = ScreenGeometry.layerScale(o[0], o[1], PINNED_DISTANCE, layer, PINNED_DISTANCE);
+                double f = ScreenGeometry.layerScale(o[0], o[1], PINNED_DISTANCE, layer, PINNED_DISTANCE * near);
                 float s = (float) (scale * f);
                 return new Transformation(new Vector3f((float) (x * f), (float) (bottomY * f), (float) (-PINNED_DISTANCE * f)),
                         new Quaternionf(), new Vector3f(s, s, s), new Quaternionf());
@@ -1585,10 +1758,11 @@ public final class ScreenRuntime {
         /** PINNED only: a dim, screen-filling backdrop behind the panel, like the dark background of vanilla menus. */
         private void placeBackdrop(TextDisplay d) {
             common(d);
-            // Depth-tested (not see-through) when opaque: the world behind it (clouds, sign texts, block outlines) is drawn
-            // after see-through text and would otherwise show through. Nearer blocks are hidden by hideNearBlocks.
-            if (spec.backdrop().opacity() >= 255 || holes) d.setSeeThrough(false);   // C0: a see-through DIM backdrop would cover the maps
-            solid(d, BACKDROP_WIDTH, BACKDROP_HEIGHT, BACKDROP_DEPTH, spec.backdrop().rgb(), spec.backdrop().opacity());
+            // Depth-tested (not see-through): the world behind it (clouds, sign texts, block outlines) is drawn after see-through
+            // text and would otherwise show through (26.2 drew clouds over the see-through panel). Nearer blocks are hidden by
+            // hideNearBlocks when it is opaque; the half-transparent one lies so close (SEE_THROUGH_NEAR) that no block gets nearer.
+            d.setSeeThrough(false);
+            solid(d, BACKDROP_WIDTH, BACKDROP_HEIGHT, BACKDROP_DEPTH, look.rgb(), look.opacity());
         }
 
         /**
@@ -1618,14 +1792,16 @@ public final class ScreenRuntime {
                 // the glyph line is 9 px wide (8 px drawn + 1 advance): its sort origin is the box's top-left corner
                 double[] o = ScreenGeometry.textOrigin(x, y, sx, sy, 9, 1);
                 double z = PINNED_DISTANCE + depth;
-                float f = (float) ScreenGeometry.layerScale(o[0], o[1], z, layer, PINNED_DISTANCE);
+                float f = (float) ScreenGeometry.layerScale(o[0], o[1], z, layer, PINNED_DISTANCE * near);
                 d.setTransformation(new Transformation(new Vector3f(x * f, y * f, (float) (-z * f)), new Quaternionf(), new Vector3f(sx * f, sy * f, f), new Quaternionf()));
                 return;
             }
             // FLOATING: a stacking layer gets its own depth (0.84.0), so overlapping boxes no longer z-fight
-            Vector3f translation = pinned ? new Vector3f(x, y, (float) -(PINNED_DISTANCE + depth))
+            // PINNED (the backdrop): nearer and smaller by the factor near, so it looks the same
+            float n = pinned ? (float) near : 1f;
+            Vector3f translation = pinned ? new Vector3f(x * n, y * n, (float) -(PINNED_DISTANCE + depth) * n)
                     : new Vector3f(x, y, (float) (layer >= 0 ? ScreenGeometry.floatingDepth(layer) : -depth * k));
-            d.setTransformation(new Transformation(translation, new Quaternionf(), new Vector3f(sx, sy, 1f), new Quaternionf()));
+            d.setTransformation(new Transformation(translation, new Quaternionf(), new Vector3f(sx * n, sy * n, n), new Quaternionf()));
         }
 
 
@@ -1658,7 +1834,7 @@ public final class ScreenRuntime {
             d.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
             Component glyph = Component.text(ScreenShader.POINTER).font(Key.key(ScreenShader.FONT)).color(TextColor.color(ScreenShader.MARKER_RGB));
             PlatformCompat.text(d, glyph);
-            float s = 0.12f;
+            float s = (float) (0.12 * near);
             d.setTransformation(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(s, s, s), new Quaternionf()));
         }
 
@@ -1683,9 +1859,9 @@ public final class ScreenRuntime {
         }
 
         private Transformation followTransform(double u, double v) {
-            float s = 0.12f;
+            float s = (float) (0.12 * near);
             return new Transformation(
-                    new Vector3f((float) (u + ScreenGeometry.TIP_RIGHT), (float) (v + ScreenGeometry.TIP_UP), (float) -PINNED_DISTANCE),
+                    new Vector3f((float) ((u + ScreenGeometry.TIP_RIGHT) * near), (float) ((v + ScreenGeometry.TIP_UP) * near), (float) (-PINNED_DISTANCE * near)),
                     new Quaternionf().rotateZ((float) Math.PI), new Vector3f(s, s, s), new Quaternionf());
         }
 
@@ -1924,7 +2100,7 @@ public final class ScreenRuntime {
             if (pinned) {
                 // a sprite glyph line is about 9 px wide (8 px + 1 advance)
                 double[] o = ScreenGeometry.textOrigin(x, y, s, s, 9, 1);
-                float f = (float) ScreenGeometry.layerScale(o[0], o[1], PINNED_DISTANCE, contentLayer(widget), PINNED_DISTANCE);
+                float f = (float) ScreenGeometry.layerScale(o[0], o[1], PINNED_DISTANCE, contentLayer(widget), PINNED_DISTANCE * near);
                 d.setTransformation(new Transformation(new Vector3f((float) x * f, y * f, (float) -PINNED_DISTANCE * f), new Quaternionf(), new Vector3f(s * f, s * f, s * f), new Quaternionf()));
                 return;
             }
@@ -1945,8 +2121,9 @@ public final class ScreenRuntime {
             double y = layout.height() / 2 - (widget.v() + widget.height() / 2);
             boolean pinned = mode == ScreenSpec.Mode.PINNED;
             double k = pinned ? 1.0 : FLOATING_DISTANCE;
+            if (pinned) k = near;   // dark room and see-through: nearer and smaller, so it looks the same
             float s = (float) (Math.min(widget.width(), widget.height()) * k);
-            Vector3f translation = pinned ? new Vector3f((float) x, (float) y, (float) -(PINNED_DISTANCE - 0.01)) : new Vector3f((float) (x * k), (float) (y * k), (float) Math.max(0.01, ScreenGeometry.floatingDepth(contentLayer(widget))));
+            Vector3f translation = pinned ? new Vector3f((float) (x * k), (float) (y * k), (float) -(PINNED_DISTANCE - 0.01) * (float) k) : new Vector3f((float) (x * k), (float) (y * k), (float) Math.max(0.01, ScreenGeometry.floatingDepth(contentLayer(widget))));
             d.setTransformation(new Transformation(translation, new Quaternionf(), new Vector3f(s, s, s), new Quaternionf()));
         }
 
@@ -2153,23 +2330,39 @@ public final class ScreenRuntime {
             return all;
         }
 
-        /**
-         * Blocks closer to the eye than the PINNED backdrop would poke through it (a wall next to the player). With an
-         * opaque backdrop they are sent as air to this player only; the world itself never changes.
-         */
-        private void hideNearBlocks() {
-            if (mode != ScreenSpec.Mode.PINNED || spec.backdrop().opacity() < 255 || eye.getWorld() == null) return;
-            if (spec.backdrop() == ScreenSpec.Backdrop.BLACK) {
-                blackRoom = new BlackRoom(eye);
-                if (blackRoom.show(player, maps)) return;
-                blackRoom = null;
-            }
-            // The backdrop is a flat plane: towards the screen corners it lies farther away (1 / cos of the angle), up to
-            // 3 blocks on ultrawide screens. Hide everything nearer than the plane at the corners of the player's view, plus
-            // 0.7 for resource packs whose leaves reach half a block outside the block (Better Leaves).
+        /** Distance factor of the corners of this player's view (1 straight ahead). */
+        private double viewCorner() {
             ScreenProfile view;
             try { view = ScreenProfiles.load(player); } catch (RuntimeException | LinkageError noPrefs) { view = ScreenProfile.DEFAULT; }
-            double corner = Math.sqrt(1 + Math.pow(view.viewWidth() / 2, 2) + Math.pow(view.viewHeight() / 2, 2));
+            return Math.sqrt(1 + Math.pow(view.viewWidth() / 2, 2) + Math.pow(view.viewHeight() / 2, 2));
+        }
+
+        /**
+         * Blocks closer to the eye than the PINNED backdrop would poke through it (a wall next to the player). With an
+         * opaque backdrop they are sent as air to this player only; the world itself never changes. The dark style builds
+         * the black room instead (no backdrop plane in it), and falls back to this when the room cannot be sent.
+         */
+        private void hideNearBlocks() {
+            if (mode != ScreenSpec.Mode.PINNED || !look.opaque() || eye.getWorld() == null) return;
+            // The backdrop is a flat plane: towards the screen corners it lies farther away (1 / cos of the angle), up to
+            // 3 blocks on ultrawide screens.
+            double corner = viewCorner();
+            if (look.room()) {
+                // Black maps only where the client draws maps before text (26.3 and newer); 26.2 draws them after all text,
+                // over the see-through panel, so there the walls stay bare black concrete
+                boolean framed;
+                try { framed = !mapsDrawable.test(player); } catch (RuntimeException unknown) { framed = false; }
+                blackRoom = new BlackRoom(eye);
+                if (blackRoom.show(player, framed ? maps : null)) {
+                    // the whole panel (its icons are depth-tested items) in front of the walls, even at the corners of the
+                    // view: it comes nearer (and smaller), it looks the same
+                    near = blackRoom.fit(eye, BlackRoom.PANEL_REACH * corner);
+                    return;
+                }
+                blackRoom = null;
+            }
+            // Hide everything nearer than the plane at the corners of the player's view, plus 0.7 for resource packs whose
+            // leaves reach half a block outside the block (Better Leaves).
             double reach = Math.min(6, (PINNED_DISTANCE + BACKDROP_DEPTH) * corner + 0.7);
             int r = (int) Math.ceil(reach);
             org.bukkit.block.data.BlockData air = null;
@@ -2184,6 +2377,30 @@ public final class ScreenRuntime {
                 hidden.add(at);
                 player.sendBlockChange(at, air);
             }
+        }
+
+        /**
+         * 0.88.1: a screen opened from the pause menu (ESC, "Vystorm Menu", "Main menu") was drawn under the pause
+         * screen: a dialog closes back to the screen it came from. When the server has no container open for the player
+         * (only their own inventory), closing it sends the one packet that makes the game drop whatever screen it shows
+         * (pause, chat, own inventory), and changes nothing on the server. A real container stays alone: closing it here
+         * would end a chest that a mirror screen belongs to.
+         */
+        private void closeClientScreen() {
+            try {
+                var view = player.getOpenInventory();
+                if (view == null) return;
+                var top = Vystorm.vystorm_core.compat.InventoryCompat.top(view);
+                // the player's own 2x2 crafting grid (also in creative); a crafting table has 10 slots and is a real container
+                if (top instanceof org.bukkit.inventory.CraftingInventory grid && grid.getSize() <= 5) player.closeInventory();
+            } catch (RuntimeException | LinkageError unavailable) { }
+        }
+
+        /** 0.88.1: PINNED only; the follow timer sweeps again while the screen is open (entities that come or spawn). */
+        void hideNearEntities() {
+            if (mode != ScreenSpec.Mode.PINNED || !open) return;
+            try { nearby.sweep(player, eye); }
+            catch (RuntimeException | LinkageError failure) { core.getLogger().warning("[Screens] Hiding entities near " + player.getName() + " failed: " + failure); }
         }
 
         /** Distance from the eye to the nearest point of the block at {@code at}. */
@@ -2204,16 +2421,37 @@ public final class ScreenRuntime {
         }
 
         void teardown(boolean returnPlayer) {
+            boolean handing = handOver && built && mode == ScreenSpec.Mode.PINNED;
+            Carry next = handing ? new Carry() : null;
+            // the hidden HUD stays hidden for the next screen (it takes it over in build, or the leftovers give it back)
+            if (next != null && hud.holds(player)) hud.handOver(player, next);
             showHand();
             closing = true;
-            try { restoreBlocks(); }
-            catch (RuntimeException | LinkageError failure) {
-                core.getLogger().warning("[Screens] Restoring backdrop for " + player.getName() + " failed: " + failure);
+            if (handing) {
+                try { leaveForNext(next); }
+                catch (RuntimeException | LinkageError failure) {
+                    handing = false;
+                    hud.show(player, next);
+                    core.getLogger().warning("[Screens] Handing the screen of " + player.getName() + " over failed: " + failure);
+                }
             }
+            if (!handing) {
+                try { nearby.showAll(player); }
+                catch (RuntimeException | LinkageError failure) { core.getLogger().warning("[Screens] Showing entities to " + player.getName() + " failed: " + failure); }
+                try { restoreBlocks(); }
+                catch (RuntimeException | LinkageError failure) {
+                    core.getLogger().warning("[Screens] Restoring backdrop for " + player.getName() + " failed: " + failure);
+                }
+            }
+            // closed before it was drawn: what the screen before it left goes now
+            Carry left = carry;
+            carry = null;
+            if (left != null) left.release(player, List.of());
             removeMaps();
             if (mount != null) mount.removePassenger(player);
             for (Entity e : allEntities()) {
                 if (e == null) continue;
+                if (handing && e != mount && e != interaction) continue;   // the next screen removes them once it is drawn
                 try { entities.remove(e); } catch (RuntimeException | LinkageError gone) { }   // 0.71.1: one failed removal must not keep the others
             }
             displays.clear();

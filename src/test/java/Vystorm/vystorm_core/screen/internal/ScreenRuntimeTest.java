@@ -414,6 +414,122 @@ class ScreenRuntimeTest {
         assertFalse(firstFallback.get() || secondFallback.get(), "no classic menu when a screen replaces a screen");
     }
 
+    @Test void givenPinnedScreen_whenAnotherReplacesIt_thenItsDrawingGoesOnlyAfterTheNewOneIsShown() {
+        Player p = player(0, 0);
+        assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
+        var first = (ScreenRuntime.Session) runtime.session(p).orElseThrow();
+        List<Entity> drawn = new ArrayList<>(List.of(first.background, first.backdrop));
+        drawn.addAll(first.displays.values());
+        int from = events.size();
+        assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
+        var second = (ScreenRuntime.Session) runtime.session(p).orElseThrow();
+        List<Event> after = events.subList(from, events.size());
+        int firstNewShow = -1, lastOldRemove = -1;
+        for (int i = 0; i < after.size(); i++) {
+            Event ev = after.get(i);
+            if (ev.kind().equals("show") && firstNewShow < 0) firstNewShow = i;
+            if (ev.kind().equals("remove") && drawn.contains(ev.entity())) lastOldRemove = i;
+        }
+        assertTrue(firstNewShow >= 0 && lastOldRemove > firstNewShow, "old drawing removed after the new one was shown: " + after);
+        assertTrue(removed.containsAll(drawn), "nothing of the replaced screen is left");
+        assertTrue(removed.contains(first.mount) && removed.contains(first.interaction));
+        assertFalse(removed.contains(second.background));
+    }
+
+    @Test void givenMenuClosedByCode_whenTheNextOpensInTheSameTick_thenTheDrawingStaysUntilTheNextIsShown() {
+        List<Runnable> queued = new ArrayList<>();
+        runtime = new ScreenRuntime(core, fake, () -> now, p -> pack, p -> false, queued::add);
+        Player p = player(0, 0);
+        assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
+        runQueued(queued);
+        var first = (ScreenRuntime.Session) runtime.session(p).orElseThrow();
+        runtime.session(p).orElseThrow().close();   // a tile's handler: close, then open the next menu
+        assertFalse(removed.contains(first.background), "kept for the next screen");
+        assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
+        assertFalse(removed.contains(first.background), "still there while the next screen is not drawn yet");
+        runQueued(queued);
+        var second = (ScreenRuntime.Session) runtime.session(p).orElseThrow();
+        assertTrue(second.built);
+        assertTrue(removed.contains(first.background) && removed.contains(first.backdrop), "gone once the next one is drawn");
+        assertFalse(removed.contains(second.background));
+    }
+
+    @Test void givenScreenReplaced_whenTheNewOneIsDrawn_thenTheOldDrawingStaysAMomentLonger() {
+        List<Runnable> queued = new ArrayList<>();
+        runtime = new ScreenRuntime(core, fake, () -> now, p -> pack, p -> false, queued::add);
+        Player p = player(0, 0);
+        assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
+        runQueued(queued);
+        var first = (ScreenRuntime.Session) runtime.session(p).orElseThrow();
+        assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
+        queued.remove(0).run();   // the new screen is drawn
+        var second = (ScreenRuntime.Session) runtime.session(p).orElseThrow();
+        assertTrue(second.built);
+        assertFalse(removed.contains(first.background), "a new display shows only from its first client tick: the old one stays until then");
+        runQueued(queued);
+        assertTrue(removed.contains(first.background) && removed.contains(first.backdrop));
+        assertFalse(removed.contains(second.background));
+    }
+
+    @Test void givenMenuClosedByCode_whenNothingFollows_thenTheDrawingGoesAMomentLater() {
+        List<Runnable> queued = new ArrayList<>();
+        runtime = new ScreenRuntime(core, fake, () -> now, p -> pack, p -> false, queued::add);
+        Player p = player(0, 0);
+        assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
+        runQueued(queued);
+        var first = (ScreenRuntime.Session) runtime.session(p).orElseThrow();
+        runtime.session(p).orElseThrow().close();
+        runQueued(queued);
+        assertTrue(removed.contains(first.background) && removed.contains(first.backdrop));
+        assertTrue(first.displays.isEmpty());
+    }
+
+    @Test void givenMenuClosedByThePlayer_whenClosed_thenTheDrawingGoesAtOnce() {
+        Player p = player(0, 0);
+        assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
+        var first = (ScreenRuntime.Session) runtime.session(p).orElseThrow();
+        runtime.close(p, ScreenInput.Reason.PLAYER);
+        assertTrue(removed.contains(first.background) && removed.contains(first.backdrop));
+    }
+
+    private static void runQueued(List<Runnable> queued) {
+        while (!queued.isEmpty()) queued.remove(0).run();
+    }
+
+    @Test void givenPinnedScreen_whenReplacedByARefusedOne_thenTheOldDrawingIsRemovedAtOnce() {
+        Player p = player(0, 0);
+        assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
+        var first = (ScreenRuntime.Session) runtime.session(p).orElseThrow();
+        when(p.isDead()).thenReturn(true);   // the next screen is refused and falls back to the classic menu
+        AtomicBoolean fallback = new AtomicBoolean();
+        assertFalse(runtime.open(core, p, spec(fallback)).opened());
+        assertTrue(fallback.get());
+        assertTrue(removed.contains(first.background) && removed.contains(first.backdrop), "no drawing is left behind");
+        assertTrue(runtime.session(p).isEmpty());
+    }
+
+    @Test void givenOwnInventoryOnly_whenScreenOpens_thenTheClientScreenIsClosed() {
+        Player p = player(0, 0);
+        var view = mock(org.bukkit.inventory.InventoryView.class);
+        var top = mock(org.bukkit.inventory.CraftingInventory.class);
+        when(top.getSize()).thenReturn(5);
+        when(view.getTopInventory()).thenReturn(top);
+        when(p.getOpenInventory()).thenReturn(view);
+        assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
+        verify(p).closeInventory();
+    }
+
+    @Test void givenOpenChest_whenScreenOpens_thenTheChestStays() {
+        Player p = player(0, 0);
+        var view = mock(org.bukkit.inventory.InventoryView.class);
+        var top = mock(org.bukkit.inventory.Inventory.class);
+        when(top.getSize()).thenReturn(27);
+        when(view.getTopInventory()).thenReturn(top);
+        when(p.getOpenInventory()).thenReturn(view);
+        assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
+        verify(p, never()).closeInventory();
+    }
+
     // ---- history (0.61.0) ----
 
     private ScreenRuntime.Origin origin(String key, List<String> reopened) {
@@ -791,31 +907,34 @@ class ScreenRuntimeTest {
         var remove = mock(Runnable.class);
         when(frames.showRoom(eq(p), anyList())).thenReturn(remove);
         runtime.useMaps(frames);
+        runtime.mapsDrawableFor(viewer -> false);   // 26.3: maps drawn before text, the walls get black maps
         try (var bukkit = mockStatic(org.bukkit.Bukkit.class)) {
             bukkit.when(() -> org.bukkit.Bukkit.createBlockData(Material.AIR)).thenReturn(air);
-            bukkit.when(() -> org.bukkit.Bukkit.createBlockData(Material.PEARLESCENT_FROGLIGHT)).thenReturn(light);
+            bukkit.when(() -> org.bukkit.Bukkit.createBlockData(Material.BLACK_CONCRETE)).thenReturn(light);
             var spec = spec(new AtomicBoolean());
             assertTrue(runtime.open(core, p, spec).opened());
+            // no backdrop plane in the room (owner 2026-12-15): background + label + button (box and text) + pointer
+            assertEquals(5, spawned.stream().filter(e -> e instanceof TextDisplay).count());
             runtime.session(p).orElseThrow().setLayout(new ScreenLayout(1, .6, spec.layout().widgets()));
             var changes = org.mockito.ArgumentCaptor.<java.util.Map<Location, org.bukkit.block.data.BlockData>>captor();
             verify(p).sendMultiBlockChange(changes.capture());
             var sent = changes.getValue();
-            assertEquals(343, sent.size());
+            assertEquals(125, sent.size());
             var expectedFaces = new java.util.HashSet<ScreenMapCodec.Placement>();
-            for (int x = -3; x <= 3; x++) for (int y = -3; y <= 3; y++) for (int z = -3; z <= 3; z++) {
-                boolean inside = Math.abs(x) < 3 && Math.abs(y) < 3 && Math.abs(z) < 3;
+            for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) for (int z = -2; z <= 2; z++) {
+                boolean inside = Math.abs(x) < 2 && Math.abs(y) < 2 && Math.abs(z) < 2;
                 assertSame(inside ? air : light, sent.get(new Location(world, 10+x, 65+y, 10+z)));
                 if (!inside) continue;
                 for (var face : List.of(org.bukkit.block.BlockFace.NORTH, org.bukkit.block.BlockFace.SOUTH,
                         org.bukkit.block.BlockFace.WEST, org.bukkit.block.BlockFace.EAST,
                         org.bukkit.block.BlockFace.DOWN, org.bukkit.block.BlockFace.UP)) {
-                    if (Math.abs(x-face.getModX()) == 3 || Math.abs(y-face.getModY()) == 3 || Math.abs(z-face.getModZ()) == 3)
+                    if (Math.abs(x-face.getModX()) == 2 || Math.abs(y-face.getModY()) == 2 || Math.abs(z-face.getModZ()) == 2)
                         expectedFaces.add(new ScreenMapCodec.Placement(10+x, 65+y, 10+z, face, 0));
                 }
             }
             var faces = org.mockito.ArgumentCaptor.<List<ScreenMapCodec.Placement>>captor();
             verify(frames).showRoom(eq(p), faces.capture());
-            assertEquals(150, faces.getValue().size());
+            assertEquals(54, faces.getValue().size());
             assertEquals(expectedFaces, new java.util.HashSet<>(faces.getValue()));
             when(block.getBlockData()).thenReturn(real);
             var sign = mock(org.bukkit.block.Sign.class);
@@ -839,6 +958,119 @@ class ScreenRuntimeTest {
         }
     }
 
+    @Test void givenServerDefaultSeeThrough_whenOpened_thenNoRoomNoHiddenBlocksAndDimBackdrop() {
+        Block stone = mock(Block.class);
+        when(stone.getType()).thenReturn(Material.STONE);
+        when(world.getBlockAt(any(Location.class))).thenReturn(stone);
+        Player p = player(0, 0);
+        var frames = mock(ScreenMapFrames.class);
+        runtime.useMaps(frames);
+        runtime.backgroundDefault(() -> "see-through");
+        assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
+        verify(frames, never()).showRoom(any(), anyList());
+        verify(p, never()).sendMultiBlockChange(any());
+        verify(p, never()).sendBlockChange(any(Location.class), any(org.bukkit.block.data.BlockData.class));
+        int medium = ScreenBackground.LEVELS[ScreenBackground.DEFAULT_LEVEL];
+        assertTrue(spawned.stream().filter(e -> e instanceof TextDisplay).anyMatch(d -> {
+            try { verify((TextDisplay) d).setTextOpacity((byte) medium); return true; } catch (AssertionError other) { return false; }
+        }), "the backdrop is drawn at the medium darkness");
+    }
+
+    @Test void givenBlackRoomShown_whenFitted_thenPanelDrawnNearerThanTheFramedWalls() {
+        var eye = new Location(world, 10.5, 65.5, 10.5);
+        var room = new BlackRoom(eye);
+        double free = 1.5 - BlackRoom.FRAME_DEPTH;
+        // panel only: its farthest layer (1.5 at distance 1) stays in front of the maps
+        double near = room.fit(eye, 0);
+        assertTrue(near < 1 && near > 0.8, "near " + near);
+        assertTrue(ScreenGeometry.layerDistance(0, near) * 1.06 <= free + 1e-9);
+        // a 16:9 view at 70°: the panel at the view's corners reaches farther, so everything comes nearer still
+        var view = Vystorm.vystorm_core.screen.ScreenProfile.DEFAULT;
+        double reach = BlackRoom.PANEL_REACH * Math.sqrt(1 + Math.pow(view.viewWidth() / 2, 2) + Math.pow(view.viewHeight() / 2, 2));
+        double wide = room.fit(eye, reach);
+        assertTrue(wide < near);
+        assertTrue(reach * wide <= free + 1e-9);
+        // an eye low in its block: the floor is nearer, the screen comes closer still
+        assertTrue(room.fit(new Location(world, 10.5, 65.05, 10.5), reach) < wide);
+    }
+
+    @Test void givenDarkRoom_whenReplacedByAnotherDarkScreen_thenTheRoomIsKeptAndTheNewPanelFitted() {
+        var block = mock(Block.class);
+        when(world.getBlockAt(any(Location.class))).thenReturn(block);
+        Player p = player(0, 0);
+        when(p.getWorld()).thenReturn(world);
+        var frames = mock(ScreenMapFrames.class);
+        var remove = mock(Runnable.class);
+        when(frames.showRoom(eq(p), anyList())).thenReturn(remove);
+        runtime.useMaps(frames);
+        runtime.mapsDrawableFor(viewer -> false);   // 26.3: framed walls
+        try (var bukkit = mockStatic(org.bukkit.Bukkit.class)) {
+            bukkit.when(() -> org.bukkit.Bukkit.createBlockData(any(Material.class))).thenReturn(mock(org.bukkit.block.data.BlockData.class));
+            assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
+            var first = (ScreenRuntime.Session) runtime.session(p).orElseThrow();
+            var room = first.blackRoom;
+            assertNotNull(room);
+            assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
+            var second = (ScreenRuntime.Session) runtime.session(p).orElseThrow();
+            assertSame(room, second.blackRoom, "the room is handed over");
+            verify(frames, times(1)).showRoom(eq(p), anyList());
+            verify(remove, never()).run();
+            verify(p, times(1)).sendMultiBlockChange(any());
+            assertTrue(second.near < 1.0, "the adopted room is fitted like a fresh one: " + second.near);
+        }
+    }
+
+    @Test void givenDarkRoom_whenReplacedByASeeThroughScreen_thenTheRoomIsTakenAwayAndNothingStaysHidden() {
+        var block = mock(Block.class);
+        var real = mock(org.bukkit.block.data.BlockData.class);
+        when(block.getBlockData()).thenReturn(real);
+        when(world.getBlockAt(any(Location.class))).thenReturn(block);
+        Player p = player(0, 0);
+        when(p.getWorld()).thenReturn(world);
+        var frames = mock(ScreenMapFrames.class);
+        var remove = mock(Runnable.class);
+        when(frames.showRoom(eq(p), anyList())).thenReturn(remove);
+        runtime.useMaps(frames);
+        runtime.mapsDrawableFor(viewer -> false);   // 26.3: framed walls
+        try (var bukkit = mockStatic(org.bukkit.Bukkit.class)) {
+            bukkit.when(() -> org.bukkit.Bukkit.createBlockData(any(Material.class))).thenReturn(mock(org.bukkit.block.data.BlockData.class));
+            assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
+            runtime.backgroundDefault(() -> "see-through");   // the player picks see-through on the Display screen, which reopens
+            assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
+            var second = (ScreenRuntime.Session) runtime.session(p).orElseThrow();
+            assertNull(second.blackRoom, "a see-through screen does not keep the dark room");
+            assertEquals(ScreenBackground.SEE_THROUGH_NEAR, second.near);
+            verify(remove).run();
+            var changes = org.mockito.ArgumentCaptor.<java.util.Map<Location, org.bukkit.block.data.BlockData>>captor();
+            verify(p, times(2)).sendMultiBlockChange(changes.capture());
+            assertEquals(125, changes.getValue().size());
+            assertTrue(changes.getValue().values().stream().allMatch(data -> data == real), "every room cell back to the real block");
+        }
+    }
+
+    @Test void givenClientDrawingMapsAfterText_whenDarkRoom_thenBareConcreteNoFramesNoBackdrop() {
+        var block = mock(Block.class);
+        when(world.getBlockAt(any(Location.class))).thenReturn(block);
+        Player p = player(0, 0);
+        when(p.getWorld()).thenReturn(world);
+        var frames = mock(ScreenMapFrames.class);
+        runtime.useMaps(frames);
+        runtime.mapsDrawableFor(viewer -> true);   // 26.2: maps would be drawn over the see-through panel
+        try (var bukkit = mockStatic(org.bukkit.Bukkit.class)) {
+            var concrete = mock(org.bukkit.block.data.BlockData.class);
+            bukkit.when(() -> org.bukkit.Bukkit.createBlockData(any(Material.class))).thenReturn(mock(org.bukkit.block.data.BlockData.class));
+            bukkit.when(() -> org.bukkit.Bukkit.createBlockData(Material.BLACK_CONCRETE)).thenReturn(concrete);
+            assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
+            verify(frames, never()).showRoom(any(), anyList());
+            var changes = org.mockito.ArgumentCaptor.<java.util.Map<Location, org.bukkit.block.data.BlockData>>captor();
+            verify(p).sendMultiBlockChange(changes.capture());
+            assertEquals(98, changes.getValue().values().stream().filter(d -> d == concrete).count());
+            verify(p, never()).sendBlockChange(any(Location.class), any(org.bukkit.block.data.BlockData.class));
+            // background + label + button (box and text) + pointer, no backdrop plane
+            assertEquals(5, spawned.stream().filter(e -> e instanceof TextDisplay).count());
+        }
+    }
+
     @Test void givenBlackRoomFramesUnavailable_whenOpened_thenNoRoomAndNearBlocksHiddenAsBefore() {
         Block stone = mock(Block.class);
         when(stone.getType()).thenReturn(Material.STONE);
@@ -847,6 +1079,7 @@ class ScreenRuntimeTest {
         var frames = mock(ScreenMapFrames.class);
         when(frames.showRoom(any(), anyList())).thenReturn(null);
         runtime.useMaps(frames);
+        runtime.mapsDrawableFor(viewer -> false);
         try (var bukkit = mockStatic(org.bukkit.Bukkit.class)) {
             bukkit.when(() -> org.bukkit.Bukkit.createBlockData(any(Material.class))).thenReturn(mock(org.bukkit.block.data.BlockData.class));
             assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
@@ -867,6 +1100,8 @@ class ScreenRuntimeTest {
         org.bukkit.block.data.BlockData air = mock(org.bukkit.block.data.BlockData.class);
         try (var bukkit = mockStatic(org.bukkit.Bukkit.class)) {
             bukkit.when(() -> org.bukkit.Bukkit.createBlockData(Material.AIR)).thenReturn(air);
+            // no black room possible here: the old per-block hiding
+            bukkit.when(() -> org.bukkit.Bukkit.createBlockData(Material.BLACK_CONCRETE)).thenThrow(new IllegalStateException("no room"));
             Player p = player(0, 0);
             assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
             verify(p, times(1)).sendBlockChange(any(Location.class), org.mockito.ArgumentMatchers.eq(air));
@@ -1300,7 +1535,8 @@ class ScreenRuntimeTest {
         ScreenWidget map = ScreenWidget.map("map", 0.1, 0.1, 0.3, 0.3, new ScreenWidget.MapGrid(1, 1), "no map here");
         ScreenOpenResult result = runtime.open(core, p, ScreenSpec.builder("test:map", new ScreenLayout(0.9, 0.55, List.of(map))).build());
         assertTrue(result.opened());
-        assertEquals(List.of(p), asked);
+        assertFalse(asked.isEmpty());
+        assertTrue(asked.stream().allMatch(viewer -> viewer == p));
         TextDisplay pointer = (TextDisplay) spawned.get(spawned.size() - 1);
         verify(pointer).setSeeThrough(true);
     }

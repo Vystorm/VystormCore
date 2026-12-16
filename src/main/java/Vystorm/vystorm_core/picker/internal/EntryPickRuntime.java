@@ -100,7 +100,7 @@ public final class EntryPickRuntime implements Listener {
         if (!rt.available()) return Result.error(PickerRuntime.lang().plain(viewer, "pickers.switched-off"));
         PickReturn back = PickReturn.panel(from);
         Plugin owner = back.owner().orElse(core);
-        from.closeAndThen(p -> rt.later(() -> { if (p.isOnline()) open(owner, p, pick, back); }));
+        from.closeAndThen(p -> rt.later(p, () -> { if (p.isOnline()) open(owner, p, pick, back); }));
         return Result.ok();
     }
 
@@ -340,7 +340,7 @@ public final class EntryPickRuntime implements Listener {
 
     /** After a choice or Back: back to the calling menu two ticks later, unless another menu is open by then. */
     void returnLater(EntryPickFlow flow, Result result) {
-        rt.later(() -> {
+        rt.later(flow.viewer, () -> {
             Player p = flow.viewer;
             if (!p.isOnline()) return;
             if (flows.containsKey(p.getUniqueId()) || rt.flow(p) != null || WorldPickRuntime.picking(p) || PickerRuntime.otherMenuOpen(p)) {

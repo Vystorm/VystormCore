@@ -144,7 +144,7 @@ public final class PickerRuntime implements Listener {
         if (!available()) return Result.error(lang().plain(viewer, "pickers.switched-off"));
         PickReturn back = PickReturn.panel(from);
         Plugin owner = back.owner().orElse(core);
-        from.closeAndThen(p -> later(() -> { if (p.isOnline()) players(owner, p, pick, back); }));
+        from.closeAndThen(p -> later(p, () -> { if (p.isOnline()) players(owner, p, pick, back); }));
         return Result.ok();
     }
 
@@ -368,7 +368,7 @@ public final class PickerRuntime implements Listener {
 
     /** After Done or Back: back to the calling menu two ticks later, unless another menu is open by then. */
     void returnLater(PlayerPickFlow flow, Result result) {
-        later(() -> {
+        later(flow.viewer, () -> {
             Player p = flow.viewer;
             if (!p.isOnline()) return;
             if (flows.containsKey(p.getUniqueId()) || WorldPickRuntime.picking(p) || otherMenuOpen(p)) {
@@ -401,7 +401,13 @@ public final class PickerRuntime implements Listener {
         }
     }
 
-    void later(Runnable task) { Vystorm.vystorm_core.schedule.TaskGroup.of(core, "pickers").later(RETURN_TICKS, task); }
+    /**
+     * Two ticks later on the thread that owns this player (0.88.1: Folia; before it ran on the global region thread,
+     * where reopening a menu read the world off its thread). Nothing runs when he left by then.
+     */
+    void later(Player viewer, Runnable task) {
+        Vystorm.vystorm_core.schedule.TaskGroup.of(core, "pickers").entityLater(viewer, RETURN_TICKS, task);
+    }
 
     void touch(PlayerPickFlow flow) { flow.lastActivity = System.currentTimeMillis(); }
 
@@ -563,7 +569,9 @@ public final class PickerRuntime implements Listener {
         refreshQueued = true;
         Vystorm.vystorm_core.schedule.TaskGroup.of(core, "pickers").later(20L, () -> {
             refreshQueued = false;
-            for (PlayerPickFlow f : List.copyOf(flows.values())) redraw(f);
+            // 0.88.1 Folia: this runs on the global region thread; each menu redraws on its viewer's thread
+            var tasks = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "pickers");
+            for (PlayerPickFlow f : List.copyOf(flows.values())) tasks.runFor(f.viewer, () -> redraw(f));
         });
     }
 

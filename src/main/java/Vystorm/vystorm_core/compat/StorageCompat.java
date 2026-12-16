@@ -84,7 +84,7 @@ public final class StorageCompat {
             Object snapshot = call(craft("entity.CraftEntitySnapshot").getMethod("create", compound), null, tag);
             if (!(snapshot instanceof EntitySnapshot valid)) throw new IllegalArgumentException("Stored entity type is invalid");
             Entity entity = valid.createEntity(world);
-            if (entity == null || entity instanceof Player || entity.isInWorld()) throw new IllegalArgumentException("Stored entity could not be restored detached");
+            if (entity == null || entity instanceof Player || inWorld(entity)) throw new IllegalArgumentException("Stored entity could not be restored detached");
             return entity;
         } catch (ReflectiveOperationException failure) { throw unavailable("deserialize entity", failure); }
     }
@@ -93,7 +93,10 @@ public final class StorageCompat {
     public static boolean spawnAt(Entity entity, Location location) {
         Objects.requireNonNull(entity, "entity"); Objects.requireNonNull(location, "location");
         Objects.requireNonNull(location.getWorld(), "location world");
-        if (entity.isInWorld()) throw new IllegalArgumentException("Entity is already in a world");
+        if (inWorld(entity)) throw new IllegalArgumentException("Entity is already in a world");
+        // 0.88.1 Folia: the entity is added where it lands, so only the thread of that region may do it
+        if (Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded() && !Vystorm.vystorm_core.schedule.TaskGroup.owns(location))
+            throw new IllegalStateException("spawnAt must run on the thread of the target location's region (Folia)");
         if (!location.getWorld().isChunkLoaded(location.getBlockX() >> 4, location.getBlockZ() >> 4)) return false;
         Method nativeMethod = optional(Entity.class, "spawnAt", Location.class);
         if (nativeMethod != null) return (boolean) call(nativeMethod, entity, location);
@@ -104,6 +107,34 @@ public final class StorageCompat {
         // entity-ticking. isValid() stays false during that transition; it is not a spawn result.
         return entity.isInWorld() && !entity.isDead();
     }
+
+    /**
+     * Whether the entity is in a world. 0.88.1 Folia: a detached entity (just deserialized) keeps its stored position,
+     * often in another region, and every Bukkit read of it there throws ("Accessing entity state off owning region's
+     * thread"). Off its region the server's own flag is read through the unchecked handle (Folia's getHandleRaw); a
+     * plain boolean, no game state is touched.
+     */
+    static boolean inWorld(Entity entity) {
+        if (!Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded() || Vystorm.vystorm_core.schedule.TaskGroup.owns(entity)) return entity.isInWorld();
+        return rawInWorld.test(entity);
+    }
+
+    /** Folia, off the entity's region: the server entity's inWorld flag (tests replace it). */
+    static volatile java.util.function.Predicate<Entity> rawInWorld = entity -> {
+        try {
+            Object handle = Vystorm.vystorm_core.compat.internal.RawHandles.of(entity);
+            for (Class<?> type = handle.getClass(); type != null; type = type.getSuperclass()) {
+                try {
+                    java.lang.reflect.Field flag = type.getDeclaredField("inWorld");
+                    flag.setAccessible(true);
+                    return flag.getBoolean(handle);
+                } catch (NoSuchFieldException next) { /* declared higher up */ }
+            }
+        } catch (ReflectiveOperationException | RuntimeException unreadable) {
+            // fall through
+        }
+        throw new IllegalStateException("Cannot tell on this thread whether the entity is in a world (Folia)");
+    };
 
     static void validateBytes(byte[] data) {
         Objects.requireNonNull(data, "data");

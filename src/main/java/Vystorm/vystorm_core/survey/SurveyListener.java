@@ -4,7 +4,9 @@ import java.util.UUID;
 
 /**
  * Told about surveys and block changes. Registered with {@code api.survey().listen(plugin, listener, serverThread)};
- * with {@code serverThread = false} the calls come on a survey worker thread. Released when the plugin is disabled.
+ * with {@code serverThread = false} the calls come on a survey worker thread. With {@code serverThread = true} they come
+ * on the main thread; on Folia (since 0.88.1) on the thread of the region that owns the chunk named in the call, where
+ * the listener may read and change that chunk. Released when the plugin is disabled.
  * Exceptions are caught and logged.
  *
  * @since 0.68.0

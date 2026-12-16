@@ -47,7 +47,8 @@ public interface WorldSurveyInterface {
     default void rule(World world, SurveyRule rule) { WorldSurvey.rule(world, rule); }
 
     /**
-     * Registers a listener; {@code serverThread} = true delivers on the server thread, false on a worker thread.
+     * Registers a listener; {@code serverThread} = true delivers on the server thread (Folia, since 0.88.1: the thread
+     * of the region that owns the chunk of the call), false on a worker thread.
      * Closing the result removes it; it is removed with the plugin as well.
      */
     default AutoCloseable listen(Plugin plugin, SurveyListener listener, boolean serverThread) {

@@ -406,8 +406,17 @@ final class TerminalSession implements InventoryHolder {
     }
 
     static Rect framed(List<ScreenWidget> out, String id, Rect box, int color) {
+        return framed(out,id,box,color,0);
+    }
+
+    /**
+     * {@code minBorder}: the frame is at least this wide (panel units; the hub passes one and a half screen pixels). A thinner
+     * one can be a strip below a pixel, which the rasteriser drops on some edges: in a 1920 x 505 window the hub's hotbar
+     * row lost its bottom edge and looked cut off. Capped at a quarter of the box.
+     */
+    static Rect framed(List<ScreenWidget> out, String id, Rect box, int color, double minBorder) {
         fill(out,id+"-frame",box,color);
-        double inset = Math.min(box.w(),box.h())*.035;
+        double inset = Math.min(Math.max(Math.min(box.w(),box.h())*.035, minBorder), Math.min(box.w(),box.h())*.25);
         return new Rect(box.x()+inset,box.y()+inset,box.w()-2*inset,box.h()-2*inset);
     }
 

@@ -56,12 +56,28 @@ public final class HubItemListener {
         }
     }
 
-    private void open(Player player) {
+    /** Clicking the item in an open inventory (E): the menu hub with the inventory and the plugins' tabs. */
+    private void open(Player player) { openLater(player, true); }
+
+    /**
+     * Using the item in the world: the main menu, the same as /vmenu (owner 2026-12-15: "das buch sollte ohne inventar
+     * geschichten vmenu öffnen"). 0.88.1; the hub stays one click away in the inventory and at /vmenu hub.
+     */
+    private void home(Player player) { openLater(player, false); }
+
+    private void openLater(Player player, boolean hub) {
         UUID id = player.getUniqueId();
         if (!pending.add(id)) return;
         Vystorm.vystorm_core.schedule.TaskGroup.of(core, "hub").entity(player, () -> {
             pending.remove(id);
-            if (player.isOnline()) api.gui().hub().open(player, null);
+            if (!player.isOnline()) return;
+            if (hub) {
+                // the click came from the player's own inventory (E), which the client opens without telling the server: close
+                // it first, or it stayed open in front of the hub screen (26.3, 0.88.1)
+                try { player.closeInventory(); } catch (RuntimeException ignored) { }
+                api.gui().hub().open(player, null);
+            }
+            else Vystorm.vystorm_core.commands.Menu.openHome(player);
         });
     }
 
@@ -96,7 +112,7 @@ public final class HubItemListener {
         stages.handle(core, PlayerInteractEvent.class, PROTECT, true, e -> {
             if (HubItem.marked(e.getItem()) && (e.getAction() == Action.RIGHT_CLICK_AIR || e.getAction() == Action.RIGHT_CLICK_BLOCK)) {
                 e.setCancelled(true);
-                if (!screenOwnsClick(e.getPlayer())) open(e.getPlayer());
+                if (!screenOwnsClick(e.getPlayer())) home(e.getPlayer());
             }
         });
         stages.handle(core, PlayerInteractEntityEvent.class, PROTECT, this::interactEntity);
@@ -114,7 +130,7 @@ public final class HubItemListener {
         var inv = e.getPlayer().getInventory();
         if (HubItem.marked(e.getHand() == EquipmentSlot.HAND ? inv.getItemInMainHand() : inv.getItemInOffHand())) {
             e.setCancelled(true);
-            if (!screenOwnsClick(e.getPlayer())) open(e.getPlayer());
+            if (!screenOwnsClick(e.getPlayer())) home(e.getPlayer());
         }
     }
 

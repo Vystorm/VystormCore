@@ -741,6 +741,7 @@ panel:
     scroll: "<gray>鼠标滚轮：滚动 · 潜行或关闭：退出"
   dialog:
     apply: "应用"
+    type-hint: "先点击输入框，再输入。"
     web: "打开网页"
     rejected: "此值不合适。"
     close: "关闭"
@@ -1544,6 +1545,13 @@ screen:
     custom-ok: "应用"
     custom-bad: "<red>请按此格式输入：2560x1440"
     unavailable: "<yellow>显示设置需要屏幕；请在地面上且不在战斗中时再试。"
+    background-label: "背景"
+    background-dark: "暗室"
+    background-see-through: "透明"
+    darkness-label: "暗度"
+    darkness-0: "浅"
+    darkness-1: "中"
+    darkness-2: "深"
   classic:
     "on": "<gray>经典屏幕已开启：屏幕悬浮在你面前，准星就是指针（适用于所有光影包）。"
     "off": "<gray>经典屏幕已关闭：菜单固定在屏幕上，带鼠标指针。"

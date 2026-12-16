@@ -28,7 +28,7 @@ import org.bukkit.plugin.Plugin;
 public final class ScreenSettings {
     /** Aspect presets: label, width, height. */
     static final String[][] PRESETS = { { "4:3", "4", "3" }, { "16:10", "16", "10" }, { "16:9", "16", "9" }, { "21:9", "21", "9" }, { "32:9", "32", "9" } };
-    static final double WIDTH = 1.25, HEIGHT = 0.8;
+    static final double WIDTH = 1.25, HEIGHT = 1.0;
     static final int FOV_STEP = 5;
     static final double SCALE_STEP = 0.1;
 
@@ -72,6 +72,8 @@ public final class ScreenSettings {
             if (done != null) done.accept(p);
         }), new DialogButton(lang.component(player, "qol.reset-display"), (p, r) -> {
             Vystorm.vystorm_core._uiMethods.settings.PlayerPrefs.clear(core, p, "screen.pixel-height");
+            Vystorm.vystorm_core._uiMethods.settings.PlayerPrefs.clear(core, p, ScreenBackground.STYLE);
+            Vystorm.vystorm_core._uiMethods.settings.PlayerPrefs.clear(core, p, ScreenBackground.LEVEL);
             Screens.of(core).saveProfile(p, ScreenProfile.DEFAULT);
             fallback(p, done);
         }));
@@ -106,10 +108,46 @@ public final class ScreenSettings {
         widgets.add(ScreenWidget.button("scale-", m + 0.32, y, 0.1, 0.07, "−"));
         widgets.add(ScreenWidget.label("scale", m + 0.44, y + 0.01, 0.3, 0.05, lang.component(player, "screen.settings.scale", "scale", Math.round(profile.scale() * 100))));
         widgets.add(ScreenWidget.button("scale+", m + 0.76, y, 0.1, 0.07, "+"));
+        // background behind screens: the dark room (default) or see-through with three darkness levels
+        ScreenBackground.Style style = background(player);
+        y += row;
+        widgets.add(ScreenWidget.label("background-label", m, y + 0.01, 0.3, 0.05, lang.component(player, "screen.settings.background-label")));
+        double half = (w - 2 * m - 0.32) / 2;
+        for (ScreenBackground.Style option : ScreenBackground.Style.values()) {
+            int i = option == ScreenBackground.Style.DARK ? 0 : 1;
+            widgets.add(ScreenWidget.button("background:" + option.key(), m + 0.32 + i * half, y, half - 0.01, 0.07,
+                    lang.component(player, "screen.settings.background-" + option.key())).withTextHeight(0.045).withSelected(option == style));
+        }
+        y += row;
+        int level = ScreenBackground.level(core, player);
+        widgets.add(ScreenWidget.label("darkness-label", m, y + 0.01, 0.3, 0.05, lang.component(player, "screen.settings.darkness-label")));
+        double third = (w - 2 * m - 0.32) / ScreenBackground.LEVELS.length;
+        for (int i = 0; i < ScreenBackground.LEVELS.length; i++) {
+            widgets.add(ScreenWidget.button("darkness:" + i, m + 0.32 + i * third, y, third - 0.01, 0.07,
+                    lang.component(player, "screen.settings.darkness-" + i)).withTextHeight(0.045).withSelected(style == ScreenBackground.Style.SEE_THROUGH && i == level));
+        }
         // hint and done
         widgets.add(ScreenWidget.label("hint", m, HEIGHT - 0.21, w - 2 * m, 0.045, lang.component(player, "screen.settings.hint")));
         widgets.add(ScreenWidget.button("done", w / 2 - 0.15, HEIGHT - 0.12, 0.3, 0.08, lang.component(player, "screen.settings.done")));
         return new ScreenLayout(w * s, HEIGHT * s, widgets);
+    }
+
+    /** Saves a click on a background or darkness button (a darkness level also picks see-through); false for other widgets. */
+    boolean chooseBackground(Player player, String widgetId) {
+        if (widgetId.startsWith("darkness:")) {
+            ScreenBackground.saveLevel(core, player, Integer.parseInt(widgetId.substring(9)));
+            ScreenBackground.saveStyle(core, player, ScreenBackground.Style.SEE_THROUGH);
+            return true;
+        }
+        if (!widgetId.startsWith("background:")) return false;
+        ScreenBackground.saveStyle(core, player, ScreenBackground.Style.parse(widgetId.substring(11)));
+        return true;
+    }
+
+    /** The player's background style (his choice, else the server default); dark when screens are not running. */
+    private ScreenBackground.Style background(Player player) {
+        try { return ScreenRuntime.get().backgroundStyle(player); }
+        catch (RuntimeException | LinkageError notRunning) { return ScreenBackground.style(core, player, ScreenBackground.Style.DARK); }
     }
 
     static String aspectText(double aspect) {
@@ -143,6 +181,10 @@ public final class ScreenSettings {
             }
             case "custom" -> askResolution(session, profile);
             default -> {
+                if (chooseBackground(player, click.widgetId())) {
+                    open(player, done);   // opened again, so the new background shows at once behind this screen
+                    return;
+                }
                 ScreenProfile next = apply(profile[0], click.widgetId());
                 if (next == null || next.equals(profile[0])) return;
                 update(session, profile, next);

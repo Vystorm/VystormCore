@@ -745,6 +745,7 @@ panel:
     scroll: "<gray>Molette : défiler · s'accroupir ou Fermer : quitter"
   dialog:
     apply: Appliquer
+    type-hint: "Clique d'abord dans le champ, puis tape."
     web: Ouvrir la page Web
     rejected: Cette valeur ne correspond pas.
     close: Fermer
@@ -1557,6 +1558,13 @@ screen:
     custom-ok: "Appliquer"
     custom-bad: "<red>Saisis-la ainsi : 2560x1440"
     unavailable: "<yellow>Les paramètres d'affichage ont besoin d'un écran ; réessaie au sol et hors combat."
+    background-label: "Arrière-plan"
+    background-dark: "Pièce sombre"
+    background-see-through: "Transparent"
+    darkness-label: "Assombrissement"
+    darkness-0: "Léger"
+    darkness-1: "Moyen"
+    darkness-2: "Fort"
   classic:
     "on": "<gray>Écrans classiques activés : les écrans flottent devant toi et le réticule sert de curseur (fonctionne avec tous les shaders)."
     "off": "<gray>Écrans classiques désactivés : les menus restent fixes à l'écran avec un pointeur."

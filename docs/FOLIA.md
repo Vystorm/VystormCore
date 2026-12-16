@@ -130,13 +130,17 @@ error in the log.
 - Client packets are sent through the raw entity handle, so a send from any thread does not trip Folia's check.
 - Chunk loads (`api.blocks().chunks()`) go through `getChunkAtAsync` and complete on the chunk's region thread.
 - Console commands run on the global region thread, player commands on the player's thread.
+- The world survey (`api.survey()`, since 0.88.1): its timer runs on the global region thread and only hands out work;
+  each chunk's snapshot, persistent data stamp, ticket, block reads after a change and the storing of a finished survey
+  run on the thread of that chunk's region. Survey listeners registered with `serverThread = true` are called there,
+  on the thread of the region that owns the chunk of the call (`loaded` inside the chunk load event, as on Paper), so
+  a listener may read that chunk but must hand work about players or other places to their own thread.
+  `openCells().request(..)` completes on that region thread too. Pre-compute jobs (`/vadmin survey start`) run.
 
 What stays off on Folia, each with one console line where it applies:
 
 - Plugin worlds that are created, loaded or unloaded while the server runs (`runtime-worlds`): Worlds visits and
   arenas that need their own world.
-- The world survey (`api.survey()`): it reads chunks of every region from one tick. `WorldSurvey.rule(..)` and the
-  survey jobs report "off", as when `survey.enabled` is false.
 
 Core itself does not use Bukkit scoreboards; a plugin that does asks `supports(ServerFeature.SCOREBOARDS)` first, as
 Folia has no scoreboard manager.

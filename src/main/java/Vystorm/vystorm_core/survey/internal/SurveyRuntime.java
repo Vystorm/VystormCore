@@ -58,6 +58,12 @@ import org.bukkit.plugin.Plugin;
  * <p>Threads: snapshots, chunk persistent data, chunk tickets and the open-cell updates run on the server thread
  * (the {@link #tick()} timer); surveys and classification on the workers; region files on the file thread.
  *
+ * <p>Folia (0.88.1): the timer runs on the global region thread and only hands out work. Everything that touches a
+ * chunk (its snapshot, persistent data, ticket, block reads of the block watcher, the commit of a survey) runs on the
+ * thread of that chunk's region ({@link #onChunk}); listeners with {@code serverThread = true} are called there too.
+ * The bookkeeping per world is kept in thread-safe maps and sets. On Paper, Purpur and Spigot every one of these
+ * places runs on the main thread exactly as before.
+ *
  * <p>Internal: not part of the public API; may change or disappear in any version.
  */
 @org.jetbrains.annotations.ApiStatus.Internal
@@ -114,7 +120,7 @@ public final class SurveyRuntime {
     /** Time from a chunk load to its region file being read (chunks that waited for it). */
     final AtomicLong lateNanos = new AtomicLong();
     final AtomicLong lateCount = new AtomicLong();
-    private long tick;
+    private volatile long tick;
     private volatile boolean stopped;
     // statistics
     final AtomicLong surveys = new AtomicLong();
@@ -208,8 +214,13 @@ public final class SurveyRuntime {
         SurveyThreads.install(Bukkit::isPrimaryThread);
         loadRules();
         for (World w : Bukkit.getWorlds()) {
-            // chunks that were loaded before the survey started (spawn chunks): the same check as on a load
-            for (Chunk c : w.getLoadedChunks()) chunkLoaded(w, c);
+            // chunks that were loaded before the survey started (spawn chunks): the same check as on a load; on Folia
+            // each on the thread of its region (the chunk's persistent data), at once where this thread owns it
+            for (Chunk c : w.getLoadedChunks()) {
+                if (owns(w, c.getX(), c.getZ())) { chunkLoaded(w, c); continue; }
+                int cx = c.getX(), cz = c.getZ();
+                tasks.region(w, cx, cz, () -> { if (!stopped && w.isChunkLoaded(cx, cz)) chunkLoaded(w, w.getChunkAt(cx, cz)); });
+            }
         }
         watcher = new SurveyWatcher(this);
         watcher.register();
@@ -242,17 +253,63 @@ public final class SurveyRuntime {
     private void releaseTickets(WorldState ws) {
         World w = Bukkit.getWorld(ws.id);
         if (w == null) return;
+        TaskGroup late = null;
         for (long key : ws.tickets) {
-            try { if (w.isChunkLoaded(RoomJoin.keyX(key), RoomJoin.keyZ(key))) w.getChunkAt(RoomJoin.keyX(key), RoomJoin.keyZ(key)).removePluginChunkTicket(core); }
-            catch (RuntimeException ignored) { }
+            int x = RoomJoin.keyX(key), z = RoomJoin.keyZ(key);
+            Runnable drop = () -> {
+                try { if (w.isChunkLoaded(x, z)) w.getChunkAt(x, z).removePluginChunkTicket(core); }
+                catch (RuntimeException ignored) { }
+            };
+            if (owns(w, x, z)) { drop.run(); continue; }
+            // Folia: on the chunk's region thread (the survey's own task group is closed by now)
+            try {
+                if (late == null) late = TaskGroup.of(core, "world-survey-tickets");
+                late.region(w, x, z, drop);
+            } catch (RuntimeException | LinkageError stopping) { }
         }
         ws.tickets.clear();
+    }
+
+    // ------------------------------------------------------------------ threads (Folia: regions)
+
+    /** Whether the current thread may touch the chunk (Paper, Purpur, Spigot: the main thread). */
+    static boolean owns(World world, int cx, int cz) {
+        return TaskGroup.owns(new org.bukkit.Location(world, (cx << 4) + 8, 0, (cz << 4) + 8));
+    }
+
+    /**
+     * Runs {@code work} at once when the current thread owns the chunk, otherwise on that chunk's next tick: on Folia
+     * the thread of its region, elsewhere the main thread (as {@code tasks.now} did before 0.88.1).
+     */
+    void onChunk(World world, int cx, int cz, Runnable work) {
+        if (owns(world, cx, cz)) work.run();
+        else tasks.region(world, cx, cz, work);
+    }
+
+    /** Positions of the online players (chunk x and z per world), read on each player's own thread. */
+    private record Spot(UUID world, int cx, int cz) {}
+    private final Map<UUID, Spot> spots = new ConcurrentHashMap<>();
+
+    /**
+     * Brings {@link #spots} up to date: at once for every player the current thread owns (always on the main thread
+     * of Paper, Purpur and Spigot), on Folia from the player's own thread (one tick later).
+     */
+    private Iterable<Spot> playerSpots() {
+        tasks.eachPlayer(p -> {
+            org.bukkit.Location l = p.getLocation();
+            spots.put(p.getUniqueId(), new Spot(p.getWorld().getUID(), l.getBlockX() >> 4, l.getBlockZ() >> 4));
+        });
+        spots.keySet().removeIf(id -> Bukkit.getPlayer(id) == null);
+        return spots.values();
     }
 
     /** A plugin was disabled: its listeners go. */
     public void release(Plugin plugin) { listeners.removeIf(r -> r.plugin.getName().equals(plugin.getName())); }
 
     public boolean stopped() { return stopped; }
+
+    /** The survey's own task group. */
+    TaskGroup tasks() { return tasks; }
 
     // ------------------------------------------------------------------ worlds and rules
 
@@ -620,7 +677,7 @@ public final class SurveyRuntime {
             surveyNanos.addAndGet(t2 - t0);
             engineNanos.addAndGet(t2 - t1);
             storedBytes.addAndGet(bytes.length);
-            tasks.now(() -> commit(r, s, bytes));
+            onChunk(r.world, r.cx, r.cz, () -> commit(r, s, bytes));
             return s;
         }, workers);
     }
@@ -645,7 +702,7 @@ public final class SurveyRuntime {
         return out;
     }
 
-    /** Stores a finished survey (server thread). */
+    /** Stores a finished survey (server thread; Folia: the thread of the chunk's region). */
     private void commit(SnapshotRequest r, ChunkSurvey s, byte[] bytes) {
         SurveyThreads.assertServer("commit");
         WorldState ws = r.ws;
@@ -671,16 +728,18 @@ public final class SurveyRuntime {
             core.getLogger().info("World survey: chunk " + r.cx + "," + r.cz + " in " + ws.name + " surveyed again: " + s.rooms().size()
                     + " rooms" + (before == null ? "" : " (before " + before.rooms().size() + ")") + ", stamp " + Long.toHexString(s.stamp()));
         s.cells().ifPresent(c -> { ws.open.put(key, c); ws.cellWaiters.publish(key, c); });
-        fire(l -> l.surveyed(s));
-        if (before != null && wasStale) fire(l -> l.changed(before, s));
+        fire(world, r.cx, r.cz, l -> l.surveyed(s));
+        if (before != null && wasStale) fire(world, r.cx, r.cz, l -> l.changed(before, s));
     }
 
     private void releaseTicket(SnapshotRequest r) {
         if (!r.ticketed) return;
         r.ticketed = false;
         r.ws.tickets.remove(r.key(4));
-        try { if (r.world.isChunkLoaded(r.cx, r.cz)) r.world.getChunkAt(r.cx, r.cz).removePluginChunkTicket(core); }
-        catch (RuntimeException ignored) { }
+        onChunk(r.world, r.cx, r.cz, () -> {
+            try { if (r.world.isChunkLoaded(r.cx, r.cz)) r.world.getChunkAt(r.cx, r.cz).removePluginChunkTicket(core); }
+            catch (RuntimeException ignored) { }
+        });
     }
 
     // ------------------------------------------------------------------ chunk load and unload (server thread)
@@ -707,8 +766,12 @@ public final class SurveyRuntime {
         lookupNanos.addAndGet(System.nanoTime() - t0);
         lookups.incrementAndGet();
         if (r.outcome() == LoadGate.Outcome.NOT_YET) {
-            ws.waitingForRegion.computeIfAbsent(rk, k -> new ArrayList<>()).add(key);
             ws.waitingSince.put(key, t0);
+            ws.waitingForRegion.compute(rk, (k, list) -> {
+                List<Long> waiting = list == null ? new ArrayList<>() : list;
+                waiting.add(key);
+                return waiting;
+            });
             readRegion(ws, world, cx, cz);
         }
         fireLoaded(ws.id, cx, cz, offered);
@@ -746,28 +809,39 @@ public final class SurveyRuntime {
     /** Reads a region file on the file thread, then decides the chunks that waited for it (server thread). */
     private void readRegion(WorldState ws, World world, int cx, int cz) {
         long rk = regionKey(cx, cz);
-        if (ws.regions.containsKey(rk) || !ws.regionLoading.add(rk)) return;
+        if (ws.regions.containsKey(rk)) {
+            // Folia: the file was read between this chunk's load decision (another region thread) and now; its
+            // waiting chunks are decided here (on one main thread this finds nothing the pending pass would not)
+            if (ws.waitingForRegion.containsKey(rk) && !ws.regionLoading.contains(rk)) tasks.now(() -> decideWaiting(ws, world, rk));
+            return;
+        }
+        if (!ws.regionLoading.add(rk)) return;
         files.execute(() -> {
             try { region(ws, cx, cz); }
             finally {
                 ws.regionLoading.remove(rk);
-                tasks.now(() -> {
-                    List<Long> waiting = ws.waitingForRegion.remove(rk);
-                    if (waiting == null) return;
-                    RegionRecords region = ws.regions.get(rk);
-                    for (long key : waiting) {
-                        Long since = ws.waitingSince.remove(key);
-                        if (!ws.loaded.contains(key)) continue;
-                        if (since != null) { lateNanos.addAndGet(System.nanoTime() - since); lateCount.incrementAndGet(); }
-                        int x = RoomJoin.keyX(key), z = RoomJoin.keyZ(key);
-                        LoadGate.Result r = LoadGate.decide(region, x, z, ws.pdcStamps.getOrDefault(key, 0L), ws.rule.hash(), ws.id);
-                        if (r.outcome() == LoadGate.Outcome.NOT_YET) continue;
-                        ChunkSurvey offered = apply(ws, key, x, z, r, true);
-                        if (offered != null) fire(l -> l.surveyed(offered));
-                    }
-                });
+                tasks.now(() -> decideWaiting(ws, world, rk));
             }
         });
+    }
+
+    /** The chunks that waited for a region file: each decided on its own thread (Folia: its region; else at once). */
+    private void decideWaiting(WorldState ws, World world, long rk) {
+        List<Long> waiting = ws.waitingForRegion.remove(rk);
+        if (waiting == null) return;
+        RegionRecords region = ws.regions.get(rk);
+        for (long key : waiting) {
+            int x = RoomJoin.keyX(key), z = RoomJoin.keyZ(key);
+            onChunk(world, x, z, () -> {
+                Long since = ws.waitingSince.remove(key);
+                if (!ws.loaded.contains(key)) return;
+                if (since != null) { lateNanos.addAndGet(System.nanoTime() - since); lateCount.incrementAndGet(); }
+                LoadGate.Result r = LoadGate.decide(region, x, z, ws.pdcStamps.getOrDefault(key, 0L), ws.rule.hash(), ws.id);
+                if (r.outcome() == LoadGate.Outcome.NOT_YET) return;
+                ChunkSurvey offered = apply(ws, key, x, z, r, true);
+                if (offered != null) fire(world, x, z, l -> l.surveyed(offered));
+            });
+        }
     }
 
     /**
@@ -777,10 +851,11 @@ public final class SurveyRuntime {
     private void prefetchRegions() {
         int view = Math.max(2, Bukkit.getViewDistance()) + 4;
         long now = System.currentTimeMillis();
-        for (org.bukkit.entity.Player p : Bukkit.getOnlinePlayers()) {
-            World world = p.getWorld();
+        for (Spot p : playerSpots()) {
+            World world = Bukkit.getWorld(p.world());
+            if (world == null) continue;
             WorldState ws = state(world);
-            int pcx = p.getLocation().getBlockX() >> 4, pcz = p.getLocation().getBlockZ() >> 4;
+            int pcx = p.cx(), pcz = p.cz();
             for (int rx = (pcx - view) >> 5; rx <= (pcx + view) >> 5; rx++)
                 for (int rz = (pcz - view) >> 5; rz <= (pcz + view) >> 5; rz++) {
                     long rk = RoomJoin.key(rx, rz);
@@ -802,8 +877,9 @@ public final class SurveyRuntime {
             while (n < Math.max(1, auditPerTick) && !(ws.urgentAudits.isEmpty() && (auditPerTick == 0 || ws.audits.isEmpty()))) {
                 boolean urgent = !ws.urgentAudits.isEmpty();
                 java.util.Set<Long> from = urgent ? ws.urgentAudits : ws.audits;
-                long key = from.iterator().next();
-                from.remove(key);
+                Long first = WorldState.poll(from);
+                if (first == null) continue; // taken by a chunk unload on another thread (Folia)
+                long key = first;
                 ws.audits.remove(key);
                 ws.urgentAudits.remove(key);
                 if (!ws.auditing.add(key)) continue; // one audit per chunk at a time
@@ -818,7 +894,7 @@ public final class SurveyRuntime {
                 SnapshotRequest req = new SnapshotRequest(ws, world, cx, cz, false, true);
                 enqueue(req);
                 final World w = world;
-                req.future.thenApplyAsync(r -> LoadGate.audit(record, classes(r)[4].open()), workers).thenAccept(bound -> tasks.now(() -> {
+                req.future.thenApplyAsync(r -> LoadGate.audit(record, classes(r)[4].open()), workers).thenAccept(bound -> onChunk(w, cx, cz, () -> {
                     ws.auditing.remove(key);
                     if (ws.records.get(key) != record) return; // surveyed again in the meantime
                     if (bound.isPresent()) {
@@ -839,15 +915,18 @@ public final class SurveyRuntime {
     private void processMissing() {
         if (autoPerSecond <= 0 || inFlight.get() > poolSize * 2) return;
         int view = Math.max(2, Bukkit.getViewDistance());
+        Iterable<Spot> all = null;
         for (WorldState ws : worlds.values()) {
             if (ws.missing.size() == 0) continue;
             World world = Bukkit.getWorld(ws.id);
             if (world == null) continue;
-            List<org.bukkit.entity.Player> players = world.getPlayers();
+            if (all == null) all = playerSpots();
+            List<Spot> players = new ArrayList<>();
+            for (Spot s : all) if (s.world().equals(ws.id)) players.add(s);
             int[] at = new int[players.size() * 2];
             for (int i = 0; i < players.size(); i++) {
-                at[2 * i] = players.get(i).getLocation().getBlockX() >> 4;
-                at[2 * i + 1] = players.get(i).getLocation().getBlockZ() >> 4;
+                at[2 * i] = players.get(i).cx();
+                at[2 * i + 1] = players.get(i).cz();
             }
             for (long key : ws.missing.pick(autoPerSecond, at, view)) {
                 if (!ws.loaded.contains(key)) continue;
@@ -922,19 +1001,25 @@ public final class SurveyRuntime {
             it.remove();
             if (ws == null || world == null) continue;
             int x = (int) (p >> 38), z = (int) ((p << 26) >> 38), y = (int) ((p << 52) >> 52);
-            long key = RoomJoin.key(x >> 4, z >> 4);
-            OpenChunk cells = ws.open.get(key);
-            ChunkClasses cached = ws.classes.contains(key) ? ws.classes.get(key) : null;
-            if (cells == null && cached == null) {
-                // an offered record without cells: Core cannot tell what changed, the audit looks at once
-                if (ws.hasRecord(key)) ws.urgentAudits.add(key);
-                continue;
-            }
-            if (!world.isChunkLoaded(x >> 4, z >> 4)) continue;
-            if (y < world.getMinHeight() || y >= world.getMaxHeight()) continue;
-            applyTouch(ws, world, key, x, y, z, cells, cached, blocks.of(world.getBlockAt(x, y, z).getType()));
+            // the block is read on its chunk's thread (Folia: its region; elsewhere at once, here)
+            onChunk(world, x >> 4, z >> 4, () -> touchNow(ws, world, x, y, z));
             }
         }
+    }
+
+    /** One noted block change, on the thread of its chunk. */
+    private void touchNow(WorldState ws, World world, int x, int y, int z) {
+        long key = RoomJoin.key(x >> 4, z >> 4);
+        OpenChunk cells = ws.open.get(key);
+        ChunkClasses cached = ws.classes.contains(key) ? ws.classes.get(key) : null;
+        if (cells == null && cached == null) {
+            // an offered record without cells: Core cannot tell what changed, the audit looks at once
+            if (ws.hasRecord(key)) ws.urgentAudits.add(key);
+            return;
+        }
+        if (!world.isChunkLoaded(x >> 4, z >> 4)) return;
+        if (y < world.getMinHeight() || y >= world.getMaxHeight()) return;
+        applyTouch(ws, world, key, x, y, z, cells, cached, blocks.of(world.getBlockAt(x, y, z).getType()));
     }
 
     /**
@@ -973,24 +1058,35 @@ public final class SurveyRuntime {
         changed(ws, world, x, z);
     }
 
-    /** Cell class per state id of the shared state table, -1 while unknown (server thread). */
-    private byte[] classById = new byte[0];
-    private Vystorm.vystorm_core.blocks.StateTable classTable;
+    /**
+     * Cell class per state id of the shared state table, -1 while unknown. Read without a lock; a new state id is
+     * looked up under {@link #classLock} and published as a new array (Folia: bulk edits arrive on region threads).
+     */
+    private volatile byte[] classById = new byte[0];
+    private volatile Vystorm.vystorm_core.blocks.StateTable classTable;
+    private final Object classLock = new Object();
     final AtomicLong editEvents = new AtomicLong();
     final AtomicLong editCells = new AtomicLong();
     final AtomicLong editNanos = new AtomicLong();
 
     private byte classOfState(Vystorm.vystorm_core.blocks.StateTable table, int id) {
-        if (table != classTable) { classTable = table; classById = new byte[0]; }
-        if (id < 0) return CellClass.OPAQUE;
-        if (id >= classById.length) {
-            int old = classById.length;
-            classById = java.util.Arrays.copyOf(classById, Math.max(id + 1, Math.max(256, old * 2)));
-            java.util.Arrays.fill(classById, old, classById.length, (byte) -1);
+        byte[] known = classById;
+        if (table == classTable && id >= 0 && id < known.length && known[id] >= 0) return known[id];
+        synchronized (classLock) {
+            if (table != classTable) { classTable = table; classById = new byte[0]; }
+            if (id < 0) return CellClass.OPAQUE;
+            byte[] now = classById;
+            if (id >= now.length) {
+                int old = now.length;
+                now = java.util.Arrays.copyOf(now, Math.max(id + 1, Math.max(256, old * 2)));
+                java.util.Arrays.fill(now, old, now.length, (byte) -1);
+            } else if (now[id] >= 0) return now[id];
+            else now = now.clone();
+            byte c = blocks.of(table.material(id));
+            now[id] = c;
+            classById = now;
+            return c;
         }
-        byte c = classById[id];
-        if (c < 0) classById[id] = c = blocks.of(table.material(id));
-        return c;
     }
 
     /**
@@ -1034,11 +1130,14 @@ public final class SurveyRuntime {
         long key = RoomJoin.key(cx, cz);
         ws.bump(key);
         boolean known = ws.hasRecord(key) || ws.open.containsKey(key);
-        if (world.isChunkLoaded(cx, cz)) world.getChunkAt(cx, cz).getPersistentDataContainer().remove(stampKey);
-        else files.execute(() -> region(ws, cx, cz).put(RegionRecords.index(cx, cz), null)); // no stamp to clear: drop the record
+        // the chunk's persistent data on its own thread (Folia: a neighbour can belong to another region)
+        onChunk(world, cx, cz, () -> {
+            if (world.isChunkLoaded(cx, cz)) world.getChunkAt(cx, cz).getPersistentDataContainer().remove(stampKey);
+            else files.execute(() -> region(ws, cx, cz).put(RegionRecords.index(cx, cz), null)); // no stamp to clear: drop the record
+        });
         boolean fresh = ws.stale.add(key);
         if (logChanges && fresh && known) core.getLogger().info("World survey: chunk " + cx + "," + cz + " in " + ws.name + " is stale (blocks changed)");
-        if (fresh || known) fire(l -> l.invalidated(ws.id, cx, cz));
+        if (fresh || known) fire(world, cx, cz, l -> l.invalidated(ws.id, cx, cz));
         schedule(ws, key);
     }
 
@@ -1060,8 +1159,9 @@ public final class SurveyRuntime {
         });
     }
 
+    /** At once on the main thread (Folia: the global region thread), otherwise on its next tick. */
     private void runOnServer(Runnable r) {
-        if (Bukkit.isPrimaryThread()) r.run();
+        if (TaskGroup.ownsGlobal()) r.run();
         else tasks.now(r);
     }
 
@@ -1085,8 +1185,7 @@ public final class SurveyRuntime {
     // ------------------------------------------------------------------ the snapshot pump (server thread)
 
     private void enqueue(SnapshotRequest r) {
-        if (Bukkit.isPrimaryThread()) queue.add(r);
-        else tasks.now(() -> queue.add(r));
+        runOnServer(() -> queue.add(r));
     }
 
     int queued() { return queue.size(); }
@@ -1324,7 +1423,11 @@ public final class SurveyRuntime {
         return () -> listeners.remove(r);
     }
 
-    private void fire(java.util.function.Consumer<SurveyListener> call) {
+    /**
+     * Calls the listeners about one chunk: {@code serverThread} ones on the main thread (Folia: the thread of that
+     * chunk's region; at once when this thread owns it), the others on a worker.
+     */
+    private void fire(World world, int cx, int cz, java.util.function.Consumer<SurveyListener> call) {
         for (Registration r : listeners) {
             Runnable run = () -> {
                 try { call.accept(r.listener); }
@@ -1332,10 +1435,8 @@ public final class SurveyRuntime {
                     core.getLogger().log(Level.WARNING, "World survey listener of " + r.plugin.getName() + " failed", failure);
                 }
             };
-            if (r.serverThread) {
-                if (Bukkit.isPrimaryThread()) run.run();
-                else tasks.now(run);
-            } else if (!workers.isShutdown()) workers.execute(run);
+            if (r.serverThread) onChunk(world, cx, cz, run);
+            else if (!workers.isShutdown()) workers.execute(run);
         }
     }
 
@@ -1378,17 +1479,29 @@ public final class SurveyRuntime {
         final Map<Long, RegionRecords> regions = new ConcurrentHashMap<>();
         final Map<Long, Long> regionUse = new ConcurrentHashMap<>();
         final Map<Long, Long> versions = new ConcurrentHashMap<>();
-        final Map<Long, Long> due = new HashMap<>();
+        /** Chunks to survey again and the tick when (thread safe since 0.88.1: Folia's region threads add to it). */
+        final Map<Long, Long> due = new ConcurrentHashMap<>();
         final Set<Long> tickets = ConcurrentHashMap.newKeySet();
-        /** Stamps read from the chunks' persistent data at load (server thread). */
-        final Map<Long, Long> pdcStamps = new HashMap<>();
-        final Map<Long, Long> waitingSince = new HashMap<>();
-        /** Chunks waiting for their region file, region files being read. */
-        final Map<Long, List<Long>> waitingForRegion = new HashMap<>();
+        /** Stamps read from the chunks' persistent data at load (the chunk's thread). */
+        final Map<Long, Long> pdcStamps = new ConcurrentHashMap<>();
+        final Map<Long, Long> waitingSince = new ConcurrentHashMap<>();
+        /** Chunks waiting for their region file (lists changed only inside {@code compute}), region files being read. */
+        final Map<Long, List<Long>> waitingForRegion = new ConcurrentHashMap<>();
         final Set<Long> regionLoading = ConcurrentHashMap.newKeySet();
-        /** Offered records to audit (sampled) and the ones touched by a block event (first). Server thread. */
-        final Set<Long> audits = new java.util.LinkedHashSet<>();
-        final Set<Long> urgentAudits = new java.util.LinkedHashSet<>();
+        /** Offered records to audit (sampled) and the ones touched by a block event (first), in arrival order. */
+        final Set<Long> audits = java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<>());
+        final Set<Long> urgentAudits = java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<>());
+
+        /** Takes the oldest key of one of the audit sets, or null when it is empty. */
+        static Long poll(Set<Long> set) {
+            synchronized (set) {
+                Iterator<Long> it = set.iterator();
+                if (!it.hasNext()) return null;
+                Long key = it.next();
+                it.remove();
+                return key;
+            }
+        }
         final Set<Long> auditing = ConcurrentHashMap.newKeySet();
         /** Futures of openCells().request(..) waiting for a chunk's cells. */
         final CellWaiters cellWaiters = new CellWaiters();
@@ -1445,6 +1558,7 @@ public final class SurveyRuntime {
 
         /** Takes what the budget allows (server thread). */
         int advance(SurveyRuntime rt, int budget) {
+            if (TaskGroup.regionThreaded()) return advanceInRegions(rt, budget);
             lastTaken = 0;
             if (failure != null) return FAILED;
             boolean complete = true;
@@ -1494,6 +1608,75 @@ public final class SurveyRuntime {
             }
             if (failure != null) return FAILED;
             return complete ? READY : WAITING;
+        }
+
+        /**
+         * Folia (global region thread): every chunk this request still needs is read on the thread of its own region
+         * ({@link #readInRegion}); the result comes back to the global thread, which alone writes this request's
+         * arrays. Cached classes of the neighbours are used as on Paper. Each chunk asked counts against the budget.
+         */
+        private int advanceInRegions(SurveyRuntime rt, int budget) {
+            lastTaken = 0;
+            if (failure != null) return FAILED;
+            boolean complete = true;
+            for (int n = 0; n < 9; n++) {
+                int i = (n + 4) % 9;
+                if (!wanted(i) || classes[i] != null || snaps[i] != null) continue;
+                long key = key(i);
+                if (!centreOnly && i != 4) {
+                    ChunkClasses cached = ws.classes.get(key);
+                    if (cached != null) {
+                        classes[i] = cached;
+                        versions[i] = ws.version(key);
+                        continue;
+                    }
+                }
+                complete = false;
+                if (loading[i] || lastTaken >= budget) continue;
+                loading[i] = true;
+                lastTaken++;
+                int x = cx + (i % 3) - 1, z = cz + (i / 3) - 1, index = i;
+                rt.tasks.region(world, x, z, () -> readInRegion(rt, index, x, z));
+            }
+            if (failure != null) return FAILED;
+            return complete ? READY : WAITING;
+        }
+
+        /** Folia: on the thread of chunk x, z: its classes or snapshot (loaded now or after an async load). */
+        private void readInRegion(SurveyRuntime rt, int i, int x, int z) {
+            if (future.isDone()) { rt.tasks.now(() -> loading[i] = false); return; }
+            if (world.isChunkLoaded(x, z)) { readLoaded(rt, i, world.getChunkAt(x, z)); return; }
+            // a load check never loads a chunk again that unloaded in the meantime
+            if (centreOnly) { rt.tasks.now(() -> { loading[i] = false; failure = "chunk " + x + "," + z + " unloaded"; }); return; }
+            rt.chunkLoads.incrementAndGet();
+            PlatformCompat.getChunkAtAsync(world, x, z, generate).whenComplete((chunk, error) -> {
+                if (error != null || chunk == null) rt.tasks.now(() -> { loading[i] = false; failure = "chunk " + x + "," + z + " is not generated"; });
+                else rt.onChunk(world, x, z, () -> readLoaded(rt, i, chunk));
+            });
+        }
+
+        /** Folia, on the chunk's thread: cached classes (the centre, as on Paper) or a snapshot, and the centre's ticket. */
+        private void readLoaded(SurveyRuntime rt, int i, Chunk chunk) {
+            long key = key(i);
+            ChunkClasses cached = centreOnly ? null : ws.classes.get(key);
+            ChunkSnapshot snap = cached != null ? null : chunk.getChunkSnapshot(false, false, false);
+            long version = ws.version(key);
+            boolean ticket = false;
+            if (i == 4 && !centreOnly) {
+                try { ticket = chunk.addPluginChunkTicket(rt.core); } catch (RuntimeException | LinkageError unsupported) { }
+            }
+            boolean held = ticket;
+            rt.tasks.now(() -> {
+                loading[i] = false;
+                if (cached != null) classes[i] = cached;
+                else snaps[i] = snap;
+                versions[i] = version;
+                if (held && !ticketed) {
+                    ticketed = true;
+                    ws.tickets.add(key(4));
+                    if (future.isDone()) rt.releaseTicket(this); // failed while the chunk was read
+                }
+            });
         }
 
         private void take(SurveyRuntime rt, int i, Chunk chunk) {

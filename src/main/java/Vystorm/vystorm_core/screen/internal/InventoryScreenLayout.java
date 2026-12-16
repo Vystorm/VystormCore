@@ -109,7 +109,12 @@ public final class InventoryScreenLayout {
 
     static void sidebarCell(List<ScreenWidget> out, String id, TerminalLayout.Rect box, org.bukkit.inventory.ItemStack icon,
                             Component label, boolean enabled) {
-        var cell = TerminalSession.framed(out,id,box,LINE);
+        sidebarCell(out,id,box,icon,label,enabled,0);
+    }
+
+    static void sidebarCell(List<ScreenWidget> out, String id, TerminalLayout.Rect box, org.bukkit.inventory.ItemStack icon,
+                            Component label, boolean enabled, double minBorder) {
+        var cell = TerminalSession.framed(out,id,box,LINE,minBorder);
         out.add(ScreenWidget.button(id,cell.x(),cell.y(),cell.w(),cell.h(),"").withFill(0xFF252A33).withEnabled(enabled));
         double size = cell.h()*.62;
         if (icon != null) out.add(ScreenWidget.icon(id+"-icon",cell.x()+cell.h()*.08,cell.y()+(cell.h()-size)/2,size,size,icon));

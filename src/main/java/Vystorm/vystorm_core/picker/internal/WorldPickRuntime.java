@@ -137,7 +137,7 @@ public final class WorldPickRuntime implements Listener {
         if (!available()) return Result.error(PickerRuntime.lang().plain(viewer, "pickers.world.switched-off"));
         PickReturn back = PickReturn.panel(from);
         Plugin owner = back.owner().orElse(core);
-        from.closeAndThen(p -> picker.later(() -> { if (p.isOnline()) world(owner, p, pick, back); }));
+        from.closeAndThen(p -> picker.later(p, () -> { if (p.isOnline()) world(owner, p, pick, back); }));
         return Result.ok();
     }
 
@@ -260,7 +260,7 @@ public final class WorldPickRuntime implements Listener {
 
     /** After a choice or Cancel: back to the calling menu two ticks later, unless another menu or pick is open by then. */
     void returnLater(WorldPickFlow flow, Result result) {
-        picker.later(() -> {
+        picker.later(flow.viewer, () -> {
             Player p = flow.viewer;
             if (!p.isOnline()) return;
             if (flows.containsKey(p.getUniqueId()) || picker.flow(p) != null || PickerRuntime.otherMenuOpen(p)) {

@@ -45,6 +45,25 @@ class ScreenSettingsTest {
         }
     }
 
+    @Test void givenBackgroundClicks_thenStyleAndDarknessSavedPerPlayer() {
+        var core = mock(Plugin.class);
+        when(core.namespace()).thenReturn("vystorm_core");
+        when(core.getName()).thenReturn("vystorm_core");
+        var p = mock(Player.class);
+        var data = mock(PersistentDataContainer.class);
+        when(p.getPersistentDataContainer()).thenReturn(data);
+        try (var lang = mockStatic(Vystorm.vystorm_core.lang.Localization.class, RETURNS_DEEP_STUBS)) {
+            var settings = new ScreenSettings(core);
+            assertTrue(settings.chooseBackground(p, "background:see-through"));
+            verify(data).set(eq(new org.bukkit.NamespacedKey("vystorm_core", "pref." + ScreenBackground.STYLE)), eq(org.bukkit.persistence.PersistentDataType.STRING), eq("see-through"));
+            assertTrue(settings.chooseBackground(p, "darkness:2"));
+            verify(data).set(eq(new org.bukkit.NamespacedKey("vystorm_core", "pref." + ScreenBackground.LEVEL)), eq(org.bukkit.persistence.PersistentDataType.DOUBLE), eq(2.0));
+            assertTrue(settings.chooseBackground(p, "background:dark"));
+            verify(data).set(eq(new org.bukkit.NamespacedKey("vystorm_core", "pref." + ScreenBackground.STYLE)), eq(org.bukkit.persistence.PersistentDataType.STRING), eq("dark"));
+            assertFalse(settings.chooseBackground(p, "fov+"));
+        }
+    }
+
     @Test void givenPresetClick_thenAspectChanges() {
         ScreenProfile next = ScreenSettings.apply(ScreenProfile.DEFAULT, "aspect:3");
         assertEquals(21.0 / 9, next.aspect(), 1e-9);

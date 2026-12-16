@@ -12,6 +12,17 @@ import org.bukkit.entity.Player;
 final class HubInventoryLayout {
     static InventoryScreenLayout.Result draw(HubScreen hub, Player player, ScreenProfile profile,
             List<InventoryScreenLayout.Slot> bottom, Object cursor) {
+        return draw(hub,player,profile,bottom,cursor,0);
+    }
+
+    /**
+     * {@code pixel}: one screen pixel in panel units (0 = unknown). Rules are at least one pixel thick, frame edges one and
+     * a half: on a small or very wide window (1920 x 505) one mockup unit is about half a pixel, and the rasteriser dropped
+     * the hotbar row's bottom edge, so the row looked cut off. A frame edge is the gap between two boxes whose drawn edges
+     * are off by a fraction of a pixel; in real 26.2 and 26.3 clients an edge of exactly one pixel still dropped out there.
+     */
+    static InventoryScreenLayout.Result draw(HubScreen hub, Player player, ScreenProfile profile,
+            List<InventoryScreenLayout.Slot> bottom, Object cursor, double pixel) {
         boolean equipment = hub.cell(0) != null;
         double contentLeft = equipment ? 262 : 18;
         double pitch = equipment ? 55 : 78;
@@ -25,6 +36,7 @@ final class HubInventoryLayout {
         boolean inventoryTab = hub.inventoryTab();
         double panelHeight = inventoryTab ? 480 : 720;
         double u = Math.min(profile.scale()*.002, Math.min(profile.viewWidth()*.92/panelWidth, profile.viewHeight()*.86/panelHeight));
+        double line = Math.max(u,pixel), border = 1.5*pixel;
         var out = new ArrayList<ScreenWidget>();
         var hints = new HashMap<String,Component>();
         var lang = Localization.get().core();
@@ -58,7 +70,7 @@ final class HubInventoryLayout {
             String id = InventoryScreenLayout.slotId(raw);
             if (side) {
                 InventoryScreenLayout.sidebarCell(out,id,new Rect(x*u,y*u,width*u,height*u),
-                        cell == null ? null : cell.icon(),cell == null ? null : cell.label(),cell != null);
+                        cell == null ? null : cell.icon(),cell == null ? null : cell.label(),cell != null,border);
             } else {
                 out.add(ScreenWidget.button(id,x*u,y*u,width*u,height*u,cell.label()).withTextHeight(18*u)
                         .withSelected(hub.selectedSlot(raw)).withFill(0xFF252A33).withHighlight(0xFFE3B04B));
@@ -96,7 +108,7 @@ final class HubInventoryLayout {
                     out.add(ScreenWidget.button(id,x,y,w,32*u,cell.label()).withTextHeight(18*u).withFill(0xFF252A33));
                     hints.put(id,cell.label());
                 } else {
-                    var r = TerminalSession.framed(out,id,new Rect(x,y,w,height),InventoryScreenLayout.LINE);
+                    var r = TerminalSession.framed(out,id,new Rect(x,y,w,height),InventoryScreenLayout.LINE,border);
                     var icon = cell.icon();
                     if (icon != null && icon.getType().isAir()) icon = null;
                     TerminalSession.tile(out,id,r,icon,icon != null && icon.getAmount()>1 ? String.valueOf(icon.getAmount()) : "",
@@ -108,24 +120,26 @@ final class HubInventoryLayout {
                 }
             }
         }
-        double gridCenter = inventoryTab ? (contentLeft + panelWidth) / 2 : panelWidth / 2;
+        // 0.88.1: with the equipment column the grid sits in the content column on every tab (it was centred on the whole
+        // panel on the other tabs: it moved sideways between tabs and looked shifted against the equipment column)
+        double gridCenter = inventoryTab || equipment ? (contentLeft + panelWidth) / 2 : panelWidth / 2;
         double gridTop = inventoryTab ? 150 : 484;
         out.add(ScreenWidget.label("player-title",(gridCenter-82)*u,(gridTop-30)*u,164*u,24*u,lang.component(player,"hub.inventory"))
                 .withTextHeight(16*u));
         double ruleWidth = panelWidth-gridCenter-100;
-        out.add(ScreenWidget.fill("inventory-rule-left",(gridCenter-82-ruleWidth)*u,(gridTop-18)*u,ruleWidth*u,u,0xFFE3B04B));
-        out.add(ScreenWidget.fill("inventory-rule-right",(gridCenter+82)*u,(gridTop-18)*u,ruleWidth*u,u,0xFFE3B04B));
+        out.add(ScreenWidget.fill("inventory-rule-left",(gridCenter-82-ruleWidth)*u,(gridTop-18)*u,ruleWidth*u,line,0xFFE3B04B));
+        out.add(ScreenWidget.fill("inventory-rule-right",(gridCenter+82)*u,(gridTop-18)*u,ruleWidth*u,line,0xFFE3B04B));
         double inventoryLeft = gridCenter-214;
         for (int i=0; i<bottom.size(); i++) {
             var slot = bottom.get(i);
             String id = InventoryScreenLayout.slotId(slot.index());
             boolean marked = i>=27 && slot.icon() instanceof org.bukkit.inventory.ItemStack stack && HubItem.marked(stack);
             var box = new Rect((inventoryLeft+i%9*48)*u,(gridTop+i/9*48+(i>=27 ? 6 : 0))*u,44*u,44*u);
-            var inner = TerminalSession.framed(out,id,box,marked ? 0xFFE3B04B : InventoryScreenLayout.LINE);
+            var inner = TerminalSession.framed(out,id,box,marked ? 0xFFE3B04B : InventoryScreenLayout.LINE,border);
             TerminalSession.tile(out,id,inner,slot.icon(),slot.amount()>1 ? String.valueOf(slot.amount()) : "");
             if (slot.icon()!=null) hints.put(id,InventoryScreenLayout.hint(slot));
         }
-        TerminalSession.fill(out,"hotbar-line",new Rect(inventoryLeft*u,(gridTop+146)*u,428*u,u),InventoryScreenLayout.LINE);
+        TerminalSession.fill(out,"hotbar-line",new Rect(inventoryLeft*u,(gridTop+146)*u,428*u,line),InventoryScreenLayout.LINE);
         InventoryScreenLayout.carried(out,cursor,48*u);
         Component hint = lang.component(player,"hub.hint");
         out.add(ScreenWidget.label("hint",18*u,(panelHeight-26)*u,864*u,22*u,hint).withAlign(ScreenWidget.Align.START));
@@ -136,8 +150,20 @@ final class HubInventoryLayout {
         return cell.label()!=null && cell.icon()==null && cell.click()!=null;
     }
 
+    /**
+     * 0.88.1: an action button is as wide as its label needs (at least 140, at most 360 frame units), so names like
+     * "Bestiary notes" are no longer cut to "Bestiary no…". The label is drawn 18 units high: 1.44 units per font pixel
+     * (PIXEL x preferred scale); the hub's fixed text size is snapped up to whole screen pixels by up to 1.57 x
+     * (TerminalLayout.textScale: 1.3 steps become 2), on the owner's 3840 x 1009 window 1.28 x. Hence 2.3 per pixel.
+     */
+    static double actionWidth(Component label) {
+        int px;
+        try { px = ScreenRuntime.textWidth(label); } catch (RuntimeException | LinkageError unknown) { return 140; }
+        return Math.clamp(px * 2.3 + 16, 140, 360);
+    }
+
     private static double span(HubScreen.Cell cell, double pitch) {
         if (cell == null) return 0;
-        return action(cell) ? 140 : pitch;
+        return action(cell) ? actionWidth(cell.label()) : pitch;
     }
 }

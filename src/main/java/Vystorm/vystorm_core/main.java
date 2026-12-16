@@ -263,6 +263,8 @@ private void startScreens() {
     runtime.mapsDrawableFor(main::mapWidgetsDrawable);
     // 0.74.0: on clients that cannot draw maps over the panel (26.3) the panel and fills are cut around the maps
     runtime.autoMapHoles(() -> getConfig().getBoolean("screens.map-holes", true));
+    // what players who chose nothing in the Display settings see behind screens: dark (black room, default) or see-through
+    runtime.backgroundDefault(() -> getConfig().getString("screens.background", "dark"));
     // 0.62.0: screens.enabled false = no screens at all, screens.off = single menus or plugins; both show the fallback
     runtime.blockWhen((owner, keys) -> !getConfig().getBoolean("screens.enabled", true)
             || ScreenRuntime.listed(getConfig().getStringList("screens.off"), owner, keys));

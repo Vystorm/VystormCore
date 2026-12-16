@@ -742,6 +742,7 @@ panel:
     scroll: "<gray>Mouse wheel: scroll · sneak or Close: leave"
   dialog:
     apply: "Apply"
+    type-hint: "Click into the box, then type."
     web: "Open web page"
     rejected: "This value does not fit."
     close: "Close"
@@ -1546,6 +1547,13 @@ screen:
     custom-ok: "Apply"
     custom-bad: "<red>Please enter it like this: 2560x1440"
     unavailable: "<yellow>Display settings need a screen; try again on the ground and out of combat."
+    background-label: "Background"
+    background-dark: "Dark room"
+    background-see-through: "See-through"
+    darkness-label: "Darkness"
+    darkness-0: "Light"
+    darkness-1: "Medium"
+    darkness-2: "Strong"
   classic:
     "on": "<gray>Classic screens on: screens float in front of you and the crosshair is the cursor (works with every shader pack)."
     "off": "<gray>Classic screens off: menus stay fixed on your screen with a mouse pointer."

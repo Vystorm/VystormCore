@@ -85,4 +85,20 @@ class HubItemEventsTest {
             verify(api.gui().hub(),times(disconnect ? 0 : 1)).open(player,null);
         }
     }
+    @Test void usingTheItemInTheWorldOpensTheMainMenuNotTheHub() {
+        when(player.isOnline()).thenReturn(true);
+        var event = new org.bukkit.event.player.PlayerInteractEvent(player, org.bukkit.event.block.Action.RIGHT_CLICK_AIR, compass, null,
+                org.bukkit.block.BlockFace.SELF);
+        var scheduler = mock(BukkitScheduler.class);
+        try (var bukkit = mockStatic(Bukkit.class); var menu = mockStatic(Vystorm.vystorm_core.commands.Menu.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+            bus.fire(event);
+            assertTrue(event.useItemInHand() == org.bukkit.event.Event.Result.DENY || event.isCancelled());
+            var task = org.mockito.ArgumentCaptor.forClass(Runnable.class);
+            verify(scheduler).runTask(eq(core),task.capture());
+            task.getValue().run();
+            menu.verify(() -> Vystorm.vystorm_core.commands.Menu.openHome(player));
+            verify(api.gui().hub(), never()).open(any(), any());
+        }
+    }
 }

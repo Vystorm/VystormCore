@@ -600,7 +600,13 @@ public final class PlatformCompat {
                 && location.getWorld().isChunkLoaded(location.getBlockX() >> 4, location.getBlockZ() >> 4);
     }
 
+    /**
+     * The server's tick counter. Folia (0.88.1): Core's own clock, which only the global region thread advances, so the
+     * value is the same on every thread; Folia's own counter belongs to the ticking region (each region counts for
+     * itself) and throws "No currently ticking region" on the global region thread and other non-region threads.
+     */
     public static int getCurrentTick() {
+        if (Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded()) return ticks;
         try {
             return Bukkit.getCurrentTick();
         } catch (NoSuchMethodError missing) {
@@ -768,11 +774,44 @@ public final class PlatformCompat {
     }
 
     public static CompletableFuture<Boolean> teleportAsync(Entity entity, Location target, TeleportCause cause) {
+        if (entity instanceof Player player && Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded()) {
+            // 0.88.1 Folia: its teleport first dismounts the player, before any teleport event. An open Vystorm screen
+            // holds him on its seat and refuses that dismount, so the teleport failed (false) and nothing happened.
+            // Paper closes the screen through the teleport event before it dismounts; here it closes first, on his thread.
+            if (Vystorm.vystorm_core.schedule.TaskGroup.owns(player)) releaseScreen.accept(player);
+            else {
+                Plugin plugin = owner;
+                if (plugin != null && plugin.isEnabled()) {
+                    Location copy = target.clone();
+                    return Vystorm.vystorm_core.schedule.TaskGroup.of(plugin, "platform").call(player, () -> {
+                        releaseScreen.accept(player);
+                        return startTeleport(player, copy, cause);
+                    }).handle((started, gone) -> gone == null ? started : CompletableFuture.completedFuture(false))   // he left first
+                            .thenCompose(started -> started);
+                }
+            }
+        }
+        return startTeleport(entity, target, cause);
+    }
+
+    private static CompletableFuture<Boolean> startTeleport(Entity entity, Location target, TeleportCause cause) {
         try {
             return entity.teleportAsync(target, cause);
         } catch (NoSuchMethodError missing) {
             Location copy = target.clone();
             return onMain(() -> entity.teleport(copy, cause));
+        }
+    }
+
+    /** Closes the player's open Vystorm screen before a Folia teleport (tests replace it). */
+    static volatile java.util.function.Consumer<Player> releaseScreen = PlatformCompat::closeScreen;
+
+    private static void closeScreen(Player player) {
+        try {
+            var screens = Vystorm.vystorm_core.screen.internal.ScreenRuntime.get();
+            if (screens.session(player).isPresent()) screens.close(player, Vystorm.vystorm_core.screen.ScreenInput.Reason.TELEPORT);
+        } catch (RuntimeException | LinkageError noScreens) {
+            // screens not running: nothing holds the player
         }
     }
 

@@ -409,6 +409,9 @@ screens:
   # 0.74.0: map pictures (tutorial build GIFs, map demo) on Minecraft 26.3 clients. 26.3 draws maps before the panel,
   # so Core cuts the panel and any fill around each map for those players; false = they see the map widget text instead.
   map-holes: true
+  # What players see behind a screen until they choose for themselves under "Display" (/screen settings):
+  # dark = a small black room around them (default); see-through = the world stays visible behind a dark, half-transparent layer.
+  background: dark
   # Plugin dialogs without input fields (menus, guides, confirmations) as screens; false = native dialogs.
   dialogs: true
   # Plugin dialogs with input fields as screens too (0.61.0): switches and choices change with a click, a click on a

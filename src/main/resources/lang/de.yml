@@ -741,6 +741,7 @@ panel:
     scroll: "<gray>Mausrad: blättern · Schleichen oder Schließen: verlassen"
   dialog:
     apply: "Übernehmen"
+    type-hint: "Erst ins Feld klicken, dann tippen."
     web: "Webseite öffnen"
     rejected: "Dieser Wert passt nicht."
     close: "Schließen"
@@ -1545,6 +1546,13 @@ screen:
     custom-ok: "Übernehmen"
     custom-bad: "<red>Bitte so eingeben: 2560x1440"
     unavailable: "<yellow>Die Anzeige-Einstellungen brauchen einen Bildschirm; versuch es am Boden und außerhalb von Kämpfen."
+    background-label: "Hintergrund"
+    background-dark: "Dunkler Raum"
+    background-see-through: "Durchsichtig"
+    darkness-label: "Abdunkelung"
+    darkness-0: "Leicht"
+    darkness-1: "Mittel"
+    darkness-2: "Stark"
   classic:
     "on": "<gray>Klassische Bildschirme an: Bildschirme schweben vor dir, das Fadenkreuz ist der Zeiger (funktioniert mit jedem Shaderpack)."
     "off": "<gray>Klassische Bildschirme aus: Menüs bleiben fest auf dem Bildschirm, mit Mauszeiger."

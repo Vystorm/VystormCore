@@ -35,23 +35,8 @@ public final class Menu implements TabExecutor {
                 return true;
             }
         }
-        if ((args.length == 1 || args.length == 2) && args[0].equalsIgnoreCase("hub")
-                || args.length == 0 && player.getGameMode() == org.bukkit.GameMode.SPECTATOR) {
-            gui.hub().open(player,args.length == 2 ? args[1] : null);
-        }
-        else if (args.length == 0 && main.getPlugin().getConfig().getBoolean("menu.screen", true)) {
-            // Vystorm Screens (0.57.0): the main menu as icon tiles; without a screen the previous menu opens.
-            // 0.60.0: say why the classic menu opened instead of the screen (riding, falling, water, just hit …);
-            // since 0.71.1 the screen runtime says it for every refused screen (at most every few seconds)
-            new Vystorm.vystorm_core.screen.internal.MenuScreen(main.getPlugin(), gui).open(player, p -> openClassic(p, gui));
-        }
-        else if (args.length == 0) {
-            // Natives Panel (ohne Mod: dessen fallback = openDirectory(player, 0)); nicht registriert → wie bisher.
-            var panels = Vystorm.vystorm_core.panel.Panels.of(main.getPlugin());
-            if (Vystorm.vystorm_core.panel.internal.PanelRegistry.find(panels.id(Vystorm.vystorm_core.panel.internal.MenuPanels.NAME)).isPresent())
-                panels.open(player, Vystorm.vystorm_core.panel.internal.MenuPanels.NAME);
-            else gui.openDirectory(player, 0);
-        }
+        if ((args.length == 1 || args.length == 2) && args[0].equalsIgnoreCase("hub")) gui.hub().open(player,args.length == 2 ? args[1] : null);
+        else if (args.length == 0) openHome(player);
         else if (args.length == 1 && args[0].equalsIgnoreCase("search")) Vystorm.vystorm_core._uiMethods.menu.MenuExplorer.open(player, gui);
         else if (args.length == 2 && args[0].equalsIgnoreCase("access")) {
             if (!player.hasPermission("vystorm_core.admin")) { lang.send(player, "menu.access.no-permission"); return true; }
@@ -81,6 +66,28 @@ public final class Menu implements TabExecutor {
             else lang.send(sender, "menu.unavailable");
         }
         return true;
+    }
+
+    /**
+     * What {@code /vmenu} without arguments opens: the main menu screen, else the classic main menu; in spectator mode the
+     * menu hub. 0.88.1: also the Vystorm menu book in the hotbar (it opened the hub with the inventory before).
+     */
+    public static void openHome(Player player) {
+        var gui = main.getApi().gui();
+        if (player.getGameMode() == org.bukkit.GameMode.SPECTATOR) gui.hub().open(player, null);
+        else if (main.getPlugin().getConfig().getBoolean("menu.screen", true)) {
+            // Vystorm Screens (0.57.0): the main menu as icon tiles; without a screen the previous menu opens.
+            // 0.60.0: say why the classic menu opened instead of the screen (riding, falling, water, just hit …);
+            // since 0.71.1 the screen runtime says it for every refused screen (at most every few seconds)
+            new Vystorm.vystorm_core.screen.internal.MenuScreen(main.getPlugin(), gui).open(player, p -> openClassic(p, gui));
+        }
+        else {
+            // Natives Panel (ohne Mod: dessen fallback = openDirectory(player, 0)); nicht registriert → wie bisher.
+            var panels = Vystorm.vystorm_core.panel.Panels.of(main.getPlugin());
+            if (Vystorm.vystorm_core.panel.internal.PanelRegistry.find(panels.id(Vystorm.vystorm_core.panel.internal.MenuPanels.NAME)).isPresent())
+                panels.open(player, Vystorm.vystorm_core.panel.internal.MenuPanels.NAME);
+            else gui.openDirectory(player, 0);
+        }
     }
 
     /** {@code /menu player <name>}: the shift-right-click player menu by command (same entries, same permission). */

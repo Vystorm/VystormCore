@@ -77,16 +77,10 @@ public final class WorldSurvey {
     /** Names of the plugins that require the survey. */
     public static Set<String> requiredBy() { return Set.copyOf(REQUIRED); }
 
-    private static boolean foliaNoted;
     private static void apply() {
         boolean want = enabled || !REQUIRED.isEmpty();
         Plugin owner = core;
-        if (want && runtime == null && owner != null && owner.isEnabled() && Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded()) {
-            // Folia (0.88.0): the survey reads chunks of every region from one tick; it stays off there (docs/FOLIA.md)
-            if (!foliaNoted) owner.getLogger().info("World survey is off on Folia (region threads); " + REQUIRED.size() + " plugin(s) asked for it.");
-            foliaNoted = true;
-            return;
-        }
+        // Folia (since 0.88.1): the survey runs there too, each chunk on the thread of its region (docs/FOLIA.md)
         if (want && runtime == null && owner != null && owner.isEnabled()) {
             try {
                 SurveyRuntime started = new SurveyRuntime(owner, settings);

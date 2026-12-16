@@ -160,6 +160,24 @@ class FallbackPackTest {
     }
 
     @Test
+    void givenLocalRefusedButPublicAnswers_whenResult_thenNoFallback() throws Exception {
+        // hosted servers (GPortal) map the game port: 127.0.0.1:<port> is refused inside the container, the public address works
+        withServer(OWN, "vystorm-net", (player, log) -> {
+            ResourcePacks.selfTestResult("http://127.0.0.1:30785/x.zip", "ConnectException", "http://1.2.3.4:30785/x.zip", "200");
+            assertFalse(ResourcePacks.fallbackActive());
+            assertTrue(ResourcePacks.selfTestLine().contains("passed"), ResourcePacks.selfTestLine());
+        });
+    }
+
+    @Test
+    void givenLocalAnswersButPublicFails_whenResult_thenFallback() throws Exception {
+        withServer(OWN, "vystorm-net", (player, log) -> {
+            ResourcePacks.selfTestResult("http://127.0.0.1:8165/x.zip", "200", "http://1.2.3.4:8165/x.zip", "ConnectException");
+            assertTrue(ResourcePacks.fallbackActive());
+        });
+    }
+
+    @Test
     void givenSelfTestPassed_whenResult_thenNoFallback() throws Exception {
         withServer(OWN, "vystorm-net", (player, log) -> {
             String line = ResourcePacks.selfTestResult("http://127.0.0.1:8165/x.zip", "200", null, null);

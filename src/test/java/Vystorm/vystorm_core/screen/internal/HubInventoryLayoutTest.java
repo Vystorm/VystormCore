@@ -116,6 +116,49 @@ class HubInventoryLayoutTest {
         }
     }
 
+    @Test void givenEquipmentAndAnotherTab_whenDrawn_thenLongActionsFitAndTheGridSitsInTheContentColumnAsOnTheInventoryTab() {
+        var drawn = new ArrayList<Map<String, ScreenWidget>>();
+        for (boolean inventoryTab : List.of(false, true)) {
+            var hub = mock(HubScreen.class);
+            when(hub.inventoryTab()).thenReturn(inventoryTab);
+            when(hub.compact()).thenReturn(true);
+            when(hub.vanillaSidebar()).thenReturn(true);
+            when(hub.width()).thenReturn(1);
+            when(hub.height()).thenReturn(5);
+            when(hub.selectedLabel()).thenReturn(Component.text("Bestiary & bosses"));
+            var gear = new HubScreen.Cell(Component.text("Gear"),null,click -> {});
+            for (int i=0; i<5; i++) when(hub.cell(i/2*9+i%2)).thenReturn(gear);
+            if (!inventoryTab) {
+                when(hub.bodyCell(0)).thenReturn(new HubScreen.Cell(Component.text("Bestiary notes"),null,c -> {}));
+                when(hub.bodyCell(2)).thenReturn(new HubScreen.Cell(Component.text("Personal bounty board"),null,c -> {}));
+            }
+            var bottom = new ArrayList<InventoryScreenLayout.Slot>();
+            for (int i=27; i<63; i++) bottom.add(new InventoryScreenLayout.Slot(i,null,Component.empty(),List.of(),0,false));
+            try (var localized = mockStatic(Localization.class)) {
+                var service = mock(Localization.class);
+                localized.when(Localization::get).thenReturn(service);
+                when(service.core()).thenReturn(mock(Lang.class, i -> Component.text("Menu")));
+                var layout = HubInventoryLayout.draw(hub,null,new ScreenProfile(3840./1009,70,1),bottom,null).layout();
+                var widgets = new HashMap<String,ScreenWidget>();
+                layout.widgets().forEach(w -> widgets.put(w.id(),w));
+                drawn.add(widgets);
+                if (!inventoryTab) for (String id : List.of("hub-body-0","hub-body-2")) {
+                    var action = widgets.get(id);
+                    double scale = ScreenRuntime.fittedScale(action,Double.POSITIVE_INFINITY,0,true,false);
+                    assertTrue(ScreenRuntime.textWidth((Component)action.text())*ScreenRuntime.PIXEL*scale <= action.width()*.96,
+                            id+" is not cut");
+                }
+            }
+        }
+        var other = drawn.get(0);
+        var inventory = drawn.get(1);
+        // the same horizontal place on both tabs (relative to the panel), right of the equipment column
+        double otherLeft = other.get("s27").u()/other.get("hub-base").width();
+        double inventoryLeft = inventory.get("s27").u()/inventory.get("hub-base").width();
+        assertEquals(inventoryLeft, otherLeft, 1e-9);
+        assertTrue(other.get("s27").u() >= other.get("s0").u()+other.get("s0").width());
+    }
+
     @Test void visibleTabSidebarAndInventoryTargetsFitAt1280x720() {
         var hub = mock(HubScreen.class);
         var cell = new HubScreen.Cell(Component.text("Cell"),null,click -> {});
@@ -169,6 +212,42 @@ class HubInventoryLayoutTest {
             }
             when(hub.dockPin()).thenReturn(Optional.empty());
             assertTrue(HubInventoryLayout.draw(hub,null,ScreenProfile.DEFAULT,List.of(),null).layout().widgets().stream().noneMatch(w -> w.id().equals("dock-pin")));
+        }
+    }
+
+    @Test void givenVeryWideSmallWindow_whenOtherTab_thenFrameEdgesAreOneAndAHalfAndRulesOneScreenPixel() {
+        var hub = mock(HubScreen.class);
+        when(hub.inventoryTab()).thenReturn(false);
+        when(hub.compact()).thenReturn(true);
+        when(hub.width()).thenReturn(9);
+        when(hub.height()).thenReturn(1);
+        when(hub.selectedLabel()).thenReturn(Component.text("Menus"));
+        var gear = new HubScreen.Cell(Component.text("Gear"),null,click -> {});
+        for (int i=0; i<5; i++) when(hub.cell(i/2*9+i%2)).thenReturn(gear);
+        var bottom = new ArrayList<InventoryScreenLayout.Slot>();
+        for (int i=27; i<63; i++) bottom.add(new InventoryScreenLayout.Slot(i,null,Component.empty(),List.of(),0,false));
+        // 1920 x 505 (the aspect of the owner's 3840 x 1009 monitor): one mockup unit is about half a screen pixel
+        var profile = new ScreenProfile(1920./505,70,1);
+        double pixel = profile.screenViewHeight(true)/505;
+        try (var localized = mockStatic(Localization.class)) {
+            var service = mock(Localization.class);
+            localized.when(Localization::get).thenReturn(service);
+            when(service.core()).thenReturn(mock(Lang.class, i -> Component.text("Menu")));
+            var widgets = new HashMap<String,ScreenWidget>();
+            HubInventoryLayout.draw(hub,null,profile,bottom,null,pixel).layout().widgets().forEach(w -> widgets.put(w.id(),w));
+            int frames = 0;
+            for (var frame : widgets.values()) {
+                if (!frame.id().endsWith("-frame")) continue;
+                var inner = widgets.get(frame.id().substring(0,frame.id().length()-"-frame".length()));
+                assertNotNull(inner, frame.id());
+                assertTrue(inner.u()-frame.u() >= 1.5*pixel-1e-12 && inner.v()-frame.v() >= 1.5*pixel-1e-12, frame.id()+" left/top edge");
+                assertTrue(frame.u()+frame.width()-(inner.u()+inner.width()) >= 1.5*pixel-1e-12, frame.id()+" right edge");
+                assertTrue(frame.v()+frame.height()-(inner.v()+inner.height()) >= 1.5*pixel-1e-12, frame.id()+" bottom edge");
+                frames++;
+            }
+            assertTrue(frames >= 36, "the 36 inventory slots are framed");
+            assertTrue(widgets.get("hotbar-line").height() >= pixel-1e-12);
+            assertTrue(widgets.get("inventory-rule-left").height() >= pixel-1e-12);
         }
     }
 }

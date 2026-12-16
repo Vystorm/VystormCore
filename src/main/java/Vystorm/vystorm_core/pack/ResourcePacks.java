@@ -593,7 +593,9 @@ public final class ResourcePacks {
 
     /** Logs the self-test and switches to the fallback when it failed. Server thread. @return the logged line */
     static String selfTestResult(String local, String localResult, String remote, String remoteResult) {
-        boolean ok = "200".equals(localResult) && (remote == null || "200".equals(remoteResult));
+        // The public address is what players use: when it answers, the pack works, even if the local address fails
+        // (hosted servers map the game port, so 127.0.0.1:<port> inside the container is refused; GPortal 2026-12-15).
+        boolean ok = remote != null && "200".equals(remoteResult) || "200".equals(localResult) && remote == null;
         String line = "[ResourcePacks] Self-test: " + local + " -> " + localResult
                 + (remote == null ? "; no public-host or server-ip is set, so the public address is tested by the players' downloads"
                 + " (a FAILED_DOWNLOAD switches that player to the fallback)" : "; " + remote + " -> " + remoteResult);
