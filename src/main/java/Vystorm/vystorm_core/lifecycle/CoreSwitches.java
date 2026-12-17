@@ -61,6 +61,8 @@ public final class CoreSwitches {
             new String[] {"screens.dialogs", "switches.screen-dialogs"},
             new String[] {"screens.dialog-inputs", "switches.screen-dialog-inputs"},
             new String[] {"screens.hide-hud", "switches.screen-hide-hud"},
+            // 0.88.2: chat tip with a link to Display at a player's first screen menu
+            new String[] {"screens.first-hint", "switches.screen-first-hint"},
             new String[] {"update-check.enabled", "switches.update-check"},
             new String[] {"review-reminder.enabled", "switches.review-reminder"},
             // 0.68.0: off by default; plugins that need the survey switch it on through api.survey().require(plugin)

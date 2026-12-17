@@ -431,6 +431,10 @@ screens:
   # and follow in order when the screen closes (at once when the player types in chat), and action bar text is not
   # shown over the screen. false = the HUD, chat and action bar stay visible over screens.
   hide-hud: true
+  # 0.88.2: the first time a player opens a screen menu, one chat line tells him where the menu settings are (size,
+  # field of view, background, the Shader setting for shader packs), with a link that opens Display. Shown once per
+  # player, ever. false = no tip.
+  first-hint: true
   # 0.83.0: Vystorm look for the vanilla chat when a chat plugin asks for it (Vystorm Chat): the chat box and input
   # field as a Vystorm panel, channel bars and tab chips (pack module vystorm_chat). Players switch bars and chips off in
   # their personal settings. false = the module is never added and the chat stays vanilla.

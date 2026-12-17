@@ -1576,6 +1576,7 @@ screen:
     usage: "<red>Uso: /screen shader auto|standard|shader"
     detected: "<yellow>Shader: modalità shader pack. I comandi dei tuoi menu andavano al contrario (uno shader pack?), quindi ora sono invertiti. Cambialo in Schermo (Shader) o con /screen shader."
     restored: "<yellow>Shader: di nuovo standard. I comandi dei tuoi menu vanno di nuovo nel verso giusto (shader pack disattivato?). Cambialo in Schermo (Shader) o con /screen shader."
+  first-hint: "<gray>Suggerimento: dimensione, campo visivo, sfondo e l'impostazione Shader (per gli shader pack) dei menu {brand} sono in <click:run_command:'/screen settings'><hover:show_text:'<gray>/screen settings'><gold><u>[Schermo]</u></gold></hover></click>. Premi T e cliccaci sopra."
   none: "<gray>Non hai nessuno schermo aperto."
   refused:
     disabled: "<yellow>Gli schermi sono disattivati su questo server; viene usato il menu classico."
@@ -1783,6 +1784,7 @@ switches:
   screen-dialogs: "Dialoghi senza campi come schermate"
   screen-dialog-inputs: "Dialoghi con campi come schermate"
   screen-hide-hud: "Nascondi barra rapida, cuori, oggetto in mano, chat e barra delle azioni mentre è aperta una schermata"
+  screen-first-hint: "Suggerimento in chat con un link a Schermo la prima volta che un giocatore apre un menu a schermo"
   metrics: "Statistiche anonime tramite bStats (serve un riavvio)"
   update-check: "Controllo aggiornamenti su SpigotMC"
   review-reminder: "Promemoria recensione per gli admin"
@@ -1826,6 +1828,7 @@ switch-names:
   screen-dialogs: "Dialoghi come schermate"
   screen-dialog-inputs: "Dialoghi con campi come schermate"
   screen-hide-hud: "Nascondi l'HUD sulle schermate"
+  screen-first-hint: "Suggerimento Schermo al primo menu"
   metrics: "Statistiche anonime"
   update-check: "Controllo aggiornamenti"
   review-reminder: "Promemoria recensione"

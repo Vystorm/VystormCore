@@ -1569,6 +1569,7 @@ screen:
     usage: "<red>So geht es: /screen shader auto|standard|shader"
     detected: "<yellow>Shader: Shaderpack-Modus. Deine Menüsteuerung lief falsch herum (Shaderpack?), deshalb ist sie jetzt invertiert. Ändern unter Anzeige (Shader) oder mit /screen shader."
     restored: "<yellow>Shader: wieder Standard. Deine Menüsteuerung läuft wieder richtig (Shaderpack aus?). Ändern unter Anzeige (Shader) oder mit /screen shader."
+  first-hint: "<gray>Tipp: Größe, Sichtfeld, Hintergrund und die Shader-Einstellung (für Shaderpacks) der {brand}-Menüs findest du unter <click:run_command:'/screen settings'><hover:show_text:'<gray>/screen settings'><gold><u>[Anzeige]</u></gold></hover></click>. Drücke T und klicke darauf."
   none: "<gray>Du hast keinen Bildschirm offen."
   refused:
     disabled: "<yellow>Bildschirme sind auf diesem Server ausgeschaltet; das klassische Menü wird verwendet."
@@ -1776,6 +1777,7 @@ switches:
   screen-dialogs: "Dialoge ohne Eingaben als Bildschirme"
   screen-dialog-inputs: "Dialoge mit Eingaben als Bildschirme"
   screen-hide-hud: "Hotbar, Herzen, gehaltenes Item, Chat und Aktionsleiste ausblenden, solange ein Bildschirm offen ist"
+  screen-first-hint: "Chat-Hinweis mit Link zur Anzeige, wenn ein Spieler zum ersten Mal ein Bildschirm-Menü öffnet"
   metrics: "Anonyme Statistik über bStats (braucht einen Neustart)"
   update-check: "Update-Prüfung bei SpigotMC"
   review-reminder: "Erinnerung an eine Bewertung für Admins"
@@ -1819,6 +1821,7 @@ switch-names:
   screen-dialogs: "Dialoge als Bildschirme"
   screen-dialog-inputs: "Dialoge mit Eingaben als Bildschirme"
   screen-hide-hud: "HUD auf Bildschirmen ausblenden"
+  screen-first-hint: "Anzeige-Hinweis beim ersten Menü"
   metrics: "Anonyme Statistik"
   update-check: "Update-Prüfung"
   review-reminder: "Erinnerung an eine Bewertung"

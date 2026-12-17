@@ -368,6 +368,13 @@ public final class ScreenRuntime {
     public void mirrorPointer(Predicate<Player> mirrors) { this.pointerMirrors = mirrors == null ? p -> false : mirrors; }
 
     private java.util.function.Consumer<Player> pointerRestored = p -> { };
+    private java.util.function.Consumer<Player> firstOpen = p -> { };
+
+    /**
+     * 0.88.2 (T-785): runs when a player opens a screen while none is open, after every refusal and before the screen
+     * takes the HUD (and holds the chat), so a chat line sent here is shown at once ({@link ScreenFirstHint}).
+     */
+    public void firstOpen(java.util.function.Consumer<Player> onOpen) { this.firstOpen = onOpen == null ? p -> { } : onOpen; }
 
     /**
      * 0.88.2: the reverse detection. While a player is mirrored and {@code detects} (from {@link #followPointer}) holds,
@@ -905,6 +912,7 @@ public final class ScreenRuntime {
         ScreenSpec.Mode mode = spec.preferred();
         if (mode == ScreenSpec.Mode.AUTO || mode == ScreenSpec.Mode.PINNED)
             mode = packLoaded.test(player) && !classic.test(player) ? ScreenSpec.Mode.PINNED : ScreenSpec.Mode.FLOATING;
+        if (old == null) { try { firstOpen.accept(player); } catch (RuntimeException | LinkageError failed) { } }
         Session session = new Session(owner, player, spec, mode, origin);
         session.carry = carries.remove(player.getUniqueId());
         sessions.put(player.getUniqueId(), session);

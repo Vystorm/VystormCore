@@ -1568,6 +1568,7 @@ screen:
     usage: "<red>用法：/screen shader auto|standard|shader"
     detected: "<yellow>光影：光影包模式。你的菜单操作方向相反（光影包？），所以现在已反转。可在“显示”（光影）中或用 /screen shader 更改。"
     restored: "<yellow>光影：恢复标准。你的菜单操作又正常了（关闭了光影包？）。可在“显示”（光影）中或用 /screen shader 更改。"
+  first-hint: "<gray>提示：{brand} 菜单的大小、视野、背景以及光影设置（用于光影包）都在 <click:run_command:'/screen settings'><hover:show_text:'<gray>/screen settings'><gold><u>[显示]</u></gold></hover></click> 中。按 T，然后点击它。"
   none: "<gray>你没有打开的屏幕。"
   refused:
     disabled: "<yellow>此服务器已关闭屏幕，将使用经典菜单。"
@@ -1775,6 +1776,7 @@ switches:
   screen-dialogs: "无输入的对话框显示为屏幕"
   screen-dialog-inputs: "有输入的对话框显示为屏幕"
   screen-hide-hud: "打开界面时隐藏快捷栏、生命值、手持物品、聊天和动作栏"
+  screen-first-hint: "玩家第一次打开屏幕菜单时，在聊天中发送带有“显示”链接的提示"
   metrics: "通过 bStats 的匿名统计（需要重启）"
   update-check: "在 SpigotMC 检查更新"
   review-reminder: "给管理员的评价提醒"
@@ -1818,6 +1820,7 @@ switch-names:
   screen-dialogs: "对话框显示为界面"
   screen-dialog-inputs: "带输入的对话框显示为界面"
   screen-hide-hud: "在界面上隐藏 HUD"
+  screen-first-hint: "首次菜单的显示提示"
   metrics: "匿名统计"
   update-check: "更新检查"
   review-reminder: "评价提醒"

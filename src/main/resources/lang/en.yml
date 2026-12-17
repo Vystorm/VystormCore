@@ -1570,6 +1570,7 @@ screen:
     usage: "<red>Use: /screen shader auto|standard|shader"
     detected: "<yellow>Shader: shader-pack mode. Your menu controls ran the wrong way (a shader pack?), so they are now inverted. Change it under Display (Shader) or with /screen shader."
     restored: "<yellow>Shader: back to standard. Your menu controls run the right way again (shader pack turned off?). Change it under Display (Shader) or with /screen shader."
+  first-hint: "<gray>Tip: size, field of view, background and the Shader setting (for shader packs) of {brand} menus are under <click:run_command:'/screen settings'><hover:show_text:'<gray>/screen settings'><gold><u>[Display]</u></gold></hover></click>. Press T, then click it."
   none: "<gray>You have no screen open."
   refused:
     disabled: "<yellow>Screens are switched off on this server; the classic menu is used."
@@ -1777,6 +1778,7 @@ switches:
   screen-dialogs: "Dialogs without inputs as screens"
   screen-dialog-inputs: "Dialogs with inputs as screens"
   screen-hide-hud: "Hide the hotbar, hearts, held item, chat and action bar while a screen is open"
+  screen-first-hint: "Chat tip with a link to Display the first time a player opens a screen menu"
   metrics: "Anonymous statistics through bStats (needs a restart)"
   update-check: "Update check on SpigotMC"
   review-reminder: "Review reminder for admins"
@@ -1820,6 +1822,7 @@ switch-names:
   screen-dialogs: "Dialogs as screens"
   screen-dialog-inputs: "Dialogs with inputs as screens"
   screen-hide-hud: "Hide the HUD on screens"
+  screen-first-hint: "Display tip at the first menu"
   metrics: "Anonymous statistics"
   update-check: "Update check"
   review-reminder: "Review reminder"

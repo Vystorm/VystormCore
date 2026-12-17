@@ -334,6 +334,20 @@ class ScreenRuntimeTest {
         assertNull(lastClick().widgetId(), "an own inverted choice stays inverted");
     }
 
+    @Test void givenFirstOpenHook_thenAskedForANewScreenButNotForOneThatReplacesAnother() {
+        // 0.88.2 (T-785): the Display tip goes out before the screen holds the chat, never for a screen-to-screen step
+        List<Player> asked = new ArrayList<>();
+        runtime.firstOpen(asked::add);
+        Player p = player(0, 0);
+        runtime.open(core, p, sideSpec());
+        assertEquals(List.of(p), asked);
+        runtime.open(core, p, sideSpec());
+        assertEquals(List.of(p), asked, "a screen that replaces the open one does not ask again");
+        runtime.close(p, ScreenInput.Reason.COMMAND);
+        runtime.open(core, p, sideSpec());
+        assertEquals(List.of(p, p), asked, "the hook decides about once-ever (ScreenFirstHint), the runtime asks per new screen");
+    }
+
     @Test void givenOpenScreen_whenPointerChoiceChanges_thenRefreshAppliesItAtOnce() {
         boolean[] mirror = { false };
         runtime.mirrorPointer(p -> mirror[0]);

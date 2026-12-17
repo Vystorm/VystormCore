@@ -1572,6 +1572,7 @@ screen:
     usage: "<red>Uso: /screen shader auto|standard|shader"
     detected: "<yellow>Shader: modo shader pack. Os controles dos seus menus andavam ao contrário (um shader pack?), então agora estão invertidos. Mude em Tela (Shader) ou com /screen shader."
     restored: "<yellow>Shader: padrão de novo. Os controles dos seus menus andam certo de novo (shader pack desligado?). Mude em Tela (Shader) ou com /screen shader."
+  first-hint: "<gray>Dica: tamanho, campo de visão, fundo e a opção Shader (para shader packs) dos menus {brand} ficam em <click:run_command:'/screen settings'><hover:show_text:'<gray>/screen settings'><gold><u>[Tela]</u></gold></hover></click>. Aperte T e clique nela."
   none: "<gray>Você não tem nenhuma tela aberta."
   refused:
     disabled: "<yellow>As telas estão desligadas neste servidor; o menu clássico é usado."
@@ -1779,6 +1780,7 @@ switches:
   screen-dialogs: "Diálogos sem campos como telas"
   screen-dialog-inputs: "Diálogos com campos como telas"
   screen-hide-hud: "Esconder a barra de itens, os corações, o item na mão, o chat e a barra de ação enquanto uma tela está aberta"
+  screen-first-hint: "Dica no chat com link para Tela na primeira vez que um jogador abre um menu na tela"
   metrics: "Estatísticas anônimas pelo bStats (precisa reiniciar)"
   update-check: "Verificação de atualizações no SpigotMC"
   review-reminder: "Lembrete de avaliação para admins"
@@ -1822,6 +1824,7 @@ switch-names:
   screen-dialogs: "Diálogos como telas"
   screen-dialog-inputs: "Diálogos com campos como telas"
   screen-hide-hud: "Esconder o HUD nas telas"
+  screen-first-hint: "Dica de Tela no primeiro menu"
   metrics: "Estatísticas anônimas"
   update-check: "Verificação de atualizações"
   review-reminder: "Lembrete de avaliação"

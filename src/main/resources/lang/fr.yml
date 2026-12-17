@@ -1581,6 +1581,7 @@ screen:
     usage: "<red>Utilisation : /screen shader auto|standard|shader"
     detected: "<yellow>Shader : mode pack de shaders. Les commandes de tes menus réagissaient à l'envers (un pack de shaders ?), elles sont donc maintenant inversées. À changer dans Affichage (Shader) ou avec /screen shader."
     restored: "<yellow>Shader : de nouveau standard. Les commandes de tes menus réagissent de nouveau correctement (pack de shaders désactivé ?). À changer dans Affichage (Shader) ou avec /screen shader."
+  first-hint: "<gray>Astuce : la taille, le champ de vision, l'arrière-plan et le réglage Shader (pour les packs de shaders) des menus {brand} se trouvent dans <click:run_command:'/screen settings'><hover:show_text:'<gray>/screen settings'><gold><u>[Affichage]</u></gold></hover></click>. Appuie sur T, puis clique dessus."
   none: "<gray>Tu n'as aucun écran ouvert."
   refused:
     disabled: "<yellow>Les écrans sont désactivés sur ce serveur ; le menu classique est utilisé."
@@ -1788,6 +1789,7 @@ switches:
   screen-dialogs: "Dialogues sans saisie en écrans"
   screen-dialog-inputs: "Dialogues avec saisie en écrans"
   screen-hide-hud: "Masquer la barre d'objets, les cœurs, l'objet en main, le chat et la barre d'action pendant qu'un écran est ouvert"
+  screen-first-hint: "Astuce dans le chat avec un lien vers Affichage la première fois qu'un joueur ouvre un menu à l'écran"
   metrics: "Statistiques anonymes via bStats (redémarrage nécessaire)"
   update-check: "Recherche de mises à jour sur SpigotMC"
   review-reminder: "Rappel d'avis pour les admins"
@@ -1831,6 +1833,7 @@ switch-names:
   screen-dialogs: "Dialogues en écrans"
   screen-dialog-inputs: "Dialogues avec saisie en écrans"
   screen-hide-hud: "Masquer le HUD sur les écrans"
+  screen-first-hint: "Astuce Affichage au premier menu"
   metrics: "Statistiques anonymes"
   update-check: "Vérification des mises à jour"
   review-reminder: "Rappel d'avis"

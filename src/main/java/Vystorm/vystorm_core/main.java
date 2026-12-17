@@ -52,6 +52,7 @@ import Vystorm.vystorm_core.screen.internal.ScreenDemo;
 import Vystorm.vystorm_core.screen.internal.ScreenEntities;
 import Vystorm.vystorm_core.screen.internal.ScreenListener;
 import Vystorm.vystorm_core.screen.internal.ScreenMapFrames;
+import Vystorm.vystorm_core.screen.internal.ScreenFirstHint;
 import Vystorm.vystorm_core.screen.internal.ScreenPointerPref;
 import Vystorm.vystorm_core.screen.internal.ScreenRuntime;
 import Vystorm.vystorm_core.screen.internal.ScreenShader;
@@ -250,6 +251,8 @@ private void startScreens() {
         PlayerPrefs.setText(this, p, ScreenPointerPref.KEY, ScreenPointerPref.AUTO);
         Vystorm.vystorm_core.lang.Localization.get().core().send(p, "screen.pointer.restored");
     });
+    // 0.88.2 (owner, T-785): one chat tip with a link to Display at the first screen menu a player ever opens
+    runtime.firstOpen(p -> ScreenFirstHint.offer(this, p, getConfig().getBoolean("screens.first-hint", true)));
     // 0.66.2: the wheel notches of one tick become one Scroll and one relayout
     // 0.79.0: owner: with a shader pack the server-moved pointer stood still; read the shader glyph mirrored instead
     // ("mirror"/"follow" stored by the old detection count as "auto-mirror", see ScreenPointerPref)
