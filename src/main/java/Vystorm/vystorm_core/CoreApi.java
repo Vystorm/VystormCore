@@ -568,6 +568,16 @@ public final class CoreApi {
         public static final String MYTHIC_ITEM_DROPS = "mythic-item-drops";
         /** Optional signed RAM modules and expiring customer leases for paid plugins. @since 0.28.0 */
         public static final String LICENSED_MODULES = "licensed-modules";
+        /** {@code api.offers()}: typed multi-provider contracts between plugins, {@code /vadmin links}. @since 0.88.2 */
+        public static final String OFFERS = "offers";
+        /** {@code offer.GatherEvent} and {@code api.offers().gathered(..)}; Core quests count it for mine/break/harvest. @since 0.88.2 */
+        public static final String GATHER_EVENT = "gather-event";
+        /** Contract {@code offer.RegionMembers} ({@code vystorm:region-members}). @since 0.88.2 */
+        public static final String REGION_MEMBERS = "region-members";
+        /** Contract {@code offer.WorkPlaces} ({@code vystorm:work-places}). @since 0.88.2 */
+        public static final String WORK_PLACES = "work-places";
+        /** {@code branding.name}: {@code Localization.brand()}, <code>{brand}</code> in texts, own name in {@code [Vystorm]} prefixes. @since 0.88.2 */
+        public static final String BRANDING = "branding";
         /** This class itself. */
         public static final String CORE_API = "core-api";
     }
@@ -751,6 +761,11 @@ public final class CoreApi {
         since.put(Capability.PLAYER_HANDOFF, "0.88.0");
         since.put(Capability.PACK_FALLBACK, "0.88.0");
         since.put(Capability.ASSISTANT, "0.88.0");
+        since.put(Capability.OFFERS, "0.88.2");
+        since.put(Capability.GATHER_EVENT, "0.88.2");
+        since.put(Capability.REGION_MEMBERS, "0.88.2");
+        since.put(Capability.WORK_PLACES, "0.88.2");
+        since.put(Capability.BRANDING, "0.88.2");
         SINCE = Collections.unmodifiableMap(since);
     }
 

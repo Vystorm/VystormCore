@@ -1,7 +1,10 @@
 package Vystorm.vystorm_core.quest.internal;
 
 import Vystorm.vystorm_core.API;
+import Vystorm.vystorm_core.lifecycle.CoreSwitches;
 import Vystorm.vystorm_core.main;
+import Vystorm.vystorm_core.offer.GatherEvent;
+import Vystorm.vystorm_core.offer.GatherProbe;
 import Vystorm.vystorm_core.quest.*;
 import Vystorm.vystorm_core.schedule.TaskGroup;
 import static Vystorm.vystorm_core._coreMethods.eventRegulator.EventStage.OBSERVE;
@@ -19,9 +22,13 @@ import org.bukkit.plugin.Plugin;
 public final class QuestRuntime {
     private static QuestService service;
     private static TaskGroup tasks;
+    private static PlacedMarks marks;
     private final API api;
     private final Map<UUID,Double> distance = new java.util.concurrent.ConcurrentHashMap<>();   // Folia: move events of many regions
-    QuestRuntime(API api) { this.api = api; }
+    /** Blocks players placed, so `mine` objectives only count natural ones (switch quests.natural-mining). */
+    private final PlacedMarks placed;
+    QuestRuntime(API api) { this(api,new PlacedMarks()); }
+    QuestRuntime(API api, PlacedMarks placed) { this.api = api; this.placed = placed; }
 
     public static QuestService create(API api) {
         var owner = main.getPlugin();
@@ -45,8 +52,12 @@ public final class QuestRuntime {
         service = api.quests() instanceof QuestService local ? local : null;
         var runtime = new QuestRuntime(api);
         runtime.observe(owner);
+        marks = runtime.placed;
+        owner.getServer().getPluginManager().registerEvents(marks,owner);
         TaskGroup group = api.tasks().of(owner,"quest-journals");
         tasks = group;
+        // Folia: each chunk's marks are written on the thread of its region
+        group.timer(600,600,() -> runtime.placed.flushAll(group));
         group.timer(20,20,() -> {
             QuestService journals = service;
             if (journals == null) return;
@@ -70,9 +81,10 @@ public final class QuestRuntime {
     public static void stop() {
         try {
             if (tasks != null) tasks.close();
+            if (marks != null) marks.flushAll();
             if (service != null) service.flush();
         } catch (RuntimeException failure) { Bukkit.getLogger().severe("Saving quest journals failed: " + failure); }
-        finally { tasks = null; service = null; }
+        finally { tasks = null; service = null; marks = null; }
     }
     private static void dispatchCommands(Player player, Quest q) {
         var reward = q.reward();
@@ -119,14 +131,21 @@ public final class QuestRuntime {
             credit(killer,"kill",target,1);
         });
         stages.handle(owner,BlockBreakEvent.class,OBSERVE,e -> {
+            // A plugin only asks here and reports the real work with a GatherEvent: counting both would count twice.
+            if (e instanceof GatherProbe) return;
             String type = e.getBlock().getType().name();
+            boolean ripe = e.getBlock().getBlockData() instanceof Ageable crop && crop.getAge() == crop.getMaximumAge();
+            boolean natural = !placed.take(e.getBlock()) || ripe || !naturalOnly();
             credit(e.getPlayer(),"break",type,1);
-            credit(e.getPlayer(),"mine",type,1);
-            if (e.getBlock().getBlockData() instanceof Ageable crop && crop.getAge() == crop.getMaximumAge())
-                credit(e.getPlayer(),"harvest",type,1);
+            if (natural) credit(e.getPlayer(),"mine",type,1);
+            if (ripe) credit(e.getPlayer(),"harvest",type,1);
         });
+        stages.handle(owner,GatherEvent.class,OBSERVE,this::gathered);
         stages.handle(owner,PlayerHarvestBlockEvent.class,OBSERVE,e -> credit(e.getPlayer(),"harvest",e.getHarvestedBlock().getType().name(),1));
-        stages.handle(owner,BlockPlaceEvent.class,OBSERVE,e -> credit(e.getPlayer(),"place",e.getBlockPlaced().getType().name(),1));
+        stages.handle(owner,BlockPlaceEvent.class,OBSERVE,e -> {
+            credit(e.getPlayer(),"place",e.getBlockPlaced().getType().name(),1);
+            if (api.quests() instanceof QuestService local && local.mines(e.getBlockPlaced().getType())) placed.mark(e.getBlockPlaced());
+        });
         stages.handle(owner,CraftItemEvent.class,OBSERVE,e -> {
             if (e.getWhoClicked() instanceof Player p && e.getAction() != InventoryAction.NOTHING && e.getCurrentItem() != null)
                 credit(p,"craft",e.getCurrentItem().getType().name(),1);
@@ -157,6 +176,19 @@ public final class QuestRuntime {
             distance.remove(id);
             if (service != null) service.unload(id);
         });
+    }
+    private static boolean naturalOnly() { return CoreSwitches.on(CoreSwitches.Switch.NATURAL_MINING); }
+    /** Work a plugin did for a player (timber, one-click harvest, fruit): the same objectives as the blocks by hand. */
+    private void gathered(GatherEvent e) {
+        String type = e.material().name();
+        boolean harvest = e.kind() == GatherEvent.Kind.HARVEST;
+        int natural = 0;
+        for (Location at : e.blocks()) if (!placed.take(at) || harvest || !naturalOnly()) natural++;
+        if (!e.blocks().isEmpty()) {
+            credit(e.player(),"break",type,e.amount());
+            if (natural > 0) credit(e.player(),"mine",type,natural);
+        }
+        if (harvest) credit(e.player(),"harvest",type,e.amount());
     }
     private void move(PlayerMoveEvent e) {
         var from = e.getFrom();

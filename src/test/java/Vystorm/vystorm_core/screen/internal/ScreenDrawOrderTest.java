@@ -142,6 +142,60 @@ class ScreenDrawOrderTest {
         assertTrue(background > section && section > box && box > label, background + " > " + section + " > " + box + " > " + label);
     }
 
+    @Test void givenDeeplyStackedRow_whenDrawn_thenEveryDisplaySortsInFrontOfEverythingBelowIt() {
+        // 0.88.2: the Features list in the far bottom-right corner: card, selected row, row button, a badge with its
+        // label, a switch button, its track and its knob reach layer 10. Layers above 6 shared one sort distance until
+        // 0.88.2, so 26.3 drew the badge label or the knob behind its box at random.
+        double u = 1.2, v = 0.55;
+        List<ScreenWidget> stack = List.of(
+                ScreenWidget.fill("card", u, v, 0.8, 0.4, 0xFF252A33),
+                ScreenWidget.fill("row", u + 0.02, v + 0.02, 0.76, 0.1, 0xFF303844),
+                ScreenWidget.button("pick", u + 0.02, v + 0.02, 0.76, 0.1, ""),
+                ScreenWidget.button("badge", u + 0.3, v + 0.04, 0.08, 0.04, "off"),
+                ScreenWidget.button("switch", u + 0.6, v + 0.03, 0.07, 0.06, ""),
+                ScreenWidget.fill("track", u + 0.6, v + 0.045, 0.07, 0.034, 0xFF3A4150),
+                ScreenWidget.fill("knob", u + 0.604, v + 0.049, 0.026, 0.026, 0xFFE0E0E0));
+        ScreenLayout layout = new ScreenLayout(2.1, 1.12, stack);
+        assertTrue(runtime.open(core, player(), ScreenSpec.builder("test:stack", layout).onInput((s, i) -> { }).fallback(p -> { }).build()).opened());
+        // backdrop, background, card, row, pick box + label, badge box + label, switch box + label, track, knob, pointer
+        assertEquals(2 + 1 + 1 + 2 + 2 + 2 + 1 + 1 + 1, texts.size());
+        double est = ScreenRuntime.textWidth("off") - 2;
+        // indices in spawn order; each chain runs from the bottom of a stack to its top
+        double background = sortKey(last(texts.get(1)), 9);
+        double card = sortKey(last(texts.get(2)), 9), row = sortKey(last(texts.get(3)), 9), pick = sortKey(last(texts.get(4)), 9);
+        double badge = sortKey(last(texts.get(6)), 9), switchBox = sortKey(last(texts.get(8)), 9);
+        double track = sortKey(last(texts.get(10)), 9), knob = sortKey(last(texts.get(11)), 9);
+        assertTrue(background > card && card > row && row > pick && pick > badge, background + " > " + card + " > " + row + " > " + pick + " > " + badge);
+        // any label width near the estimate must still sort in front of the badge box
+        for (double width = Math.max(0, est - 4); width <= est + 4; width += 1)
+            assertTrue(sortKey(last(texts.get(7)), width) < badge, "badge label (width " + width + ") must sort in front of its box");
+        assertTrue(pick > switchBox && switchBox > track && track > knob, pick + " > " + switchBox + " > " + track + " > " + knob);
+        double pointer = Math.sqrt(1 + 0.03 * 0.03 * 2);
+        assertTrue(knob > pointer && sortKey(last(texts.get(7)), est) > pointer, "everything stays behind the pointer");
+    }
+
+    @Test void givenManyLayers_whenStepped_thenEachLayerHasItsOwnDistanceBehindThePointer() {
+        assertEquals(ScreenGeometry.LAYER_STEP, ScreenGeometry.layerStep(ScreenGeometry.LAYER_TOP), 0, "small screens keep the 0.66.1 step");
+        for (int top : new int[] { 7, 10, 12, 20, 28 }) {
+            double step = ScreenGeometry.layerStep(top);
+            for (int layer = 1; layer <= top; layer++)
+                assertTrue(ScreenGeometry.layerDistance(layer, 1, step) < ScreenGeometry.layerDistance(layer - 1, 1, step) - 0.01,
+                        "top " + top + ": layer " + layer + " nearer than layer " + (layer - 1));
+            assertTrue(ScreenGeometry.layerDistance(top, 1, step) > 1.05, "top " + top + ": the top layer stays behind the pointer");
+            assertEquals(1.5, ScreenGeometry.layerDistance(0, 1, step), 1e-12, "the panel stays where the dark room expects it");
+        }
+        assertTrue(ScreenGeometry.layerDistance(99, 1, ScreenGeometry.layerStep(99)) > 1.05);
+    }
+
+    @Test void givenFillRectangles_whenLayered_thenTheyUseNoContentLayer() {
+        int[][] layers = ScreenGeometry.layers(
+                List.of(new double[] { 0, 0, 1, 1 }, new double[] { 0.1, 0.1, 0.5, 0.5 }, new double[] { 0.2, 0.2, 0.1, 0.1 }),
+                List.of(true, true, true), List.of(true, false, true));
+        assertArrayEquals(new int[] { 1, 1 }, layers[0]);   // a fill: box only
+        assertArrayEquals(new int[] { 2, 3 }, layers[1]);   // a button on it: box and label
+        assertArrayEquals(new int[] { 4, 4 }, layers[2]);   // a fill on the button's label
+    }
+
     @Test void givenFloatingScreen_whenBoxesOverlap_thenEachLayerHasItsOwnDepth() {
         // /screen classic on: FLOATING. Until 0.84.0 every box lay at the same depth, so a button on a filled section
         // z-fought with it (diagonal half-quads in the client, worse at an angle and under Iris)

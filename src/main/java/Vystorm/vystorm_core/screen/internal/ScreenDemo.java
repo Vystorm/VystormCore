@@ -44,8 +44,13 @@ public final class ScreenDemo {
                         .executes(c -> demo.settings(c.player(), c.get("resolution"))))
                 .sub("classic", s -> s.playerOnly().arg(Arg.word("state").optional())
                         .executes(c -> demo.classic(c.player(), c.get("state"))))
-                .sub("pointer", s -> s.playerOnly().arg(Arg.word("mode").optional())
-                        .executes(c -> demo.pointer(c.player(), c.get("mode"))))
+                // 0.88.2 (owner, T-783): players see "shader": auto | standard (normal) | shader (shader-pack mode, inverted)
+                .sub("shader", s -> s.playerOnly()
+                        .arg(Arg.word("mode").suggests(java.util.List.of("auto", "standard", "shader")).optional())
+                        .executes(c -> demo.pointer(c.player(), c.get("mode"), true)))
+                // the 0.88.1 command, hidden: its words keep their old meanings ("shader" = normal)
+                .sub("pointer", s -> s.aliases("zeiger", "指针").playerOnly().hidden().arg(Arg.word("mode").optional())
+                        .executes(c -> demo.pointer(c.player(), c.get("mode"), false)))
                 .sub("demo", s -> s.playerOnly().permission("vystorm_core.admin")
                         .arg(Arg.word("mode").optional()).arg(Arg.word("backdrop").optional())
                         .executes(c -> demo.open(c.player(), c.get("mode"), c.get("backdrop"))))
@@ -77,22 +82,22 @@ public final class ScreenDemo {
     }
 
     /**
-     * 0.76.0: {@code /screen pointer [auto|follow|shader]}: auto watches the clicks for a shader pack's mirrored pointer,
-     * follow lets the server move the pointer (works with every shader pack), shader keeps Core's shader pointer.
-     * Without a mode it tells the current one.
+     * {@code /screen shader [auto|standard|shader]} (0.88.2, words: {@link ScreenPointerPref#parseShaderWord}) and the hidden
+     * 0.76.0 form {@code /screen pointer [auto|shader|mirror]} (words: {@link ScreenPointerPref#parse}, "shader" = normal):
+     * auto watches the clicks in both directions, standard keeps Core's normal pointer, shader inverts the controls; the last two are
+     * never changed by the detection. Without a mode it tells the current one.
      */
-    void pointer(Player player, String mode) {
-        String now = Vystorm.vystorm_core._uiMethods.settings.PlayerPrefs.text(core, player, "screen.pointer", "auto");
-        if (mode == null || mode.isBlank()) { lang.send(player, "screen.pointer.current", "mode", now); return; }
-        String next = switch (mode.toLowerCase(java.util.Locale.ROOT)) {
-            case "auto" -> "auto";
-            case "shader" -> "shader";
-            case "mirror", "invert", "inverted", "gespiegelt", "invertiert", "follow", "server", "folgen" -> "mirror";
-            default -> null;
-        };
-        if (next == null) { lang.send(player, "screen.pointer.usage"); return; }
-        Vystorm.vystorm_core._uiMethods.settings.PlayerPrefs.setText(core, player, "screen.pointer", next);
-        lang.send(player, "screen.pointer." + next);
+    void pointer(Player player, String mode, boolean shaderWords) {
+        // 0.88.2: the same three choices as the Pointer row in Display; applied to an open screen at once
+        if (mode == null || mode.isBlank()) {
+            String now = ScreenPointerPref.read(core, player);
+            lang.send(player, "screen.pointer.current", "mode", ScreenPointerPref.shownMode(now));
+            return;
+        }
+        ScreenPointerPref.Choice choice = shaderWords ? ScreenPointerPref.parseShaderWord(mode) : ScreenPointerPref.parse(mode);
+        if (choice == null) { lang.send(player, "screen.pointer.usage"); return; }
+        ScreenPointerPref.choose(core, player, choice);
+        lang.send(player, "screen.pointer." + choice.key());
     }
 
     /** The prototype layout: panel 0.9 x 0.55 with a title, three buttons, one input row and a counter label. */

@@ -60,15 +60,23 @@ class ScreenPointerSimulationTest {
     @Test void normalChest() { check("chest", chest(), false); }
     @Test void normalTerminal() { check("terminal", terminal(), false); }
     @Test void mirroredMenu() { check("menu", menu(), true); }
+    // 0.88.2 reverse detection: the session reads the mirrored point; the player has or no longer has the shader pack
+    @Test void invertedReadingStillShaderPackMenu() { check("menu", menu(), true, true); }
+    @Test void invertedReadingStillShaderPackChest() { check("chest", chest(), true, true); }
+    @Test void invertedReadingStillShaderPackTerminal() { check("terminal", terminal(), true, true); }
+    @Test void invertedReadingPackTurnedOffMenu() { check("menu", menu(), false, true); }
 
-    private static void check(String name, ScreenLayout layout, boolean mirrored) {
+    private static void check(String name, ScreenLayout layout, boolean mirrored) { check(name, layout, mirrored, false); }
+
+    /** {@code readMirrored}: the session already reads the mirrored point and watches for the normal one. */
+    private static void check(String name, ScreenLayout layout, boolean mirrored, boolean readMirrored) {
         var targets = layout.widgets().stream().filter(ScreenWidget::clickable).toList();
         var random = new Random(780076L);
         int switches = 0;
         for (int session = 0; session < SESSIONS; session++) {
             var detector = new ScreenPointerFlip();
             boolean switched = false;
-            for (int i = 0; i < (mirrored ? 12 : 20); i++) {
+            for (int i = 0; i < (mirrored != readMirrored ? 12 : 20); i++) {
                 double u, v;
                 if (random.nextDouble() < .05) {
                     do {
@@ -94,11 +102,11 @@ class ScreenPointerSimulationTest {
                 float y = (float) Math.toDegrees(yaw), p = (float) Math.toDegrees(pitch);
                 var real = ScreenGeometry.pinnedPoint(0, 0, y, p, 1).orElseThrow();
                 var mirror = ScreenGeometry.unshadedPoint(0, 0, y, p, 1).orElseThrow();
-                switched |= click(detector, layout, real, mirror);
+                switched |= readMirrored ? click(detector, layout, mirror, real) : click(detector, layout, real, mirror);
             }
             if (switched) switches++;
         }
-        System.out.printf("%s mirrored=%s switched=%d/%d%n", name, mirrored, switches, SESSIONS);
-        assertTrue(mirrored ? switches >= .8 * SESSIONS : switches <= .005 * SESSIONS, "switches: " + switches);
+        System.out.printf("%s mirrored=%s read mirrored=%s switched=%d/%d%n", name, mirrored, readMirrored, switches, SESSIONS);
+        assertTrue(mirrored != readMirrored ? switches >= .8 * SESSIONS : switches <= .005 * SESSIONS, "switches: " + switches);
     }
 }

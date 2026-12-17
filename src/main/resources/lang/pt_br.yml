@@ -46,8 +46,8 @@ hub:
     legs: "Calças"
     feet: "Botas"
     off_hand: "Mão secundária"
-  heading: "<gold>Vystorm</gold> » {tab}"
-  title: "Menu Vystorm"
+  heading: "<gold>{brand}</gold> » {tab}"
+  title: "Menu {brand}"
   hint: "Escolha uma aba ou um espaço de equipamento."
   toggle: "Mostrar bússola"
   slot: "Espaço da barra rápida"
@@ -93,8 +93,8 @@ menu:
   players-only: Só os jogadores podem abrir menus.
   unavailable: <red>Menu não disponível ou sem permissão.
   directory:
-    title: Vystorm · Menu principal
-    group-title: Vystorm · {group}
+    title: "{brand} · Menu principal"
+    group-title: "{brand} · {group}"
     welcome: Bem-vindo, {player}! Escolha uma área.
     empty: Nada está disponível aqui agora.
     choose: Escolha um menu.
@@ -125,7 +125,7 @@ menu:
     description: Suas configurações - para administradores também as configurações do servidor
 pause:
   pack-description: 'Vystorm Core: Vystorm menu no menu de pausa (ESC) e como uma ação rápida'
-  external-title: Menu Vystorm
+  external-title: "Menu {brand}"
   body: Todos os menus, configurações e guias dos Vystorm plugins.
   main: ⌂ Menu principal
   main-tooltip: 'Todas as áreas: caráter, economia, comunidade, mundo...'
@@ -207,7 +207,7 @@ settings:
     auto: Automático (língua do jogo)
   menu:
     description: Menus e menu de pausa
-    pause-menu: Vystorm menu no menu ESC
+    pause-menu: "{brand} menu no menu ESC"
     pause-menu-hint: Botão no menu de pausa e ação rápida (chave). Faz efeito após o próximo servidor reiniciar.
     restart: <yellow>O menu de pausas muda após o próximo servidor reiniciar.
 nbt:
@@ -255,7 +255,7 @@ web:
       choose: 'Entraram como {player}. Escolha uma interface:'
       none: Entraram como {player}. Nenhuma interface está disponível para você agora.
     login:
-      title: Vystorm - Login
+      title: "{brand} - Login"
       running: Entrando...
       overview: Para a visão geral
       bad-link: Não é um link de login válido. Tipo /web no jogo e clique no novo link.
@@ -271,7 +271,7 @@ web:
       offline: off-line
     login-hint: Você não está mais conectado. Digite {command} no jogo e clique no link para entrar novamente.
     profile:
-      title: Vystorm - Perfil
+      title: "{brand} - Perfil"
       heading: Perfil
       live: Viva
       live-hint: Atualizações sem recarregar (join/quit, nível, mudança mundial).
@@ -329,7 +329,7 @@ web:
         live-hint: Atualizações sem recarregar (join/quit, nível, mudança mundial).
         waiting: Esperando por dados ao vivo...
     settings:
-      title: Vystorm - Configurações
+      title: "{brand} - Configurações"
       heading: Configurações
       personal: Configurações pessoais
       personal-hint: Só para você. Mudanças se aplicam no jogo imediatamente.
@@ -554,7 +554,7 @@ pack:
     state-broken: "ilegível"
     by-policy: "merge.policy {policy}"
     chest-more: "mais {count} pacotes: /vadmin pack"
-  prompt: Vystorm precisa de seu pacote de recursos para itens personalizados e interfaces.
+  prompt: "{brand} precisa de seu pacote de recursos para itens personalizados e interfaces."
   declined: Recusou
   failed: não carregado ({status})
   problem: <yellow>O pacote de recursos Vystorm era {reason}. Alguns itens e interfaces parecerão errados, serão oferecidos
@@ -1205,11 +1205,11 @@ commands:
         args:
           state: "on|off"
         description: "Classic screens on/off (for shader packs)"
-      pointer:
-        name: "pointer"
+      shader:
+        name: "shader"
         args:
-          mode: "auto|follow|shader"
-        description: "Mouse pointer of screens: auto, follow (for shader packs) or shader"
+          mode: "auto|standard|shader"
+        description: "Modo shader dos menus na tela: auto, standard (padrão) ou shader (controles invertidos para shader packs)"
       close:
         name: "close"
         description: "Close your open screen"
@@ -1542,7 +1542,7 @@ screen:
     fov: "{fov}°"
     scale-label: "Tamanho"
     scale: "{scale} %"
-    hint: "<gray>Use o mesmo campo de visão das configurações de vídeo do Minecraft."
+    hint: "<gray>Campo de visão: igual ao das opções de vídeo."
     done: "Pronto"
     custom-title: "Sua resolução"
     custom-label: "Largura x altura (ex. 2560x1440)"
@@ -1556,17 +1556,22 @@ screen:
     darkness-0: "Leve"
     darkness-1: "Médio"
     darkness-2: "Forte"
+    pointer-label: "Shader"
+    pointer-auto: "Auto"
+    pointer-shader: "Padrão"
+    pointer-mirror: "Shader"
   classic:
     "on": "<gray>Telas clássicas ligadas: as telas flutuam à sua frente e a mira é o cursor (funciona com qualquer shader)."
     "off": "<gray>Telas clássicas desligadas: os menus ficam fixos na tela com um ponteiro."
   pointer:
-    current: "<gray>Screen pointer: <white>{mode}</white>. Choose with /screen pointer auto|follow|shader."
-    auto: "<gray>Screen pointer: auto. If your shader pack turns the pointer the wrong way, Core notices it from your clicks and switches."
+    current: "<gray>Shader: <white>{mode}</white>. Mude em Tela (Shader) ou com /screen shader auto|standard|shader."
+    auto: "<gray>Shader: auto. O Core observa seus cliques: se um shader pack faz os controles dos menus andarem ao contrário, ele muda para o modo shader pack (controles invertidos) e volta ao padrão assim que andarem certo de novo."
     follow: "<gray>Screen pointer: follow. The server moves the pointer with your view; works with every shader pack, a little behind the mouse."
-    shader: "<gray>Screen pointer: shader. The pointer is drawn by Core's shader (smoothest, needs the vanilla shaders)."
-    mirror: "<gray>Screen pointer: mirror. The shader pointer stays and the controls are inverted in both directions (for shader packs that stop Core's pointer)."
-    usage: "<red>Use: /screen pointer auto|mirror|shader"
-    detected: "<yellow>Your pointer moved the wrong way (a shader pack?). Controls are now inverted in both directions. Back with /screen pointer shader."
+    shader: "<gray>Shader: padrão. O ponteiro do Core para quem joga sem shader pack; isso nunca é trocado automaticamente."
+    mirror: "<gray>Shader: modo shader pack (controles invertidos nas duas direções); isso nunca é trocado automaticamente."
+    usage: "<red>Uso: /screen shader auto|standard|shader"
+    detected: "<yellow>Shader: modo shader pack. Os controles dos seus menus andavam ao contrário (um shader pack?), então agora estão invertidos. Mude em Tela (Shader) ou com /screen shader."
+    restored: "<yellow>Shader: padrão de novo. Os controles dos seus menus andam certo de novo (shader pack desligado?). Mude em Tela (Shader) ou com /screen shader."
   none: "<gray>Você não tem nenhuma tela aberta."
   refused:
     disabled: "<yellow>As telas estão desligadas neste servidor; o menu clássico é usado."
@@ -1764,6 +1769,7 @@ switches:
   loot: "Regras de saque: sorte por nível do mob, saque mínimo e /vadmin loot"
   plugin-worlds: "/vworlds para mundos de plugins e visitas"
   regions: "/vregion e os placeholders de região"
+  natural-mining: "Missões: objetivos de mineração contam só blocos naturais"
   menu-shortcut: "Agachar e clicar duas vezes com o esquerdo no ar abre o menu principal (desligado por padrão)"
   show-source: "Linhas do chat mostram o plugin de origem ao passar o mouse"
   screen-panels: "Painéis dos plugins como telas"
@@ -1806,6 +1812,7 @@ switch-names:
   loot: "Regras de saque"
   plugin-worlds: "Mundos dos plugins"
   regions: "Comandos de região"
+  natural-mining: "Blocos naturais nas missões de mineração"
   menu-shortcut: "Atalho do menu principal"
   show-source: "Origem da mensagem ao passar o mouse"
   screen-panels: "Painéis como telas"
@@ -1834,6 +1841,12 @@ switch-names:
   screens: "Telas"
   file-menus: "Menus de arquivos"
 config-broken-not-saved: "<red>{file} tem um erro de YAML ({problem}). Nada foi salvo, seu arquivo continua como está. Corrija o erro e recarregue."
+links:
+  title: "<gold>Ligações entre plugins · {count} de {total} ativas"
+  none: "<gray>Nenhum plugin instalado tem ligação com outros plugins."
+  active: "<green>✔ <white>{plugin}</white> <gray>{text} <dark_gray>({partners})"
+  switched-off: "<red>✘ <white>{plugin}</white> <gray>{text} <dark_gray>(desligado)"
+  waiting: "<yellow>… <white>{plugin}</white> <gray>{text} <dark_gray>(nenhum plugin parceiro instalado)"
 looks:
   family: "<gray>{family} · {used} reserved · {free} free"
   owner: "<gray>{plugin} · {claims} active claims"

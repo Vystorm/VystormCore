@@ -52,6 +52,7 @@ import Vystorm.vystorm_core.screen.internal.ScreenDemo;
 import Vystorm.vystorm_core.screen.internal.ScreenEntities;
 import Vystorm.vystorm_core.screen.internal.ScreenListener;
 import Vystorm.vystorm_core.screen.internal.ScreenMapFrames;
+import Vystorm.vystorm_core.screen.internal.ScreenPointerPref;
 import Vystorm.vystorm_core.screen.internal.ScreenRuntime;
 import Vystorm.vystorm_core.screen.internal.ScreenShader;
 import Vystorm.vystorm_core.threat.ThreatServices;
@@ -235,17 +236,24 @@ private void startScreens() {
             task -> coreTasks().later(2L, task));
     runtime.useMaps(new ScreenMapFrames.Packets());
     // 0.76.0: shader packs replace Core's pointer shader and the pointer moves against the mouse; such players are
-    // noticed by their clicks (or choose with /screen pointer) and get a pointer the server moves
+    // noticed by their clicks (or choose with /screen shader, formerly /screen pointer) and get a pointer the server moves
     runtime.followPointer(
             p -> false, // 0.79.2: owner: the server-moved pointer did not work with shader packs; detection mirrors the axes instead
-            p -> "auto".equals(PlayerPrefs.text(this, p, "screen.pointer", "auto")),
+            // 0.88.2: watched in both directions while auto decides ("auto", "auto-mirror"); an own choice is never flipped
+            p -> ScreenPointerPref.detects(PlayerPrefs.text(this, p, ScreenPointerPref.KEY, ScreenPointerPref.AUTO)),
             p -> {
-                PlayerPrefs.setText(this, p, "screen.pointer", "mirror");
+                PlayerPrefs.setText(this, p, ScreenPointerPref.KEY, ScreenPointerPref.AUTO_MIRROR);
                 Vystorm.vystorm_core.lang.Localization.get().core().send(p, "screen.pointer.detected");
             });
+    // 0.88.2 (owner): reverse detection: the shader pack was turned off, so the inverted pointer goes back to normal
+    runtime.restorePointer(p -> {
+        PlayerPrefs.setText(this, p, ScreenPointerPref.KEY, ScreenPointerPref.AUTO);
+        Vystorm.vystorm_core.lang.Localization.get().core().send(p, "screen.pointer.restored");
+    });
     // 0.66.2: the wheel notches of one tick become one Scroll and one relayout
     // 0.79.0: owner: with a shader pack the server-moved pointer stood still; read the shader glyph mirrored instead
-    runtime.mirrorPointer(p -> { String m = PlayerPrefs.text(this, p, "screen.pointer", "auto"); return "mirror".equals(m) || "follow".equals(m); }); // "follow" was stored by the 0.76 detection
+    // ("mirror"/"follow" stored by the old detection count as "auto-mirror", see ScreenPointerPref)
+    runtime.mirrorPointer(p -> ScreenPointerPref.mirrors(PlayerPrefs.text(this, p, ScreenPointerPref.KEY, ScreenPointerPref.AUTO)));
     runtime.coalesceWheel(task -> coreTasks().now(task));
     // 0.88.0 Folia: delayed work about a player (visual build, wheel, canvas ticks, rotation follow) runs on his own
     // region thread; elsewhere the main-thread schedulers above stay in use and nothing changes

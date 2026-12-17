@@ -64,6 +64,34 @@ class ScreenSettingsTest {
         }
     }
 
+    @Test void givenPointerClicks_thenChoiceSavedAndRowShowsIt() {
+        var core = mock(Plugin.class);
+        when(core.namespace()).thenReturn("vystorm_core");
+        when(core.getName()).thenReturn("vystorm_core");
+        var p = mock(Player.class);
+        var data = mock(PersistentDataContainer.class);
+        when(p.getPersistentDataContainer()).thenReturn(data);
+        var key = new org.bukkit.NamespacedKey("vystorm_core", "pref." + ScreenPointerPref.KEY);
+        try (var lang = mockStatic(Vystorm.vystorm_core.lang.Localization.class, RETURNS_DEEP_STUBS)) {
+            var settings = new ScreenSettings(core);
+            assertTrue(settings.choosePointer(p, "pointer:mirror"));
+            verify(data).set(eq(key), eq(org.bukkit.persistence.PersistentDataType.STRING), eq("inverted"));
+            assertTrue(settings.choosePointer(p, "pointer:shader"));
+            verify(data).set(eq(key), eq(org.bukkit.persistence.PersistentDataType.STRING), eq("shader"));
+            assertFalse(settings.choosePointer(p, "pointer:sideways"));
+            assertFalse(settings.choosePointer(p, "background:dark"));
+            when(data.get(eq(key), eq(org.bukkit.persistence.PersistentDataType.STRING))).thenReturn("auto-mirror");
+            var layout = settings.layout(p, ScreenProfile.DEFAULT);
+            assertTrue(layout.widgets().stream().filter(w -> w.id().equals("pointer:auto")).findFirst().orElseThrow().selected(),
+                    "auto-mirror shows as Auto");
+            assertFalse(layout.widgets().stream().filter(w -> w.id().equals("pointer:mirror")).findFirst().orElseThrow().selected());
+            // the row stays inside the panel, above the hint
+            var row = layout.widgets().stream().filter(w -> w.id().equals("pointer:auto")).findFirst().orElseThrow();
+            var hint = layout.widgets().stream().filter(w -> w.id().equals("hint")).findFirst().orElseThrow();
+            assertTrue(row.v() + row.height() <= hint.v(), "pointer row overlaps the hint");
+        }
+    }
+
     @Test void givenPresetClick_thenAspectChanges() {
         ScreenProfile next = ScreenSettings.apply(ScreenProfile.DEFAULT, "aspect:3");
         assertEquals(21.0 / 9, next.aspect(), 1e-9);

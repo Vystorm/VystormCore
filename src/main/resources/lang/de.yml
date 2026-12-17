@@ -53,8 +53,8 @@ hub:
     legs: "Beinschutz"
     feet: "Stiefel"
     off_hand: "Nebenhand"
-  heading: "<gold>Vystorm</gold> » {tab}"
-  title: "Vystorm-Menü"
+  heading: "<gold>{brand}</gold> » {tab}"
+  title: "{brand}-Menü"
   hint: "Wähle einen Reiter oder Ausrüstungsplatz."
   toggle: "Menükompass anzeigen"
   slot: "Hotbar-Platz"
@@ -100,8 +100,8 @@ menu:
   players-only: "Nur Spieler können Menüs öffnen."
   unavailable: "<red>Menü nicht verfügbar oder keine Berechtigung."
   directory:
-    title: "Vystorm · Hauptmenü"
-    group-title: "Vystorm · {group}"
+    title: "{brand} · Hauptmenü"
+    group-title: "{brand} · {group}"
     welcome: "Willkommen, {player}! Wähle einen Bereich."
     empty: "Hier ist gerade nichts verfügbar."
     choose: "Wähle ein Menü."
@@ -133,7 +133,7 @@ menu:
 
 pause:
   pack-description: "Vystorm Core: Vystorm-Menü im Pause-Menü (ESC) und als Schnellaktion"
-  external-title: "Vystorm-Menü"
+  external-title: "{brand}-Menü"
   body: "Alle Menüs, Einstellungen und Anleitungen der Vystorm-Plugins."
   main: "⌂ Hauptmenü"
   main-tooltip: "Alle Bereiche: Charakter, Wirtschaft, Gemeinschaft, Welt …"
@@ -212,7 +212,7 @@ settings:
     auto: "Automatisch (Spielsprache)"
   menu:
     description: "Menüs und Pause-Menü"
-    pause-menu: "Vystorm-Menü im ESC-Menü"
+    pause-menu: "{brand}-Menü im ESC-Menü"
     pause-menu-hint: "Knopf im Pause-Menü und Schnellaktion (Taste). Wirksam nach dem nächsten Serverneustart."
     restart: "<yellow>Das Pause-Menü ändert sich nach dem nächsten Serverneustart."
 
@@ -265,7 +265,7 @@ web:
       choose: "Angemeldet als {player}. Wähle eine Oberfläche:"
       none: "Angemeldet als {player}. Für dich sind gerade keine Oberflächen verfügbar."
     login:
-      title: "Vystorm – Anmelden"
+      title: "{brand} – Anmelden"
       running: "Anmeldung läuft …"
       overview: "Zur Übersicht"
       bad-link: "Kein gültiger Anmeldelink. Gib im Spiel /web ein und klicke den neuen Link."
@@ -281,7 +281,7 @@ web:
       offline: "offline"
     login-hint: "Du bist nicht (mehr) angemeldet. Gib im Spiel {command} ein und klicke den Link, um dich neu anzumelden."
     profile:
-      title: "Vystorm – Profil"
+      title: "{brand} – Profil"
       heading: "Profil"
       live: "Live"
       live-hint: "Wird ohne Neuladen aktualisiert (Join/Quit, Level, Weltwechsel)."
@@ -340,7 +340,7 @@ web:
         waiting: "Warte auf Live-Daten …"
     # Core's settings page (/app/settings, also /m/settings/)
     settings:
-      title: "Vystorm – Einstellungen"
+      title: "{brand} – Einstellungen"
       heading: "Einstellungen"
       personal: "Persönliche Einstellungen"
       personal-hint: "Nur für dich. Änderungen gelten sofort im Spiel."
@@ -566,7 +566,7 @@ pack:
     state-broken: "nicht lesbar"
     by-policy: "merge.policy {policy}"
     chest-more: "{count} weitere Packs: /vadmin pack"
-  prompt: "Vystorm benötigt sein Resource-Pack für eigene Items und Oberflächen."
+  prompt: "{brand} benötigt sein Resource-Pack für eigene Items und Oberflächen."
   declined: abgelehnt
   failed: "nicht geladen ({status})"
   problem: "<yellow>Das Vystorm-Resource-Pack wurde {reason}. Einige Items und Oberflächen werden falsch angezeigt; beim nächsten Join wird es erneut angeboten."
@@ -1202,11 +1202,11 @@ commands:
         args:
           state: "an|aus"
         description: "Klassische Bildschirme an/aus (für Shaderpacks)"
-      pointer:
-        name: "zeiger"
+      shader:
+        name: "shader"
         args:
-          mode: "auto|follow|shader"
-        description: "Mauszeiger der Bildschirme: auto, follow (für Shaderpacks) oder shader"
+          mode: "auto|standard|shader"
+        description: "Shader-Modus der Bildschirm-Menüs: auto, standard oder shader (invertierte Steuerung für Shaderpacks)"
       close:
         name: "schließen"
         description: "Deinen offenen Bildschirm schließen"
@@ -1539,7 +1539,7 @@ screen:
     fov: "{fov}°"
     scale-label: "Größe"
     scale: "{scale} %"
-    hint: "<gray>Stell das Sichtfeld auf denselben Wert wie in deinen Minecraft-Videoeinstellungen."
+    hint: "<gray>Sichtfeld: wie in deinen Videoeinstellungen."
     done: "Fertig"
     custom-title: "Deine Auflösung"
     custom-label: "Breite x Höhe (z. B. 2560x1440)"
@@ -1553,17 +1553,22 @@ screen:
     darkness-0: "Leicht"
     darkness-1: "Mittel"
     darkness-2: "Stark"
+    pointer-label: "Shader"
+    pointer-auto: "Auto"
+    pointer-shader: "Standard"
+    pointer-mirror: "Shader"
   classic:
     "on": "<gray>Klassische Bildschirme an: Bildschirme schweben vor dir, das Fadenkreuz ist der Zeiger (funktioniert mit jedem Shaderpack)."
     "off": "<gray>Klassische Bildschirme aus: Menüs bleiben fest auf dem Bildschirm, mit Mauszeiger."
   pointer:
-    current: "<gray>Bildschirm-Zeiger: <white>{mode}</white>. Wählen mit /screen pointer auto|follow|shader."
-    auto: "<gray>Bildschirm-Zeiger: auto. Läuft der Zeiger durch dein Shaderpack falsch herum, merkt Core das an deinen Klicks und stellt um."
+    current: "<gray>Shader: <white>{mode}</white>. Ändern unter Anzeige (Shader) oder mit /screen shader auto|standard|shader."
+    auto: "<gray>Shader: auto. Core beobachtet deine Klicks: Läuft die Menüsteuerung durch ein Shaderpack falsch herum, stellt Core auf den Shaderpack-Modus (invertierte Steuerung) um, und zurück auf Standard, sobald sie wieder richtig läuft."
     follow: "<gray>Bildschirm-Zeiger: follow. Der Server bewegt den Zeiger mit deinem Blick; geht mit jedem Shaderpack, etwas hinter der Maus."
-    shader: "<gray>Bildschirm-Zeiger: shader. Cores Shader zeichnet den Zeiger (am flüssigsten, braucht die Vanilla-Shader)."
-    mirror: "<gray>Bildschirm-Zeiger: mirror. Der Shader-Zeiger bleibt, die Steuerung ist in beide Richtungen invertiert (für Shaderpacks, die Cores Zeiger anhalten)."
-    usage: "<red>So geht es: /screen pointer auto|mirror|shader"
-    detected: "<yellow>Dein Zeiger lief falsch herum (Shaderpack?). Die Steuerung ist jetzt in beide Richtungen invertiert. Zurück mit /screen pointer shader."
+    shader: "<gray>Shader: Standard. Cores eigener Zeiger für Spieler ohne Shaderpack; das wird nie automatisch umgestellt."
+    mirror: "<gray>Shader: Shaderpack-Modus (Steuerung in beide Richtungen invertiert); das wird nie automatisch umgestellt."
+    usage: "<red>So geht es: /screen shader auto|standard|shader"
+    detected: "<yellow>Shader: Shaderpack-Modus. Deine Menüsteuerung lief falsch herum (Shaderpack?), deshalb ist sie jetzt invertiert. Ändern unter Anzeige (Shader) oder mit /screen shader."
+    restored: "<yellow>Shader: wieder Standard. Deine Menüsteuerung läuft wieder richtig (Shaderpack aus?). Ändern unter Anzeige (Shader) oder mit /screen shader."
   none: "<gray>Du hast keinen Bildschirm offen."
   refused:
     disabled: "<yellow>Bildschirme sind auf diesem Server ausgeschaltet; das klassische Menü wird verwendet."
@@ -1761,6 +1766,7 @@ switches:
   loot: "Beuteregeln: Glück nach Mob-Level, Mindestbeute und /vadmin loot"
   plugin-worlds: "/vworlds für Plugin-Welten und Besuche"
   regions: "/vregion und die Regions-Platzhalter"
+  natural-mining: "Quests: Abbau-Ziele zählen nur natürliche Blöcke"
   menu-shortcut: "Schleichen und zweimal schnell in die Luft linksklicken öffnet das Hauptmenü (standardmäßig aus)"
   show-source: "Chatzeilen zeigen beim Darüberfahren das sendende Plugin"
   screen-panels: "Plugin-Panels als Bildschirme"
@@ -1803,6 +1809,7 @@ switch-names:
   loot: "Beuteregeln"
   plugin-worlds: "Plugin-Welten"
   regions: "Regionsbefehle"
+  natural-mining: "Natürliche Blöcke bei Abbau-Quests"
   menu-shortcut: "Abkürzung zum Hauptmenü"
   show-source: "Absender einer Nachricht beim Darüberfahren"
   screen-panels: "Panels als Bildschirme"
@@ -1831,6 +1838,12 @@ switch-names:
   screens: "Bildschirme"
   file-menus: "Menüs aus Dateien"
 config-broken-not-saved: "<red>{file} enthält einen YAML-Fehler ({problem}). Es wurde nichts gespeichert, deine Datei bleibt, wie sie ist. Behebe den Fehler und lade dann neu."
+links:
+  title: "<gold>Plugin-Verbindungen · {count} von {total} aktiv"
+  none: "<gray>Kein installiertes Plugin hat Verbindungen zu anderen Plugins."
+  active: "<green>✔ <white>{plugin}</white> <gray>{text} <dark_gray>({partners})"
+  switched-off: "<red>✘ <white>{plugin}</white> <gray>{text} <dark_gray>(ausgeschaltet)"
+  waiting: "<yellow>… <white>{plugin}</white> <gray>{text} <dark_gray>(kein Partner-Plugin installiert)"
 looks:
   family: "<gray>{family} · {used} reserviert · {free} frei"
   owner: "<gray>{plugin} · {claims} aktive Zuweisungen"

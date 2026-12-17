@@ -54,8 +54,8 @@ hub:
     legs: "Leggings"
     feet: "Boots"
     off_hand: "Offhand"
-  heading: "<gold>Vystorm</gold> » {tab}"
-  title: "Vystorm menu"
+  heading: "<gold>{brand}</gold> » {tab}"
+  title: "{brand} menu"
   hint: "Choose a tab or an equipment slot."
   toggle: "Show menu compass"
   slot: "Hotbar slot"
@@ -101,8 +101,8 @@ menu:
   players-only: "Only players can open menus."
   unavailable: "<red>Menu not available or no permission."
   directory:
-    title: "Vystorm · Main menu"
-    group-title: "Vystorm · {group}"
+    title: "{brand} · Main menu"
+    group-title: "{brand} · {group}"
     welcome: "Welcome, {player}! Choose an area."
     empty: "Nothing is available here right now."
     choose: "Choose a menu."
@@ -134,7 +134,7 @@ menu:
 
 pause:
   pack-description: "Vystorm Core: Vystorm menu in the pause menu (ESC) and as a quick action"
-  external-title: "Vystorm Menu"
+  external-title: "{brand} Menu"
   body: "All menus, settings and guides of the Vystorm plugins."
   main: "⌂ Main menu"
   main-tooltip: "All areas: character, economy, community, world …"
@@ -213,7 +213,7 @@ settings:
     auto: "Automatic (game language)"
   menu:
     description: "Menus and pause menu"
-    pause-menu: "Vystorm menu in the ESC menu"
+    pause-menu: "{brand} menu in the ESC menu"
     pause-menu-hint: "Button in the pause menu and quick action (key). Takes effect after the next server restart."
     restart: "<yellow>The pause menu changes after the next server restart."
 
@@ -266,7 +266,7 @@ web:
       choose: "Logged in as {player}. Choose an interface:"
       none: "Logged in as {player}. No interfaces are available to you right now."
     login:
-      title: "Vystorm – Log in"
+      title: "{brand} – Log in"
       running: "Logging in …"
       overview: "To the overview"
       bad-link: "Not a valid login link. Type /web in game and click the new link."
@@ -282,7 +282,7 @@ web:
       offline: "offline"
     login-hint: "You are not logged in (anymore). Type {command} in game and click the link to log in again."
     profile:
-      title: "Vystorm – Profile"
+      title: "{brand} – Profile"
       heading: "Profile"
       live: "Live"
       live-hint: "Updates without reloading (join/quit, level, world change)."
@@ -341,7 +341,7 @@ web:
         waiting: "Waiting for live data …"
     # Core's settings page (/app/settings, also /m/settings/)
     settings:
-      title: "Vystorm – Settings"
+      title: "{brand} – Settings"
       heading: "Settings"
       personal: "Personal settings"
       personal-hint: "Only for you. Changes apply in game immediately."
@@ -567,7 +567,7 @@ pack:
     state-broken: "cannot be read"
     by-policy: "merge.policy {policy}"
     chest-more: "{count} more packs: /vadmin pack"
-  prompt: "Vystorm needs its resource pack for custom items and interfaces."
+  prompt: "{brand} needs its resource pack for custom items and interfaces."
   declined: declined
   failed: "not loaded ({status})"
   problem: "<yellow>The Vystorm resource pack was {reason}. Some items and interfaces will look wrong; it will be offered again the next time you join."
@@ -1203,11 +1203,11 @@ commands:
         args:
           state: "on|off"
         description: "Classic screens on/off (for shader packs)"
-      pointer:
-        name: "pointer"
+      shader:
+        name: "shader"
         args:
-          mode: "auto|follow|shader"
-        description: "Mouse pointer of screens: auto, follow (for shader packs) or shader"
+          mode: "auto|standard|shader"
+        description: "Shader mode of screen menus: auto, standard, or shader (inverted controls for shader packs)"
       close:
         name: "close"
         description: "Close your open screen"
@@ -1540,7 +1540,7 @@ screen:
     fov: "{fov}°"
     scale-label: "Size"
     scale: "{scale} %"
-    hint: "<gray>Set the field of view to the same value as in your Minecraft video settings."
+    hint: "<gray>Field of view: as in your video settings."
     done: "Done"
     custom-title: "Your resolution"
     custom-label: "Width x height (e.g. 2560x1440)"
@@ -1554,17 +1554,22 @@ screen:
     darkness-0: "Light"
     darkness-1: "Medium"
     darkness-2: "Strong"
+    pointer-label: "Shader"
+    pointer-auto: "Auto"
+    pointer-shader: "Standard"
+    pointer-mirror: "Shader"
   classic:
     "on": "<gray>Classic screens on: screens float in front of you and the crosshair is the cursor (works with every shader pack)."
     "off": "<gray>Classic screens off: menus stay fixed on your screen with a mouse pointer."
   pointer:
-    current: "<gray>Screen pointer: <white>{mode}</white>. Choose with /screen pointer auto|follow|shader."
-    auto: "<gray>Screen pointer: auto. If your shader pack turns the pointer the wrong way, Core notices it from your clicks and switches."
+    current: "<gray>Shader: <white>{mode}</white>. Change it under Display (Shader) or with /screen shader auto|standard|shader."
+    auto: "<gray>Shader: auto. Core watches your clicks: if a shader pack makes the menu controls run the wrong way, it switches to shader-pack mode (inverted controls), and back to standard once they run the right way again."
     follow: "<gray>Screen pointer: follow. The server moves the pointer with your view; works with every shader pack, a little behind the mouse."
-    shader: "<gray>Screen pointer: shader. The pointer is drawn by Core's shader (smoothest, needs the vanilla shaders)."
-    mirror: "<gray>Screen pointer: mirror. The shader pointer stays and the controls are inverted in both directions (for shader packs that stop Core's pointer)."
-    usage: "<red>Use: /screen pointer auto|mirror|shader"
-    detected: "<yellow>Your pointer moved the wrong way (a shader pack?). Controls are now inverted in both directions. Back with /screen pointer shader."
+    shader: "<gray>Shader: standard. Core's own pointer for players without a shader pack; this is never switched automatically."
+    mirror: "<gray>Shader: shader-pack mode (controls inverted in both directions); this is never switched automatically."
+    usage: "<red>Use: /screen shader auto|standard|shader"
+    detected: "<yellow>Shader: shader-pack mode. Your menu controls ran the wrong way (a shader pack?), so they are now inverted. Change it under Display (Shader) or with /screen shader."
+    restored: "<yellow>Shader: back to standard. Your menu controls run the right way again (shader pack turned off?). Change it under Display (Shader) or with /screen shader."
   none: "<gray>You have no screen open."
   refused:
     disabled: "<yellow>Screens are switched off on this server; the classic menu is used."
@@ -1762,6 +1767,7 @@ switches:
   loot: "Loot rules: mob-level luck, pity and /vadmin loot"
   plugin-worlds: "/vworlds for plugin worlds and visits"
   regions: "/vregion and the region placeholders"
+  natural-mining: "Quests: mine objectives count natural blocks only"
   menu-shortcut: "Sneak and left-click twice quickly into the air opens the main menu (off by default)"
   show-source: "Chat lines show the sending plugin on hover"
   screen-panels: "Plugin panels as screens"
@@ -1804,6 +1810,7 @@ switch-names:
   loot: "Loot rules"
   plugin-worlds: "Plugin worlds"
   regions: "Region commands"
+  natural-mining: "Natural blocks for mine quests"
   menu-shortcut: "Main menu shortcut"
   show-source: "Message source on hover"
   screen-panels: "Panels as screens"
@@ -1832,6 +1839,12 @@ switch-names:
   screens: "Screens"
   file-menus: "Menus from files"
 config-broken-not-saved: "<red>{file} has a YAML error ({problem}). Nothing was saved, so your file stays as it is. Fix the error, then reload."
+links:
+  title: "<gold>Plugin links · {count} of {total} active"
+  none: "<gray>No installed plugin has links to other plugins."
+  active: "<green>✔ <white>{plugin}</white> <gray>{text} <dark_gray>({partners})"
+  switched-off: "<red>✘ <white>{plugin}</white> <gray>{text} <dark_gray>(switched off)"
+  waiting: "<yellow>… <white>{plugin}</white> <gray>{text} <dark_gray>(no partner plugin installed)"
 looks:
   family: "<gray>{family} · {used} reserved · {free} free"
   owner: "<gray>{plugin} · {claims} active claims"

@@ -169,6 +169,10 @@ public final class CoreAdminDashboard implements TabExecutor {
             Vystorm.vystorm_core.actions.internal.ActionsAdmin.handle(sender, args);
             return true;
         }
+        if (args[0].equalsIgnoreCase("links")) {
+            Vystorm.vystorm_core.offer.internal.LinksAdmin.handle(sender, Vystorm.vystorm_core.main.getApi().offers());
+            return true;
+        }
         if (args[0].equalsIgnoreCase("looks")) {
             Vystorm.vystorm_core.packet.internal.looks.LookRuntime.get().admin(sender);
             return true;
@@ -474,7 +478,7 @@ public final class CoreAdminDashboard implements TabExecutor {
     static final List<String> SUBCOMMANDS = List.of(
             "list", "status", "language", "lang", "diagnostics", "updates", "migration", "config", "features",
             "screens", "setup", "permissions", "news", "loot", "commands", "trace", "placeholders", "menus", "survey", "players", "pick", "visible",
-            "packets", "looks", "actions", "pack");
+            "packets", "looks", "links", "actions", "pack");
 
     private void open(Player p, int page) {
         if (!valid(p)) return;

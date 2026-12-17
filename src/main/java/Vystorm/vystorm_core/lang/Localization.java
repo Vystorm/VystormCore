@@ -260,6 +260,57 @@ public final class Localization {
     /** Sets {@code placeholders.in-messages}. Managed by Core. @since 0.65.0 */
     public void placeholdersInTexts(boolean resolve) { placeholdersInTexts = resolve; }
 
+    /** The default of {@link #brand()}. */
+    public static final String DEFAULT_BRAND = "Vystorm";
+    private volatile String brand = DEFAULT_BRAND;
+
+    /**
+     * {@code branding.name} in Core's config (default {@code Vystorm}): the name players see instead of "Vystorm" in
+     * chat prefixes ({@code [Vystorm]} in the texts of every bundle, also plugins' own) and in the headings of Core's
+     * texts that write <code>{brand}</code>. Plain text. @since 0.88.2
+     */
+    public String brand() { return brand; }
+
+    /**
+     * Sets {@code branding.name}; blank means the default. Colour codes and line breaks are removed, at most 32
+     * characters are kept. Managed by Core. @since 0.88.2
+     */
+    public void setBrand(String name) {
+        String next = cleanBrand(name);
+        if (next.equals(brand)) return;
+        brand = next;
+        bundles.values().forEach(Lang::clearCache);
+    }
+
+    /** The stored form of a configured name: plain, one line, at most 32 characters; the default when nothing is left. */
+    static String cleanBrand(String name) {
+        if (name == null) return DEFAULT_BRAND;
+        String plain = name.replaceAll("[&§][0-9A-Fa-fK-Ok-oRr]", "").replaceAll("[\\r\\n\\t]", " ").strip();
+        if (plain.length() > 32) plain = plain.substring(0, 32).strip();
+        return plain.isEmpty() ? DEFAULT_BRAND : plain;
+    }
+
+    /** Chat prefixes {@code [Vystorm]} and plugin prefixes such as {@code [VystormFarms]}. */
+    private static final java.util.regex.Pattern PREFIX = java.util.regex.Pattern.compile("\\[Vystorm([A-Z][A-Za-z]*)?]");
+
+    /**
+     * Puts the brand into a text template: <code>{brand}</code> everywhere, and with a name of its own also the chat
+     * prefixes {@code [Vystorm]} ({@code [VystormFarms]} becomes {@code [Name Farms]}). The name is escaped for
+     * MiniMessage, so it is shown as written.
+     */
+    static String branded(String template, String name) {
+        if (template == null) return null;
+        boolean token = template.contains("{brand}");
+        boolean own = name != null && !name.equals(DEFAULT_BRAND);
+        boolean prefix = own && template.contains("[Vystorm");
+        if (!token && !prefix) return template;
+        String safe = (name == null ? DEFAULT_BRAND : name).replace("\\", "\\\\").replace("<", "\\<").replace("{", "(").replace("}", ")");
+        String out = token ? template.replace("{brand}", safe) : template;
+        if (!prefix) return out;
+        return PREFIX.matcher(out).replaceAll(m -> java.util.regex.Matcher.quoteReplacement(
+                "[" + safe + (m.group(1) == null ? "" : " " + m.group(1)) + "]"));
+    }
+
     /** {@code language.force}: whether everyone sees {@link #serverLanguage()} (no personal choice). @since 0.45.0 */
     public boolean forced() { return force; }
 
@@ -549,8 +600,10 @@ public final class Localization {
         boolean forced = false;
         double coverage = DEFAULT_MIN_COVERAGE;
         Map<String, String> steps = new java.util.LinkedHashMap<>();
+        String brandName = DEFAULT_BRAND;
         try {
             if (config != null) {
+                brandName = config.getString("branding.name", DEFAULT_BRAND);
                 value = config.getString("language.default", AUTO);
                 server = config.getString("language.server", FALLBACK);
                 forced = config.getBoolean("language.force", false);
@@ -565,6 +618,7 @@ public final class Localization {
         } catch (RuntimeException failure) {
             DebugMessages.high("[Localization] language settings unreadable, using the defaults: " + failure);
         }
+        setBrand(brandName);
         setFallbacks(steps);
         setServerLanguage(server);
         setMinCoverage(coverage);

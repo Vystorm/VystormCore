@@ -478,9 +478,20 @@ public final class Lang {
         for (String code : service.fallbackChain(language)) {
             Object value = get(t.disk(), code, key);
             if (value == null) value = get(t.bundled(), code, key);
-            if (value != null) return value;
+            if (value != null) return branded(value);
         }
         return null;
+    }
+
+    /** 0.88.2 (T-784): the server's own name for {@code {brand}} and the {@code [Vystorm]} prefix. */
+    private Object branded(Object value) {
+        String name = service.brand();
+        if (value instanceof List<?> list) {
+            List<String> out = new ArrayList<>(list.size());
+            for (Object line : list) out.add(Localization.branded(String.valueOf(line), name));
+            return out;
+        }
+        return Localization.branded(value.toString(), name);
     }
 
     private static Object get(Map<String, Map<String, Object>> table, String code, String key) {

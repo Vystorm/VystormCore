@@ -20,6 +20,7 @@ Vystorm.vystorm_core.API method instance luckperms()Vystorm.vystorm_core._integr
 Vystorm.vystorm_core.API method instance message()Vystorm.vystorm_core._parsersDebuggerEtc.messageParser.MessageInterface
 Vystorm.vystorm_core.API method instance mobs()Vystorm.vystorm_core.mob.MobsInterface
 Vystorm.vystorm_core.API method instance nbt()Vystorm.vystorm_core._coreMethods.eventRegulator.NBTInterface
+Vystorm.vystorm_core.API method instance offers()Vystorm.vystorm_core.offer.OffersInterface
 Vystorm.vystorm_core.API method instance overrideAreaHandler(Vystorm.vystorm_core._advancedMethods.areaHandler.AreaInterface)void
 Vystorm.vystorm_core.API method instance overrideBlocksHandler(Vystorm.vystorm_core.blocks.BlockWritesInterface)void
 Vystorm.vystorm_core.API method instance overrideCommandHandler(Vystorm.vystorm_core._uiMethods.commands.CommandInterface)void
@@ -38,6 +39,7 @@ Vystorm.vystorm_core.API method instance overrideLuckpermsHandler(Vystorm.vystor
 Vystorm.vystorm_core.API method instance overrideMessageHandler(Vystorm.vystorm_core._parsersDebuggerEtc.messageParser.MessageInterface)void
 Vystorm.vystorm_core.API method instance overrideMobHandler(Vystorm.vystorm_core.mob.MobsInterface)void
 Vystorm.vystorm_core.API method instance overrideNBT(Vystorm.vystorm_core._coreMethods.eventRegulator.NBTInterface)void
+Vystorm.vystorm_core.API method instance overrideOffersHandler(Vystorm.vystorm_core.offer.OffersInterface)void
 Vystorm.vystorm_core.API method instance overridePackageHandler(Vystorm.vystorm_core._advancedMethods.packageHandler.PackageInterface)void
 Vystorm.vystorm_core.API method instance overrideParticleHandler(Vystorm.vystorm_core._advancedMethods.particleHandler.ParticleInterface)void
 Vystorm.vystorm_core.API method instance overridePartyHandler(Vystorm.vystorm_core.party.PartyServicesInterface)void
@@ -97,6 +99,7 @@ Vystorm.vystorm_core.CoreApi$Capability field static BUKKIT_COMPAT:java.lang.Str
 Vystorm.vystorm_core.CoreApi$Capability field static CHARACTER:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static CHAT_ACTIONS:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static CHAT_CHANNELS:java.lang.String
+Vystorm.vystorm_core.CoreApi$Capability field static CHAT_LOOK:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static CHUNK_LOADS:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static CLIENT_BIOMES:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static CLIENT_BLOCKS:java.lang.String
@@ -158,6 +161,7 @@ Vystorm.vystorm_core.CoreApi$Capability field static MYTHIC_ITEM_DROPS:java.lang
 Vystorm.vystorm_core.CoreApi$Capability field static NETWORK:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static NEWS:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static NEWS_EDIT:java.lang.String
+Vystorm.vystorm_core.CoreApi$Capability field static OFFERS:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static ONBOARDING:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static PACKET_VIEW:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static PACKET_VIEW_CONTENT:java.lang.String
@@ -165,6 +169,7 @@ Vystorm.vystorm_core.CoreApi$Capability field static PANELS:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static PANEL_EXTRAS:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static PANEL_FALLBACK_CONTEXT:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static PANEL_LIST_LAYOUT:java.lang.String
+Vystorm.vystorm_core.CoreApi$Capability field static PANEL_MAP:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static PARTY:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static PARTY_ACTIVITIES:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static PERMISSION_LIST:java.lang.String
@@ -176,6 +181,7 @@ Vystorm.vystorm_core.CoreApi$Capability field static PLAYER_PICKER:java.lang.Str
 Vystorm.vystorm_core.CoreApi$Capability field static PROFILES:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static PROJECTED_BIOMES:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static REGIONS:java.lang.String
+Vystorm.vystorm_core.CoreApi$Capability field static REGION_MEMBERS:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static RESOURCE_PACK:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static REWARD_ELIGIBILITY:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static REWARD_POUCH:java.lang.String
@@ -215,6 +221,7 @@ Vystorm.vystorm_core.CoreApi$Capability field static WEB_LOCALIZATION:java.lang.
 Vystorm.vystorm_core.CoreApi$Capability field static WEB_OPEN:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static WEB_OPEN_LABEL:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static WEB_SETTINGS:java.lang.String
+Vystorm.vystorm_core.CoreApi$Capability field static WORK_PLACES:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static WORLD_EVENTS:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static WORLD_EVENT_RUNTIME:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static WORLD_PICK:java.lang.String
@@ -637,6 +644,7 @@ Vystorm.vystorm_core._advancedMethods.structureGeneratorHandler.StructureGenerat
 Vystorm.vystorm_core._advancedMethods.structureGeneratorHandler.StructureGeneratorInterface interface-method abstract removeAll(org.bukkit.plugin.Plugin)void
 Vystorm.vystorm_core._advancedMethods.structureGeneratorHandler.StructureGeneratorInterface interface-method abstract tree(Vystorm.vystorm_core._advancedMethods.structureGeneratorHandler.StructureAccess,java.util.Random,Vystorm.vystorm_core._advancedMethods.structureGeneratorHandler.TreeSpecies)Vystorm.vystorm_core._advancedMethods.structureGeneratorHandler.TreeGenerator
 Vystorm.vystorm_core._advancedMethods.structureGeneratorHandler.StructureGeneratorInterface interface-method abstract unregister(org.bukkit.plugin.Plugin,org.bukkit.NamespacedKey)boolean
+Vystorm.vystorm_core._advancedMethods.structureGeneratorHandler.StructureGeneratorInterface interface-method default expandCrown(Vystorm.vystorm_core._advancedMethods.structureGeneratorHandler.StructureAccess,java.util.Set,int,int,int,double)void
 Vystorm.vystorm_core._advancedMethods.structureGeneratorHandler.StructureGeneratorInterface interface-method default fungus(org.bukkit.Material,Vystorm.vystorm_core._advancedMethods.structureGeneratorHandler.StructurePos,long,int,int,int)java.util.Map
 Vystorm.vystorm_core._advancedMethods.structureGeneratorHandler.StructureGeneratorInterface interface-method default supportsFungus(org.bukkit.Material)boolean
 Vystorm.vystorm_core._advancedMethods.structureGeneratorHandler.StructureGeneratorInterface interface-method default supportsWorldTree(org.bukkit.Material)boolean
@@ -2189,10 +2197,13 @@ Vystorm.vystorm_core._uiMethods.settings.SetupDefinition constructor (java.util.
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition field static FILE:java.lang.String
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method instance changes(java.util.Map)java.util.Map
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method instance equals(java.lang.Object)boolean
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method instance forFeatures(java.util.Set)Vystorm.vystorm_core._uiMethods.settings.SetupDefinition
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method instance hashCode()int
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method instance intro()java.util.Map
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method instance questions()java.util.List
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method instance questionsFor(java.util.Set)java.util.List
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method instance recommended()java.util.Map
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method instance title()java.util.Map
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method instance toString()java.lang.String
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method static parse(java.lang.String,java.util.function.Function,java.util.function.Predicate)Vystorm.vystorm_core._uiMethods.settings.SetupDefinition
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method static text(java.util.Map,java.lang.String)java.lang.String
@@ -2546,6 +2557,27 @@ Vystorm.vystorm_core.chat.ChatChannelsInterface field static DEFAULT:Vystorm.vys
 Vystorm.vystorm_core.chat.ChatChannelsInterface interface-method default send(org.bukkit.entity.Player,Vystorm.vystorm_core.chat.ChatChannels$Channel,net.kyori.adventure.text.Component)void
 Vystorm.vystorm_core.chat.ChatChannelsInterface interface-method default tag(Vystorm.vystorm_core.chat.ChatChannels$Channel,net.kyori.adventure.text.Component)net.kyori.adventure.text.Component
 Vystorm.vystorm_core.chat.ChatChannelsInterface type interface
+Vystorm.vystorm_core.chat.ChatLook field static BAR_ADVANCE:int
+Vystorm.vystorm_core.chat.ChatLook field static CHIP_PAD:int
+Vystorm.vystorm_core.chat.ChatLook field static MODULE:java.lang.String
+Vystorm.vystorm_core.chat.ChatLook field static PREF:java.lang.String
+Vystorm.vystorm_core.chat.ChatLook method static bar(net.kyori.adventure.text.format.TextColor)net.kyori.adventure.text.Component
+Vystorm.vystorm_core.chat.ChatLook method static chip(net.kyori.adventure.text.Component,int,Vystorm.vystorm_core.chat.ChatLook$Chip)net.kyori.adventure.text.Component
+Vystorm.vystorm_core.chat.ChatLook method static chipWidth(int)int
+Vystorm.vystorm_core.chat.ChatLook method static disable(org.bukkit.plugin.Plugin)void
+Vystorm.vystorm_core.chat.ChatLook method static enable(org.bukkit.plugin.Plugin,java.util.function.Consumer)boolean
+Vystorm.vystorm_core.chat.ChatLook method static enabled()boolean
+Vystorm.vystorm_core.chat.ChatLook method static shows(org.bukkit.entity.Player)boolean
+Vystorm.vystorm_core.chat.ChatLook method static space(int)net.kyori.adventure.text.Component
+Vystorm.vystorm_core.chat.ChatLook method static wanted(org.bukkit.entity.Player)boolean
+Vystorm.vystorm_core.chat.ChatLook type class final
+Vystorm.vystorm_core.chat.ChatLook$Chip field static MENTION:Vystorm.vystorm_core.chat.ChatLook$Chip
+Vystorm.vystorm_core.chat.ChatLook$Chip field static NORMAL:Vystorm.vystorm_core.chat.ChatLook$Chip
+Vystorm.vystorm_core.chat.ChatLook$Chip field static SELECTED:Vystorm.vystorm_core.chat.ChatLook$Chip
+Vystorm.vystorm_core.chat.ChatLook$Chip field static UNREAD:Vystorm.vystorm_core.chat.ChatLook$Chip
+Vystorm.vystorm_core.chat.ChatLook$Chip method static valueOf(java.lang.String)Vystorm.vystorm_core.chat.ChatLook$Chip
+Vystorm.vystorm_core.chat.ChatLook$Chip method static values()Vystorm.vystorm_core.chat.ChatLook$Chip[]
+Vystorm.vystorm_core.chat.ChatLook$Chip type enum final
 Vystorm.vystorm_core.combat.CombatRegistry method static clear()void
 Vystorm.vystorm_core.combat.CombatRegistry method static evaluate(Vystorm.vystorm_core.combat.CombatRegistry$Context)Vystorm.vystorm_core.combat.CombatRegistry$Decision
 Vystorm.vystorm_core.combat.CombatRegistry method static evaluate(org.bukkit.entity.Player,org.bukkit.entity.Player)Vystorm.vystorm_core.combat.CombatRegistry$Decision
@@ -5251,6 +5283,124 @@ Vystorm.vystorm_core.news.NewsInterface interface-method default post(org.bukkit
 Vystorm.vystorm_core.news.NewsInterface interface-method default posts()java.util.List
 Vystorm.vystorm_core.news.NewsInterface interface-method default unread(org.bukkit.entity.Player)int
 Vystorm.vystorm_core.news.NewsInterface type interface
+Vystorm.vystorm_core.offer.Contract method instance equals(java.lang.Object)boolean
+Vystorm.vystorm_core.offer.Contract method instance hashCode()int
+Vystorm.vystorm_core.offer.Contract method instance id()java.lang.String
+Vystorm.vystorm_core.offer.Contract method instance neutral()java.lang.Object
+Vystorm.vystorm_core.offer.Contract method instance toString()java.lang.String
+Vystorm.vystorm_core.offer.Contract method instance type()java.lang.Class
+Vystorm.vystorm_core.offer.Contract method instance version()int
+Vystorm.vystorm_core.offer.Contract method static of(java.lang.String,java.lang.Class,java.lang.Object)Vystorm.vystorm_core.offer.Contract
+Vystorm.vystorm_core.offer.Contract method static of(java.lang.String,java.lang.Class,java.lang.Object,int)Vystorm.vystorm_core.offer.Contract
+Vystorm.vystorm_core.offer.Contract type class final
+Vystorm.vystorm_core.offer.GatherEvent constructor (org.bukkit.entity.Player,Vystorm.vystorm_core.offer.GatherEvent$Kind,org.bukkit.Material,int,java.util.List,java.lang.String)
+Vystorm.vystorm_core.offer.GatherEvent method instance amount()int
+Vystorm.vystorm_core.offer.GatherEvent method instance blocks()java.util.List
+Vystorm.vystorm_core.offer.GatherEvent method instance getHandlers()org.bukkit.event.HandlerList
+Vystorm.vystorm_core.offer.GatherEvent method instance kind()Vystorm.vystorm_core.offer.GatherEvent$Kind
+Vystorm.vystorm_core.offer.GatherEvent method instance material()org.bukkit.Material
+Vystorm.vystorm_core.offer.GatherEvent method instance player()org.bukkit.entity.Player
+Vystorm.vystorm_core.offer.GatherEvent method instance source()java.lang.String
+Vystorm.vystorm_core.offer.GatherEvent method static getHandlerList()org.bukkit.event.HandlerList
+Vystorm.vystorm_core.offer.GatherEvent type class final
+Vystorm.vystorm_core.offer.GatherEvent$Kind field static CHOP:Vystorm.vystorm_core.offer.GatherEvent$Kind
+Vystorm.vystorm_core.offer.GatherEvent$Kind field static DIG:Vystorm.vystorm_core.offer.GatherEvent$Kind
+Vystorm.vystorm_core.offer.GatherEvent$Kind field static HARVEST:Vystorm.vystorm_core.offer.GatherEvent$Kind
+Vystorm.vystorm_core.offer.GatherEvent$Kind field static MINE:Vystorm.vystorm_core.offer.GatherEvent$Kind
+Vystorm.vystorm_core.offer.GatherEvent$Kind field static OTHER:Vystorm.vystorm_core.offer.GatherEvent$Kind
+Vystorm.vystorm_core.offer.GatherEvent$Kind method static valueOf(java.lang.String)Vystorm.vystorm_core.offer.GatherEvent$Kind
+Vystorm.vystorm_core.offer.GatherEvent$Kind method static values()Vystorm.vystorm_core.offer.GatherEvent$Kind[]
+Vystorm.vystorm_core.offer.GatherEvent$Kind type enum final
+Vystorm.vystorm_core.offer.GatherProbe type interface
+Vystorm.vystorm_core.offer.GatherSource field static CONTRACT:Vystorm.vystorm_core.offer.Contract
+Vystorm.vystorm_core.offer.GatherSource interface-method default kinds()java.util.Set
+Vystorm.vystorm_core.offer.GatherSource type interface
+Vystorm.vystorm_core.offer.LinkInfo constructor (java.lang.String,java.lang.String,java.lang.String,boolean,java.util.List)
+Vystorm.vystorm_core.offer.LinkInfo method instance active()boolean
+Vystorm.vystorm_core.offer.LinkInfo method instance consumer()java.lang.String
+Vystorm.vystorm_core.offer.LinkInfo method instance contract()java.lang.String
+Vystorm.vystorm_core.offer.LinkInfo method instance description()java.lang.String
+Vystorm.vystorm_core.offer.LinkInfo method instance equals(java.lang.Object)boolean
+Vystorm.vystorm_core.offer.LinkInfo method instance hashCode()int
+Vystorm.vystorm_core.offer.LinkInfo method instance providers()java.util.List
+Vystorm.vystorm_core.offer.LinkInfo method instance switchedOn()boolean
+Vystorm.vystorm_core.offer.LinkInfo method instance toString()java.lang.String
+Vystorm.vystorm_core.offer.LinkInfo type record final
+Vystorm.vystorm_core.offer.OfferHandle interface-method abstract active()boolean
+Vystorm.vystorm_core.offer.OfferHandle interface-method abstract withdraw()void
+Vystorm.vystorm_core.offer.OfferHandle type interface
+Vystorm.vystorm_core.offer.OfferInfo constructor (java.lang.String,java.lang.String,int,int,boolean)
+Vystorm.vystorm_core.offer.OfferInfo method instance available()boolean
+Vystorm.vystorm_core.offer.OfferInfo method instance contract()java.lang.String
+Vystorm.vystorm_core.offer.OfferInfo method instance equals(java.lang.Object)boolean
+Vystorm.vystorm_core.offer.OfferInfo method instance hashCode()int
+Vystorm.vystorm_core.offer.OfferInfo method instance plugin()java.lang.String
+Vystorm.vystorm_core.offer.OfferInfo method instance priority()int
+Vystorm.vystorm_core.offer.OfferInfo method instance toString()java.lang.String
+Vystorm.vystorm_core.offer.OfferInfo method instance version()int
+Vystorm.vystorm_core.offer.OfferInfo type record final
+Vystorm.vystorm_core.offer.OfferTesting method static detached()Vystorm.vystorm_core.offer.OffersInterface
+Vystorm.vystorm_core.offer.OfferTesting method static detached(java.util.function.Consumer)Vystorm.vystorm_core.offer.OffersInterface
+Vystorm.vystorm_core.offer.OfferTesting type class final
+Vystorm.vystorm_core.offer.OffersInterface field static DEFAULT:Vystorm.vystorm_core.offer.OffersInterface
+Vystorm.vystorm_core.offer.OffersInterface interface-method default all(Vystorm.vystorm_core.offer.Contract)java.util.List
+Vystorm.vystorm_core.offer.OffersInterface interface-method default any(Vystorm.vystorm_core.offer.Contract)java.lang.Object
+Vystorm.vystorm_core.offer.OffersInterface interface-method default first(Vystorm.vystorm_core.offer.Contract)java.util.Optional
+Vystorm.vystorm_core.offer.OffersInterface interface-method default gathered(org.bukkit.plugin.Plugin,org.bukkit.entity.Player,Vystorm.vystorm_core.offer.GatherEvent$Kind,org.bukkit.Material,int)Vystorm.vystorm_core.offer.GatherEvent
+Vystorm.vystorm_core.offer.OffersInterface interface-method default gathered(org.bukkit.plugin.Plugin,org.bukkit.entity.Player,Vystorm.vystorm_core.offer.GatherEvent$Kind,org.bukkit.Material,java.util.List)Vystorm.vystorm_core.offer.GatherEvent
+Vystorm.vystorm_core.offer.OffersInterface interface-method default has(Vystorm.vystorm_core.offer.Contract)boolean
+Vystorm.vystorm_core.offer.OffersInterface interface-method default links()java.util.List
+Vystorm.vystorm_core.offer.OffersInterface interface-method default offer(org.bukkit.plugin.Plugin,Vystorm.vystorm_core.offer.Contract,java.lang.Object)Vystorm.vystorm_core.offer.OfferHandle
+Vystorm.vystorm_core.offer.OffersInterface interface-method default offer(org.bukkit.plugin.Plugin,Vystorm.vystorm_core.offer.Contract,java.lang.Object,int,java.util.function.BooleanSupplier)Vystorm.vystorm_core.offer.OfferHandle
+Vystorm.vystorm_core.offer.OffersInterface interface-method default offers()java.util.List
+Vystorm.vystorm_core.offer.OffersInterface interface-method default release(org.bukkit.plugin.Plugin)void
+Vystorm.vystorm_core.offer.OffersInterface interface-method default uses(org.bukkit.plugin.Plugin,Vystorm.vystorm_core.offer.Contract,java.lang.String,java.util.function.BooleanSupplier)void
+Vystorm.vystorm_core.offer.OffersInterface interface-method default withdraw(org.bukkit.plugin.Plugin,Vystorm.vystorm_core.offer.Contract)void
+Vystorm.vystorm_core.offer.OffersInterface type interface
+Vystorm.vystorm_core.offer.RegionMembers field static CONTRACT:Vystorm.vystorm_core.offer.Contract
+Vystorm.vystorm_core.offer.RegionMembers interface-method default at(org.bukkit.Location)java.util.List
+Vystorm.vystorm_core.offer.RegionMembers interface-method static areasAt(java.util.Collection,org.bukkit.Location)java.util.List
+Vystorm.vystorm_core.offer.RegionMembers interface-method static trusts(java.util.Collection,org.bukkit.Location,java.util.UUID,java.util.UUID)boolean
+Vystorm.vystorm_core.offer.RegionMembers type interface
+Vystorm.vystorm_core.offer.RegionMembers$MemberArea constructor (java.lang.String,java.lang.String,java.util.Set,java.util.Set)
+Vystorm.vystorm_core.offer.RegionMembers$MemberArea method instance equals(java.lang.Object)boolean
+Vystorm.vystorm_core.offer.RegionMembers$MemberArea method instance hashCode()int
+Vystorm.vystorm_core.offer.RegionMembers$MemberArea method instance id()java.lang.String
+Vystorm.vystorm_core.offer.RegionMembers$MemberArea method instance includes(java.util.UUID)boolean
+Vystorm.vystorm_core.offer.RegionMembers$MemberArea method instance label()java.lang.String
+Vystorm.vystorm_core.offer.RegionMembers$MemberArea method instance members()java.util.Set
+Vystorm.vystorm_core.offer.RegionMembers$MemberArea method instance owners()java.util.Set
+Vystorm.vystorm_core.offer.RegionMembers$MemberArea method instance owns(java.util.UUID)boolean
+Vystorm.vystorm_core.offer.RegionMembers$MemberArea method instance toString()java.lang.String
+Vystorm.vystorm_core.offer.RegionMembers$MemberArea type record final
+Vystorm.vystorm_core.offer.WorkPlaces field static CONTRACT:Vystorm.vystorm_core.offer.Contract
+Vystorm.vystorm_core.offer.WorkPlaces interface-method default all()java.util.List
+Vystorm.vystorm_core.offer.WorkPlaces interface-method default deliver(java.lang.String,java.lang.String,int)int
+Vystorm.vystorm_core.offer.WorkPlaces interface-method default find(java.lang.String)java.util.Optional
+Vystorm.vystorm_core.offer.WorkPlaces interface-method default workAt(java.lang.String,java.util.UUID,int)boolean
+Vystorm.vystorm_core.offer.WorkPlaces interface-method static allOf(java.util.Collection)java.util.List
+Vystorm.vystorm_core.offer.WorkPlaces interface-method static near(java.util.Collection,org.bukkit.Location,double)java.util.List
+Vystorm.vystorm_core.offer.WorkPlaces interface-method static ownerOf(java.util.Collection,java.lang.String)java.util.Optional
+Vystorm.vystorm_core.offer.WorkPlaces type interface
+Vystorm.vystorm_core.offer.WorkPlaces$WorkPlace constructor (java.lang.String,java.lang.String,java.lang.String,java.lang.String,org.bukkit.Location,org.bukkit.Location,org.bukkit.Location,org.bukkit.Location,java.util.List,java.util.List,java.lang.String,java.lang.String,boolean)
+Vystorm.vystorm_core.offer.WorkPlaces$WorkPlace method instance accepts()java.util.List
+Vystorm.vystorm_core.offer.WorkPlaces$WorkPlace method instance built()boolean
+Vystorm.vystorm_core.offer.WorkPlaces$WorkPlace method instance equals(java.lang.Object)boolean
+Vystorm.vystorm_core.offer.WorkPlaces$WorkPlace method instance group()java.lang.String
+Vystorm.vystorm_core.offer.WorkPlaces$WorkPlace method instance hashCode()int
+Vystorm.vystorm_core.offer.WorkPlaces$WorkPlace method instance input()org.bukkit.Location
+Vystorm.vystorm_core.offer.WorkPlaces$WorkPlace method instance job()java.lang.String
+Vystorm.vystorm_core.offer.WorkPlaces$WorkPlace method instance near(org.bukkit.Location,double)boolean
+Vystorm.vystorm_core.offer.WorkPlaces$WorkPlace method instance output()org.bukkit.Location
+Vystorm.vystorm_core.offer.WorkPlaces$WorkPlace method instance produces()java.util.List
+Vystorm.vystorm_core.offer.WorkPlaces$WorkPlace method instance quest()java.lang.String
+Vystorm.vystorm_core.offer.WorkPlaces$WorkPlace method instance standAt()org.bukkit.Location
+Vystorm.vystorm_core.offer.WorkPlaces$WorkPlace method instance station()org.bukkit.Location
+Vystorm.vystorm_core.offer.WorkPlaces$WorkPlace method instance status()java.lang.String
+Vystorm.vystorm_core.offer.WorkPlaces$WorkPlace method instance target()java.lang.String
+Vystorm.vystorm_core.offer.WorkPlaces$WorkPlace method instance toString()java.lang.String
+Vystorm.vystorm_core.offer.WorkPlaces$WorkPlace method instance type()java.lang.String
+Vystorm.vystorm_core.offer.WorkPlaces$WorkPlace type record final
 Vystorm.vystorm_core.pack.AssetRegistry constructor ()
 Vystorm.vystorm_core.pack.AssetRegistry method instance assetForModelData(int)java.util.Optional
 Vystorm.vystorm_core.pack.AssetRegistry method instance customModelData(java.lang.String)int
@@ -5258,6 +5408,7 @@ Vystorm.vystorm_core.pack.AssetRegistry method instance hasModule(java.lang.Stri
 Vystorm.vystorm_core.pack.AssetRegistry method instance modules()java.util.List
 Vystorm.vystorm_core.pack.AssetRegistry method instance register(org.bukkit.plugin.Plugin,java.lang.String,java.util.List,java.util.Map,int)void
 Vystorm.vystorm_core.pack.AssetRegistry method instance revision()long
+Vystorm.vystorm_core.pack.AssetRegistry method instance unregister(org.bukkit.plugin.Plugin,java.lang.String)boolean
 Vystorm.vystorm_core.pack.AssetRegistry method instance unregisterAll(org.bukkit.plugin.Plugin)void
 Vystorm.vystorm_core.pack.AssetRegistry method static itemModel(java.lang.String)org.bukkit.NamespacedKey
 Vystorm.vystorm_core.pack.AssetRegistry type class final
@@ -5772,6 +5923,53 @@ Vystorm.vystorm_core.panel.FallbackContext interface-method abstract resultShown
 Vystorm.vystorm_core.panel.FallbackContext interface-method abstract returning()boolean
 Vystorm.vystorm_core.panel.FallbackContext interface-method abstract session()Vystorm.vystorm_core.panel.PanelSession
 Vystorm.vystorm_core.panel.FallbackContext type interface
+Vystorm.vystorm_core.panel.MapMarker constructor (double,double,Vystorm.vystorm_core.panel.MapMarker$Shape,int,java.lang.Object)
+Vystorm.vystorm_core.panel.MapMarker field static BLUE:int
+Vystorm.vystorm_core.panel.MapMarker field static GOLD:int
+Vystorm.vystorm_core.panel.MapMarker field static GREEN:int
+Vystorm.vystorm_core.panel.MapMarker field static RED:int
+Vystorm.vystorm_core.panel.MapMarker field static WHITE:int
+Vystorm.vystorm_core.panel.MapMarker method instance equals(java.lang.Object)boolean
+Vystorm.vystorm_core.panel.MapMarker method instance hashCode()int
+Vystorm.vystorm_core.panel.MapMarker method instance label()java.lang.Object
+Vystorm.vystorm_core.panel.MapMarker method instance rgb()int
+Vystorm.vystorm_core.panel.MapMarker method instance shape()Vystorm.vystorm_core.panel.MapMarker$Shape
+Vystorm.vystorm_core.panel.MapMarker method instance toString()java.lang.String
+Vystorm.vystorm_core.panel.MapMarker method instance x()double
+Vystorm.vystorm_core.panel.MapMarker method instance z()double
+Vystorm.vystorm_core.panel.MapMarker method static at(org.bukkit.Location,int,java.lang.Object)Vystorm.vystorm_core.panel.MapMarker
+Vystorm.vystorm_core.panel.MapMarker method static of(double,double,Vystorm.vystorm_core.panel.MapMarker$Shape,int,java.lang.Object)Vystorm.vystorm_core.panel.MapMarker
+Vystorm.vystorm_core.panel.MapMarker type record final
+Vystorm.vystorm_core.panel.MapMarker$Shape field static CROSS:Vystorm.vystorm_core.panel.MapMarker$Shape
+Vystorm.vystorm_core.panel.MapMarker$Shape field static DIAMOND:Vystorm.vystorm_core.panel.MapMarker$Shape
+Vystorm.vystorm_core.panel.MapMarker$Shape field static DOT:Vystorm.vystorm_core.panel.MapMarker$Shape
+Vystorm.vystorm_core.panel.MapMarker$Shape field static SQUARE:Vystorm.vystorm_core.panel.MapMarker$Shape
+Vystorm.vystorm_core.panel.MapMarker$Shape method static valueOf(java.lang.String)Vystorm.vystorm_core.panel.MapMarker$Shape
+Vystorm.vystorm_core.panel.MapMarker$Shape method static values()Vystorm.vystorm_core.panel.MapMarker$Shape[]
+Vystorm.vystorm_core.panel.MapMarker$Shape type enum final
+Vystorm.vystorm_core.panel.MapView field static MAX_MARKERS:int
+Vystorm.vystorm_core.panel.MapView field static MAX_SCALE:double
+Vystorm.vystorm_core.panel.MapView field static MIN_SCALE:double
+Vystorm.vystorm_core.panel.MapView method instance distances()boolean
+Vystorm.vystorm_core.panel.MapView method instance facing()java.lang.Float
+Vystorm.vystorm_core.panel.MapView method instance markers()java.util.List
+Vystorm.vystorm_core.panel.MapView method instance scale()double
+Vystorm.vystorm_core.panel.MapView method instance terrain()boolean
+Vystorm.vystorm_core.panel.MapView method instance world()java.lang.String
+Vystorm.vystorm_core.panel.MapView method instance x()double
+Vystorm.vystorm_core.panel.MapView method instance z()double
+Vystorm.vystorm_core.panel.MapView method static around(java.lang.String,double,double)Vystorm.vystorm_core.panel.MapView$Builder
+Vystorm.vystorm_core.panel.MapView method static around(org.bukkit.Location)Vystorm.vystorm_core.panel.MapView$Builder
+Vystorm.vystorm_core.panel.MapView method static around(org.bukkit.World,double,double)Vystorm.vystorm_core.panel.MapView$Builder
+Vystorm.vystorm_core.panel.MapView type class final
+Vystorm.vystorm_core.panel.MapView$Builder method instance build()Vystorm.vystorm_core.panel.MapView
+Vystorm.vystorm_core.panel.MapView$Builder method instance distances(boolean)Vystorm.vystorm_core.panel.MapView$Builder
+Vystorm.vystorm_core.panel.MapView$Builder method instance facing(float)Vystorm.vystorm_core.panel.MapView$Builder
+Vystorm.vystorm_core.panel.MapView$Builder method instance marker(Vystorm.vystorm_core.panel.MapMarker)Vystorm.vystorm_core.panel.MapView$Builder
+Vystorm.vystorm_core.panel.MapView$Builder method instance markers(java.lang.Iterable)Vystorm.vystorm_core.panel.MapView$Builder
+Vystorm.vystorm_core.panel.MapView$Builder method instance scale(double)Vystorm.vystorm_core.panel.MapView$Builder
+Vystorm.vystorm_core.panel.MapView$Builder method instance terrain(boolean)Vystorm.vystorm_core.panel.MapView$Builder
+Vystorm.vystorm_core.panel.MapView$Builder type class final
 Vystorm.vystorm_core.panel.Panel method instance accent(java.lang.String)Vystorm.vystorm_core.panel.Panel
 Vystorm.vystorm_core.panel.Panel method instance child(Vystorm.vystorm_core.panel.Ui$Element)Vystorm.vystorm_core.panel.Panel
 Vystorm.vystorm_core.panel.Panel method instance children(Vystorm.vystorm_core.panel.Ui$Element[])Vystorm.vystorm_core.panel.Panel
@@ -5903,6 +6101,8 @@ Vystorm.vystorm_core.panel.Ui method static kv()Vystorm.vystorm_core.panel.Ui$Kv
 Vystorm.vystorm_core.panel.Ui method static lines(java.lang.Object[])Vystorm.vystorm_core.panel.Ui$Text
 Vystorm.vystorm_core.panel.Ui method static list(java.lang.String)Vystorm.vystorm_core.panel.Ui$ListView
 Vystorm.vystorm_core.panel.Ui method static listItem(java.lang.String,java.lang.Object)Vystorm.vystorm_core.panel.Ui$ListItem
+Vystorm.vystorm_core.panel.Ui method static map(Vystorm.vystorm_core.panel.MapView)Vystorm.vystorm_core.panel.Ui$MapElement
+Vystorm.vystorm_core.panel.Ui method static map(java.lang.String,Vystorm.vystorm_core.panel.MapView)Vystorm.vystorm_core.panel.Ui$MapElement
 Vystorm.vystorm_core.panel.Ui method static number(java.lang.String,java.lang.Object)Vystorm.vystorm_core.panel.Ui$NumberField
 Vystorm.vystorm_core.panel.Ui method static progress(double,double)Vystorm.vystorm_core.panel.Ui$Progress
 Vystorm.vystorm_core.panel.Ui method static row()Vystorm.vystorm_core.panel.Ui$Box
@@ -6032,6 +6232,8 @@ Vystorm.vystorm_core.panel.Ui$ListView method instance items(java.util.List,java
 Vystorm.vystorm_core.panel.Ui$ListView method instance onSelect(Vystorm.vystorm_core.panel.Ui$Change)Vystorm.vystorm_core.panel.Ui$ListView
 Vystorm.vystorm_core.panel.Ui$ListView method instance selected(java.lang.String)Vystorm.vystorm_core.panel.Ui$ListView
 Vystorm.vystorm_core.panel.Ui$ListView type class final
+Vystorm.vystorm_core.panel.Ui$MapElement method instance tiles(int,int)Vystorm.vystorm_core.panel.Ui$MapElement
+Vystorm.vystorm_core.panel.Ui$MapElement type class final
 Vystorm.vystorm_core.panel.Ui$NumberField method instance decimals(int)Vystorm.vystorm_core.panel.Ui$NumberField
 Vystorm.vystorm_core.panel.Ui$NumberField method instance onChange(Vystorm.vystorm_core.panel.Ui$Change)Vystorm.vystorm_core.panel.Ui$NumberField
 Vystorm.vystorm_core.panel.Ui$NumberField method instance range(double,double,double)Vystorm.vystorm_core.panel.Ui$NumberField
@@ -7268,6 +7470,7 @@ Vystorm.vystorm_core.screen.ScreenOpenResult method static refused(java.lang.Str
 Vystorm.vystorm_core.screen.ScreenOpenResult type record final
 Vystorm.vystorm_core.screen.ScreenProfile constructor (double,int,double)
 Vystorm.vystorm_core.screen.ScreenProfile field static DEFAULT:Vystorm.vystorm_core.screen.ScreenProfile
+Vystorm.vystorm_core.screen.ScreenProfile field static FLIGHT_FOV:double
 Vystorm.vystorm_core.screen.ScreenProfile field static MAX_ASPECT:double
 Vystorm.vystorm_core.screen.ScreenProfile field static MAX_FOV:int
 Vystorm.vystorm_core.screen.ScreenProfile field static MAX_SCALE:double
@@ -7279,6 +7482,8 @@ Vystorm.vystorm_core.screen.ScreenProfile method instance equals(java.lang.Objec
 Vystorm.vystorm_core.screen.ScreenProfile method instance fov()int
 Vystorm.vystorm_core.screen.ScreenProfile method instance hashCode()int
 Vystorm.vystorm_core.screen.ScreenProfile method instance scale()double
+Vystorm.vystorm_core.screen.ScreenProfile method instance screenViewHeight()double
+Vystorm.vystorm_core.screen.ScreenProfile method instance screenViewHeight(boolean)double
 Vystorm.vystorm_core.screen.ScreenProfile method instance toString()java.lang.String
 Vystorm.vystorm_core.screen.ScreenProfile method instance viewHeight()double
 Vystorm.vystorm_core.screen.ScreenProfile method instance viewWidth()double
@@ -8928,6 +9133,7 @@ Vystorm.vystorm_core.worlds.WorldSpec$Builder method instance visibility(Vystorm
 Vystorm.vystorm_core.worlds.WorldSpec$Builder type class final
 Vystorm.vystorm_core.CoreApi$Capability field static ADMIN_ACTIONS:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static GAME_RULES:java.lang.String
+Vystorm.vystorm_core.CoreApi$Capability field static GATHER_EVENT:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static RULE_CLAIMS:java.lang.String
 Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFiles method static append(java.nio.file.Path,byte[])void
 Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface interface-method default append(java.nio.file.Path,byte[])void
@@ -9143,6 +9349,7 @@ Vystorm.vystorm_core.pack.ResourcePacksInterface interface-method default minecr
 Vystorm.vystorm_core.pack.ResourcePacksInterface interface-method default packId()java.util.UUID
 Vystorm.vystorm_core.CoreApi$Capability field static PACK_MERGE:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static PACK_ASK:java.lang.String
+Vystorm.vystorm_core.CoreApi$Capability field static PACK_GAME_PORT:java.lang.String
 Vystorm.vystorm_core.CoreApi$Capability field static SCREEN_LAYOUT:java.lang.String
 Vystorm.vystorm_core.panel.Panel method instance footerNote(java.lang.Object)Vystorm.vystorm_core.panel.Panel
 Vystorm.vystorm_core.panel.Ui$Badge method instance solid()Vystorm.vystorm_core.panel.Ui$Badge
@@ -10059,17 +10266,21 @@ Vystorm.vystorm_core.CoreApi$Capability field static GAMEPLAY_SETUP:java.lang.St
 Vystorm.vystorm_core._uiMethods.settings.SettingsInterface interface-method default setupHint(org.bukkit.command.CommandSender,org.bukkit.plugin.Plugin)net.kyori.adventure.text.Component
 Vystorm.vystorm_core._uiMethods.settings.SettingsInterface interface-method default setupPending(org.bukkit.plugin.Plugin)boolean
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition constructor (java.util.Map,java.util.List,Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay)
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition constructor (java.util.Map,java.util.List,Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay,java.util.Map)
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition field static ALL:java.lang.String
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition field static NONE:java.lang.String
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition field static RECOMMENDED:java.lang.String
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method instance choice(java.lang.String,java.util.function.Function)java.util.Map
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method instance displayName(java.lang.String,java.lang.String)java.lang.String
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method instance gameplay()Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method static fromResources(java.nio.file.Path)Vystorm.vystorm_core._uiMethods.settings.SetupDefinition
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay constructor (java.util.List,java.util.Map,java.util.List)
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay field static NONE:Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance changesWorld()boolean
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance declared()boolean
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance equals(java.lang.Object)boolean
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance group(java.lang.String)Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance groupOf(Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Target)Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance groups()java.util.List
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance groupsOf(java.lang.String)java.util.Set
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance hashCode()int
@@ -10082,6 +10293,7 @@ Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instanc
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay method instance values(java.util.Set,java.util.function.Function)java.util.Map
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Gameplay type record final
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group constructor (java.lang.String,java.util.Map,java.util.Map,boolean,java.util.List,java.util.Map)
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group constructor (java.lang.String,java.util.Map,java.util.Map,boolean,java.util.List,java.util.Map,boolean)
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group method instance description()java.util.Map
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group method instance equals(java.lang.Object)boolean
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group method instance hashCode()int
@@ -10091,6 +10303,7 @@ Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group method instance l
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group method instance recommended()boolean
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group method instance switches()java.util.List
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group method instance toString()java.lang.String
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group method instance world()boolean
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Group type record final
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Preset constructor (java.lang.String,java.util.Map,java.util.List)
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Preset method instance equals(java.lang.Object)boolean
@@ -10101,3 +10314,4 @@ Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Preset method instance 
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Preset method instance toString()java.lang.String
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Preset type record final
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method static parse(java.lang.String,java.util.function.Function,java.util.function.Predicate,java.util.function.Consumer)Vystorm.vystorm_core._uiMethods.settings.SetupDefinition
+Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method static prettyName(java.lang.String)java.lang.String

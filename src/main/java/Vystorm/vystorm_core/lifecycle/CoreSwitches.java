@@ -34,7 +34,9 @@ public final class CoreSwitches {
         /** {@code /vworlds}; visits of plugin worlds keep their inventory protection. */
         PLUGIN_WORLDS("plugin-worlds.enabled"),
         /** {@code /vregion} and the {@code region} placeholders; the register stays for the plugins. */
-        REGIONS("region-register.enabled");
+        REGIONS("region-register.enabled"),
+        /** 0.88.2: {@code mine} quest objectives leave out blocks a player placed. */
+        NATURAL_MINING("quests.natural-mining");
 
         public final String path;
 

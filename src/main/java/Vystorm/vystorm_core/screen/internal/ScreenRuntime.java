@@ -367,6 +367,28 @@ public final class ScreenRuntime {
      */
     public void mirrorPointer(Predicate<Player> mirrors) { this.pointerMirrors = mirrors == null ? p -> false : mirrors; }
 
+    private java.util.function.Consumer<Player> pointerRestored = p -> { };
+
+    /**
+     * 0.88.2: the reverse detection. While a player is mirrored and {@code detects} (from {@link #followPointer}) holds,
+     * his clicks are compared the other way round; when they keep missing in the mirrored reading but hit in the normal
+     * shader reading (the shader pack was turned off), the open screen goes back to the normal pointer at once and
+     * {@code restored} runs (save the choice, tell the player).
+     */
+    public void restorePointer(java.util.function.Consumer<Player> restored) {
+        this.pointerRestored = restored == null ? p -> { } : restored;
+    }
+
+    /**
+     * 0.88.2: reads the pointer predicates again for the player's open pinned screen (a changed choice applies at once,
+     * no reopen); the detection evidence starts over.
+     */
+    public void refreshPointer(Player player) {
+        if (player == null) return;
+        Session session = sessions.get(player.getUniqueId());
+        if (session != null) session.refreshPointer();
+    }
+
     private static boolean ask(Predicate<Player> rule, Player player) {
         try { return rule.test(player); } catch (RuntimeException | LinkageError failed) { return false; }
     }
@@ -771,6 +793,13 @@ public final class ScreenRuntime {
         final List<Location> hidden = new java.util.ArrayList<>();
         NearbyEntityHiding nearby;
         final List<Entity> entities = new java.util.ArrayList<>();
+
+        /** 0.88.2: the drawing turns invisible on the viewer's next client tick (with the next screen's first frame); removed in {@link #release}. */
+        void hideDrawing(Player viewer) {
+            if (entities.isEmpty()) return;
+            try { ScreenRuntime.this.entities.hide(viewer, List.copyOf(entities)); }
+            catch (RuntimeException | LinkageError failure) { }   // it still goes with release, one tick later
+        }
 
         /** Gives the world back to {@code viewer}, except blocks in {@code keep} (still hidden by the next screen). */
         void release(Player viewer, java.util.Collection<Location> keep) {
@@ -1542,8 +1571,11 @@ public final class ScreenRuntime {
             built = true;
             // 0.88.1: the screen this one replaced goes only after the new one is drawn (no frame without a screen), and a
             // moment later still: the client renders a new display entity only from its first client tick on, so removing the old
-            // drawing in the same tick left one empty frame on 26.3
+            // drawing in the same tick left one empty frame on 26.3. 0.88.2: but kept fully visible for that tick, both menus
+            // showed on top of each other for a frame; now it is made invisible in this tick (zero scale, which the client
+            // applies on the same client tick that first draws the new displays) and removed a tick later
             if (before != null) {
+                before.hideDrawing(player);
                 List<Location> keep = hidden;
                 try { laterFor(player, 1L, () -> before.release(player, keep)); }
                 catch (RuntimeException | LinkageError notScheduled) { before.release(player, keep); }
@@ -1627,7 +1659,7 @@ public final class ScreenRuntime {
             double k = pinned ? 1.0 : FLOATING_DISTANCE;
             if (pinned) {
                 double[] o = ScreenGeometry.textOrigin(x, bottomY, scale, scale, widthPx, lines);
-                double f = ScreenGeometry.layerScale(o[0], o[1], PINNED_DISTANCE, layer, PINNED_DISTANCE * near);
+                double f = ScreenGeometry.layerScale(o[0], o[1], PINNED_DISTANCE, layer, PINNED_DISTANCE * near, layerStep);
                 float s = (float) (scale * f);
                 return new Transformation(new Vector3f((float) (x * f), (float) (bottomY * f), (float) (-PINNED_DISTANCE * f)),
                         new Quaternionf(), new Vector3f(s, s, s), new Quaternionf());
@@ -1639,6 +1671,8 @@ public final class ScreenRuntime {
 
         /** Stacking layers {box, content} per widget id (PINNED draw order on 26.3 clients), set in {@link #spawnWidgets}. */
         final Map<String, int[]> layerOf = new HashMap<>();
+        /** Step between the PINNED sort distances of two layers, for the highest layer in {@link #layerOf} (0.88.2). */
+        double layerStep = ScreenGeometry.LAYER_STEP;
 
         private int boxLayer(ScreenWidget widget) { int[] l = layerOf.get(widget.id()); return l == null ? 1 : l[0]; }
 
@@ -1648,15 +1682,24 @@ public final class ScreenRuntime {
             List<ScreenWidget> list = List.copyOf(widgets.values());
             List<double[]> rects = new java.util.ArrayList<>(list.size());
             List<Boolean> boxed = new java.util.ArrayList<>(list.size());
+            List<Boolean> bare = new java.util.ArrayList<>(list.size());
             for (ScreenWidget w : list) {
                 // A carried stack may overlap every slot as the pointer moves.
                 rects.add(carriedIcon(w) ? new double[] {0, 0, layout.width(), layout.height()}
                         : new double[] {w.u(), w.v(), w.width(), w.height()});
                 boxed.add(hasBox(w));
+                // a FILL draws only its box, never a label or icon (spawnWidget)
+                bare.add(w.kind() == ScreenWidget.Kind.FILL);
             }
-            int[][] layers = ScreenGeometry.layers(rects, boxed);
+            int[][] layers = ScreenGeometry.layers(rects, boxed, bare);
             layerOf.clear();
-            for (int i = 0; i < list.size(); i++) layerOf.put(list.get(i).id(), layers[i]);
+            int top = 0;
+            for (int i = 0; i < list.size(); i++) {
+                layerOf.put(list.get(i).id(), layers[i]);
+                top = Math.max(top, layers[i][1]);
+            }
+            // 0.88.2: every layer its own sort distance on 26.3; above layer 6 they used to share one and sorted at random
+            layerStep = ScreenGeometry.layerStep(top);
         }
 
         private void common(TextDisplay d) {
@@ -1792,7 +1835,7 @@ public final class ScreenRuntime {
                 // the glyph line is 9 px wide (8 px drawn + 1 advance): its sort origin is the box's top-left corner
                 double[] o = ScreenGeometry.textOrigin(x, y, sx, sy, 9, 1);
                 double z = PINNED_DISTANCE + depth;
-                float f = (float) ScreenGeometry.layerScale(o[0], o[1], z, layer, PINNED_DISTANCE * near);
+                float f = (float) ScreenGeometry.layerScale(o[0], o[1], z, layer, PINNED_DISTANCE * near, layerStep);
                 d.setTransformation(new Transformation(new Vector3f(x * f, y * f, (float) (-z * f)), new Quaternionf(), new Vector3f(sx * f, sy * f, f), new Quaternionf()));
                 return;
             }
@@ -1877,16 +1920,32 @@ public final class ScreenRuntime {
             } catch (RuntimeException | LinkageError gone) { }
         }
 
-        /** Compare both projections of this click before switching the open screen. */
+        /**
+         * Compare both projections of this click before switching the open screen. Normal pointer: is the mirrored
+         * reading the better one? Mirrored (0.88.2): is the normal shader reading the better one again (pack gone)?
+         */
         private void watchMirrored(ScreenWidget hit, float yaw, float pitch, Optional<double[]> real) {
-            if (!open || mode != ScreenSpec.Mode.PINNED || follow || mirrored || pointer == null || real.isEmpty() || !ask(pointerDetects, player)) return;
-            var mirror = ScreenGeometry.unshadedPoint(anchorYaw, anchorPitch, yaw, pitch, PINNED_DISTANCE);
-            if (mirror.isEmpty() || !flip.click(layout, widgets.values(), real.get()[0], real.get()[1],
-                    mirror.get()[0], mirror.get()[1], hit != null && hit.clickable() ? hit.id() : null)) return;
+            if (!open || mode != ScreenSpec.Mode.PINNED || follow || pointer == null || real.isEmpty() || !ask(pointerDetects, player)) return;
+            var other = mirrored ? ScreenGeometry.pinnedPoint(anchorYaw, anchorPitch, yaw, pitch, PINNED_DISTANCE)
+                    : ScreenGeometry.unshadedPoint(anchorYaw, anchorPitch, yaw, pitch, PINNED_DISTANCE);
+            if (other.isEmpty() || !flip.click(layout, widgets.values(), real.get()[0], real.get()[1],
+                    other.get()[0], other.get()[1], hit != null && hit.clickable() ? hit.id() : null)) return;
             // 0.79.0 (owner): keep the shader glyph and read it mirrored; the server-moved pointer stood still for him
-            mirrored = true;
+            boolean restored = mirrored;
+            mirrored = !mirrored;
             hover(point(yaw, pitch));
-            try { pointerDetected.accept(player); } catch (RuntimeException | LinkageError failed) { }
+            try { (restored ? pointerRestored : pointerDetected).accept(player); } catch (RuntimeException | LinkageError failed) { }
+        }
+
+        /** 0.88.2: the player changed his pointer choice while this screen is open; applies it without a reopen. */
+        void refreshPointer() {
+            if (!open || !built || mode != ScreenSpec.Mode.PINNED || follow) return;
+            boolean now = ask(pointerMirrors, player);
+            flip.reset();
+            if (now == mirrored) return;
+            mirrored = now;
+            Location at = player.getLocation();
+            hover(point(at.getYaw(), at.getPitch()));
         }
 
         // -- drawing --
@@ -2100,7 +2159,7 @@ public final class ScreenRuntime {
             if (pinned) {
                 // a sprite glyph line is about 9 px wide (8 px + 1 advance)
                 double[] o = ScreenGeometry.textOrigin(x, y, s, s, 9, 1);
-                float f = (float) ScreenGeometry.layerScale(o[0], o[1], PINNED_DISTANCE, contentLayer(widget), PINNED_DISTANCE * near);
+                float f = (float) ScreenGeometry.layerScale(o[0], o[1], PINNED_DISTANCE, contentLayer(widget), PINNED_DISTANCE * near, layerStep);
                 d.setTransformation(new Transformation(new Vector3f((float) x * f, y * f, (float) -PINNED_DISTANCE * f), new Quaternionf(), new Vector3f(s * f, s * f, s * f), new Quaternionf()));
                 return;
             }
@@ -2554,6 +2613,7 @@ public final class ScreenRuntime {
             boolean pointerSeeThrough = mapFrames.isEmpty() || mapsBeforeText;
             var oldRects = holes ? mapRects() : List.<double[]>of();
             var oldLayers = new HashMap<>(layerOf);
+            double oldLayerStep = layerStep;
             layout = next;
             flip.reset();
             widgets.clear();
@@ -2578,7 +2638,7 @@ public final class ScreenRuntime {
             }
             for (ScreenWidget w : widgets.values()) {
                 ScreenWidget old = previous.get(w.id());
-                boolean layersChanged = !java.util.Arrays.equals(oldLayers.get(w.id()), layerOf.get(w.id()));
+                boolean layersChanged = oldLayerStep != layerStep || !java.util.Arrays.equals(oldLayers.get(w.id()), layerOf.get(w.id()));
                 boolean cut = cutChanged && (w.kind() == ScreenWidget.Kind.FILL || w.kind() == ScreenWidget.Kind.MAP);
                 var change = ScreenLayoutDiff.change(old, w, layersChanged || cut || styleChanged);
                 switch (change) {

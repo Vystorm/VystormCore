@@ -173,6 +173,7 @@ player.sendMessage(core.message().chat().button("Open", "Opens the menu", p -> o
 | `api.packages().clientBlocks()` | Blocks that only some clients see: named sets per player or area, with priorities (0.72.0, section "Client blocks (0.72.0)") | `packet.ClientBlocks` |
 | `api.packages().packetView()` | The packet view: one shared pair of handlers per connection rewrites chunk, light, section and block packets through layers (0.73.0, section "Packet view (0.73.0)") | `packet.PacketView` |
 | `api.gui().hub()` | Shared inventory tabs and the equipment sidebar (0.79.0) | `hub.Hub` |
+| `api.offers()` | Typed multi-provider contracts between plugins, `GatherEvent` (0.88.2) | `offer.OffersInterface` |
 | `api.packages().blockLooks()` | Reserved client block states, look sources and resource-pack overrides (0.79.0) | `packet.looks.BlockLooks` |
 | `api.packages().clientAttributes()` | Per-viewer client attribute values (0.79.0) | `packet.ClientAttributes` |
 | `api.packages().clientDisplays()` | Per-viewer item displays and map walls | `display.ClientDisplays` |
@@ -2578,13 +2579,14 @@ input); a `ComponentLike` value is inserted as a component.
 | `Map<String, String> fallbacks()` | Effective fallback steps (`language.fallback` over `DEFAULT_FALLBACKS`) (0.45.0). |
 | `String serverLanguage()` / `boolean forced()` / `double minCoverage()` | `language.server`, `language.force`, `language.min-coverage` (0.45.0). |
 | `String defaultLanguage()` | Current `language.default` (`auto` or a code). |
+| `String brand()` | `branding.name` (default `Vystorm`, constant `DEFAULT_BRAND`; capability `branding`, 0.88.2): the name players see. Every text of every bundle shows it for <code>{brand}</code>, and with an own name `[Vystorm]` becomes `[Name]` and `[VystormFarms]` becomes `[Name Farms]`. Product names elsewhere stay. |
 | `Optional<String> personalLanguage(UUID)` | A player's own choice, if any. |
 | `String language(CommandSender)` | Language Core would use for the sender. |
 | `static boolean isRef(String)` | Whether a string is a `Lang.ref(...)` reference. |
 | `String resolve(CommandSender, String textOrRef)` | Resolves a ref (or returns the text) for a viewer. |
 | constants `AUTO = "auto"`, `FALLBACK = "en"`, `KEY_PREFIX = "vlang:"`, `DEFAULT_FALLBACKS`, `DEFAULT_MIN_COVERAGE = 50` | |
 
-`setDefaultLanguage`, `setServerLanguage`, `setForced`, `setMinCoverage`, `setFallbacks`, `setPersonalLanguage`,
+`setDefaultLanguage`, `setServerLanguage`, `setBrand`, `setForced`, `setMinCoverage`, `setFallbacks`, `setPersonalLanguage`,
 `rememberClientLocale`, `configure`, `installTranslator`, `uninstallTranslator`, `clearPlayers`, `unregister`,
 `reloadAll` are managed by Core (`/vadmin language reload`, lifecycle) – don't call them from plugins. To change a
 player's choice use `CoreLanguage.setChoice` (§4.3).
@@ -4741,6 +4743,49 @@ themselves. `watchPlayers` and `watchInventories` stay coalesced, deferred callb
 ---
 
 ## 17. Cross-plugin services
+
+### Offers: typed contracts between plugins (0.88.2, capability `offers`)
+
+`api.offers()` is the registry to use for NEW links between plugins. Several plugins may offer the same contract. A
+contract is an id, a Java interface in Core and a neutral implementation, so no plugin compiles against another one.
+
+```java
+// Provider, in onEnable (Estates): who belongs to a plot
+api.offers().offer(this, RegionMembers.CONTRACT, new PlotMembers(store), 0, () -> plotsSwitchedOn());
+
+// Consumer (Locks): declare the combination for /vadmin links, then look providers up when needed
+api.offers().uses(this, RegionMembers.CONTRACT, lang.ref("link.region-members"), () -> regionMembersOn());
+boolean open = RegionMembers.trusts(api.offers().all(RegionMembers.CONTRACT), lockLocation, lockOwner, player);
+```
+
+- Order: highest priority first, then registration order. `all`, `first`, `any` (never null: the neutral answer) and `has`.
+- A provider is left out while its plugin is disabled, its availability check is false or throws, or it implements an
+  older contract version. A provider that throws is logged once a minute and that call answers neutrally.
+- Load order and reloads do not matter when consumers look providers up at each use. Offering again with the same
+  provider class replaces the old offer. Core releases offers and links when a plugin is disabled.
+- Contracts grow only by methods with a default body. Plugin-owned contracts are possible with `Contract.of(..)`.
+- Plugins that also run on an older Core check `CoreApi.has(CoreApi.Capability.OFFERS)` and keep the code that names
+  `offer.*` classes in a class of its own. Tests use `OfferTesting.detached(..)`.
+- Parties, rankings, quests, world events, character and discipline services keep their own managers; do not offer
+  them a second time.
+
+| Contract | Question | Offered by | Used by |
+|---|---|---|---|
+| `RegionMembers` (`vystorm:region-members`) | who owns or belongs to the area at a position | Estates, Protect | Locks, Paddock |
+| `WorkPlaces` (`vystorm:work-places`) | where players and NPCs can work; deliver goods, work at the station | WorldForge | Quests, NPC |
+| `GatherSource` (`vystorm:gather`) | which plugins report `GatherEvent`s (only for `/vadmin links`) | CustomTrees, Farms | Skills |
+
+**Gathering, exactly once (capability `gather-event`).** Work that is rewarded (skill XP, quest objectives) is reported
+by exactly one signal per block:
+
+1. Blocks broken by hand or with `Player#breakBlock` (vein mining): their `BlockBreakEvent`. Nothing else to do.
+2. Blocks a plugin removes or resets itself (timber, one-click harvest): `api.offers().gathered(plugin, player, kind,
+   material, blocks)` AFTER it happened. If the plugin asks protection plugins with a made-up `BlockBreakEvent` first,
+   that event class implements `GatherProbe`; listeners that reward work skip it.
+3. Work without blocks (picked fruit): `gathered(plugin, player, kind, item, amount)`.
+
+Machines without a player and admin bulk edits report nothing. `GatherEvent.blocks()` lets a listener leave out blocks
+a player placed. Core's quests credit `break`, `mine` (natural blocks only, switch `quests.natural-mining`) and `harvest`.
 
 Provider/consumer registries that let Vystorm plugins cooperate without compile-time dependencies on each other.
 
@@ -7084,7 +7129,11 @@ The public package is `Vystorm.vystorm_core.screen`. All facade and session oper
 
 Iris and other shader packs can replace Core's shader. Players using them should choose `/screen classic on`;
 this prevents pinning and retains the floating/classic path. `/screen settings` configures resolution/aspect ratio,
-field of view and UI scale; `/screen close` closes the current screen.
+field of view and UI scale, plus the Shader row (0.88.2); `/screen close` closes the current screen.
+`/screen shader auto|standard|shader` (0.88.2) picks how pinned screens read the pointer: `auto` watches clicks in
+both directions (switches to the shader-pack mode when a shader pack turns the controls around, and back when the pack
+is gone), `standard` (Core's normal pointer) and `shader` (inverted controls for shader packs) are fixed and never
+switched automatically. The hidden 0.88.1 form `/screen pointer auto|shader|mirror` keeps its words (`shader` = normal).
 
 `Screens.of(Plugin)` returns an owner-bound facade. Its methods are `open(Player, ScreenSpec): ScreenOpenResult`,
 `close(Player)`, `session(Player): Optional<ScreenSession>`, `profile(Player): ScreenProfile` and

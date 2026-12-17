@@ -90,8 +90,18 @@ public final class ScreenGeometry {
     static final double LAYER_FAR = 1.5;
     /** Each layer is this factor nearer than the one below it (covers the estimate of a label's width). */
     static final double LAYER_STEP = 1.06;
-    /** Layers above this share its distance; 1.5 / 1.06^6 = 1.057 stays behind the pointer (distance 1). */
+    /** Layers above this share its distance at the widest step; 1.5 / 1.06^6 = 1.057 stays behind the pointer (distance 1). */
     static final int LAYER_TOP = 6;
+    /** Nearest sort distance any layer gets (units of the PINNED distance): the top layer at the widest step. */
+    static final double LAYER_NEAREST = LAYER_FAR / Math.pow(LAYER_STEP, LAYER_TOP);
+    /**
+     * Narrowest step between two layers. 0.88.2: a screen with more than {@link #LAYER_TOP} layers (the Features list:
+     * card, selected row, row button, badge and its label, switch track and knob) put every layer above the sixth at one
+     * distance, so a badge and its label, or a switch track and its knob, sorted at random on 26.3 and the label or the
+     * knob vanished. Such a screen now spreads its layers over the same distance range with a narrower step; from 1.5 to
+     * 1.057 this step still gives 29 layers their own distance.
+     */
+    static final double LAYER_STEP_MIN = 1.012;
     /** One text pixel in blocks at display scale 1; a text line is 10 px high minus 1 for the last line. */
     private static final double TEXT_PIXEL = 1.0 / 40;
 
@@ -113,9 +123,27 @@ public final class ScreenGeometry {
         return -FLOAT_BACK + Math.max(0, layer) * FLOAT_GAP;
     }
 
-    /** Sort distance of a stacking layer (0 = panel background) at PINNED distance {@code d}. */
+    /** Sort distance of a stacking layer (0 = panel background) at PINNED distance {@code d}, at the widest step. */
     public static double layerDistance(int layer, double d) {
-        return d * LAYER_FAR / Math.pow(LAYER_STEP, Math.max(0, Math.min(LAYER_TOP, layer)));
+        return layerDistance(layer, d, LAYER_STEP);
+    }
+
+    /**
+     * Sort distance of a stacking layer at PINNED distance {@code d} with {@code step} between layers ({@link #layerStep});
+     * never nearer than {@link #LAYER_NEAREST}, so every layer stays behind the pointer.
+     */
+    public static double layerDistance(int layer, double d, double step) {
+        return d * Math.max(LAYER_NEAREST, LAYER_FAR / Math.pow(step, Math.max(0, layer)));
+    }
+
+    /**
+     * Step between layers for a screen whose highest stacking layer is {@code top}: {@link #LAYER_STEP} up to
+     * {@link #LAYER_TOP} (as since 0.66.1), above that narrower, so every layer up to {@code top} still gets its own
+     * distance between {@link #LAYER_FAR} and {@link #LAYER_NEAREST}; never narrower than {@link #LAYER_STEP_MIN}.
+     */
+    public static double layerStep(int top) {
+        if (top <= LAYER_TOP) return LAYER_STEP;
+        return Math.max(LAYER_STEP_MIN, Math.pow(LAYER_FAR / LAYER_NEAREST, 1.0 / top));
     }
 
     /**
@@ -132,8 +160,13 @@ public final class ScreenGeometry {
      * (positive, in front of the camera), so the origin lies at {@link #layerDistance} of its layer.
      */
     public static double layerScale(double ox, double oy, double z, int layer, double d) {
+        return layerScale(ox, oy, z, layer, d, LAYER_STEP);
+    }
+
+    /** {@link #layerScale(double, double, double, int, double)} with {@code step} between layers ({@link #layerStep}). */
+    public static double layerScale(double ox, double oy, double z, int layer, double d, double step) {
         double r = Math.sqrt(ox * ox + oy * oy + z * z);
-        return r < 1e-9 ? 1 : layerDistance(layer, d) / r;
+        return r < 1e-9 ? 1 : layerDistance(layer, d, step) / r;
     }
 
     /**
@@ -142,6 +175,14 @@ public final class ScreenGeometry {
      * content (label, icon) lies one layer above the box, or directly on what is below when there is no box.
      */
     public static int[][] layers(List<double[]> rects, List<Boolean> boxed) {
+        return layers(rects, boxed, null);
+    }
+
+    /**
+     * {@link #layers(List, List)}; a widget whose {@code bare} entry is true draws only its box (FILL rectangles), so its
+     * content layer is its box layer and it does not use up a layer for content it never has (0.88.2).
+     */
+    public static int[][] layers(List<double[]> rects, List<Boolean> boxed, List<Boolean> bare) {
         int n = rects.size();
         int[][] out = new int[n][];
         int[] top = new int[n];
@@ -149,7 +190,7 @@ public final class ScreenGeometry {
             double[] a = rects.get(i);
             int below = 0;
             for (int j = 0; j < i; j++) if (overlaps(a, rects.get(j))) below = Math.max(below, top[j]);
-            int box = below + 1, content = boxed.get(i) ? box + 1 : box;
+            int box = below + 1, content = boxed.get(i) && (bare == null || !bare.get(i)) ? box + 1 : box;
             out[i] = new int[] { box, content };
             top[i] = content;
         }

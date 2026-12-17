@@ -126,8 +126,18 @@ public final class ScreenSettings {
             widgets.add(ScreenWidget.button("darkness:" + i, m + 0.32 + i * third, y, third - 0.01, 0.07,
                     lang.component(player, "screen.settings.darkness-" + i)).withTextHeight(0.045).withSelected(style == ScreenBackground.Style.SEE_THROUGH && i == level));
         }
+        // 0.88.2 (owner): the pointer: auto (watched both ways), normal shader pointer, inverted (for shader packs)
+        y += row;
+        ScreenPointerPref.Choice pointer = ScreenPointerPref.choice(ScreenPointerPref.read(core, player));
+        widgets.add(ScreenWidget.label("pointer-label", m, y + 0.01, 0.3, 0.05, lang.component(player, "screen.settings.pointer-label")));
+        ScreenPointerPref.Choice[] choices = ScreenPointerPref.Choice.values();
+        double each = (w - 2 * m - 0.32) / choices.length;
+        for (int i = 0; i < choices.length; i++) {
+            widgets.add(ScreenWidget.button(POINTER + choices[i].key(), m + 0.32 + i * each, y, each - 0.01, 0.07,
+                    lang.component(player, "screen.settings.pointer-" + choices[i].key())).withTextHeight(0.045).withSelected(choices[i] == pointer));
+        }
         // hint and done
-        widgets.add(ScreenWidget.label("hint", m, HEIGHT - 0.21, w - 2 * m, 0.045, lang.component(player, "screen.settings.hint")));
+        widgets.add(ScreenWidget.label("hint", m, HEIGHT - 0.19, w - 2 * m, 0.045, lang.component(player, "screen.settings.hint")));
         widgets.add(ScreenWidget.button("done", w / 2 - 0.15, HEIGHT - 0.12, 0.3, 0.08, lang.component(player, "screen.settings.done")));
         return new ScreenLayout(w * s, HEIGHT * s, widgets);
     }
@@ -141,6 +151,18 @@ public final class ScreenSettings {
         }
         if (!widgetId.startsWith("background:")) return false;
         ScreenBackground.saveStyle(core, player, ScreenBackground.Style.parse(widgetId.substring(11)));
+        return true;
+    }
+
+    /** Widget id prefix of the Pointer row (0.88.2): pointer:auto, pointer:shader, pointer:mirror. */
+    static final String POINTER = "pointer:";
+
+    /** Saves a click on a Pointer button and applies it to the open screen; false for other widgets. */
+    boolean choosePointer(Player player, String widgetId) {
+        if (!widgetId.startsWith(POINTER)) return false;
+        ScreenPointerPref.Choice choice = ScreenPointerPref.parse(widgetId.substring(POINTER.length()));
+        if (choice == null) return false;
+        ScreenPointerPref.choose(core, player, choice);
         return true;
     }
 
@@ -183,6 +205,10 @@ public final class ScreenSettings {
             default -> {
                 if (chooseBackground(player, click.widgetId())) {
                     open(player, done);   // opened again, so the new background shows at once behind this screen
+                    return;
+                }
+                if (choosePointer(player, click.widgetId())) {
+                    session.setLayout(layout(player, profile[0]));   // the chosen button lights up; the pointer already switched
                     return;
                 }
                 ScreenProfile next = apply(profile[0], click.widgetId());

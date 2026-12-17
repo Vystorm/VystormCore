@@ -724,6 +724,27 @@ public class API {
         DebugMessages.mid("[API] Handler override applied: overrideAssistantHandler");
     }
 
+    // ---- Manager added in 0.88.2 (built as 0.86.0 on branch combo-1, first released with 0.88.2). ----
+
+    private final ManagerHolder<Vystorm.vystorm_core.offer.OffersInterface> offerSystem =
+            new ManagerHolder<>(Vystorm.vystorm_core.offer.OffersInterface.DEFAULT);
+
+    /**
+     * Offers between plugins: a plugin offers what it can do under a typed contract
+     * ({@code offers().offer(plugin, RegionMembers.CONTRACT, provider)}), other plugins look it up
+     * ({@code offers().all(..)}) and declare the combinations they use ({@code offers().uses(..)}, shown by
+     * {@code /vadmin links}). Also fires {@code GatherEvent}s ({@code offers().gathered(..)}). Capability
+     * {@link CoreApi.Capability#OFFERS}.
+     *
+     * @since 0.88.2
+     */
+    public Vystorm.vystorm_core.offer.OffersInterface offers() { return offerSystem.getInstance(); }
+
+    public void overrideOffersHandler(Vystorm.vystorm_core.offer.OffersInterface replacement) {
+        offerSystem.override(java.util.Objects.requireNonNull(replacement, "replacement"));
+        DebugMessages.mid("[API] Handler override applied: overrideOffersHandler");
+    }
+
     private ManagerHolder<Vystorm.vystorm_core.quest.QuestInterface> questSystem;
 
     /** Server-thread quest definitions, progression and journal. @since 0.80.0 */
@@ -740,6 +761,7 @@ public class API {
 
     public void releaseAdvancedResources(Plugin owner) {
         if (questSystem != null) quests().release(owner);
+        if (offers() != Vystorm.vystorm_core.offer.OffersInterface.DEFAULT) offers().release(owner);
         placeholders().unregisterAll(owner);
         dialogs().removeAll(owner);
         gui().unregisterMenus(owner);

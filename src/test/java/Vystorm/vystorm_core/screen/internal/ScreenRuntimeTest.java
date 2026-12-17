@@ -62,6 +62,7 @@ class ScreenRuntimeTest {
         @Override public Interaction interaction(Player viewer, Location at, float w, float h) { return entity(Interaction.class); }
         @Override public org.bukkit.entity.ItemDisplay item(Player viewer, Location at, Consumer<org.bukkit.entity.ItemDisplay> setup) { org.bukkit.entity.ItemDisplay d = entity(org.bukkit.entity.ItemDisplay.class); shown(d); return d; }
         @Override public void remove(Entity entity) { removed.add(entity); events.add(new Event("remove", entity)); }
+        @Override public void hide(Player viewer, java.util.Collection<? extends Entity> drawn) { for (Entity e : drawn) events.add(new Event("hide", e)); }
     };
 
     /** Spawns ("show", the moment the spawn bundle goes out) and removes in call order. */
@@ -289,6 +290,64 @@ class ScreenRuntimeTest {
         assertTrue(detected.isEmpty());
     }
 
+    @Test void givenAutoMirrored_whenFourClicksFavorTheNormalPointer_thenTheControlsGoBackToNormal() {
+        // 0.88.2 (owner): reverse detection: the shader pack was turned off while the pointer was auto-inverted
+        List<Player> detected = new ArrayList<>(), restored = new ArrayList<>();
+        runtime.followPointer(p -> false, p -> true, detected::add);
+        runtime.restorePointer(restored::add);
+        runtime.mirrorPointer(p -> restored.isEmpty());
+        Player p = player(0, 0);
+        runtime.open(core, p, sideSpec());
+        // without a shader pack the player turns LEFT to put Core's pointer on "left"; the mirrored reading misses it
+        p.getLocation().setYaw(-17f);
+        now += 1_000; runtime.onClick(p, box(), false);
+        assertNull(lastClick().widgetId());
+        for (int i = 0; i < 2; i++) { now += 1_000; runtime.onClick(p, box(), false); }
+        assertTrue(restored.isEmpty(), "the first three clicks must not switch the pointer back");
+        now += 1_000; runtime.onClick(p, box(), false);
+        assertEquals(List.of(p), restored);
+        assertTrue(detected.isEmpty());
+        now += 1_000; runtime.onClick(p, box(), false);
+        assertEquals("left", lastClick().widgetId());
+        // and it is watched again the first way round: the shader pack comes back
+        p.getLocation().setYaw(17f);
+        for (int i = 0; i < 4; i++) { now += 1_000; runtime.onClick(p, box(), false); }
+        assertEquals(List.of(p), detected);
+    }
+
+    @Test void givenOwnChoice_whenClicksFavorTheOtherReading_thenItIsNeverFlipped() {
+        // detects is false for an explicit "shader" or "inverted": no switch in either direction
+        List<Player> switched = new ArrayList<>();
+        runtime.followPointer(p -> false, p -> false, switched::add);
+        runtime.restorePointer(switched::add);
+        Player normal = player(0, 0);
+        runtime.open(core, normal, sideSpec());
+        normal.getLocation().setYaw(17f);
+        for (int i = 0; i < 8; i++) { now += 1_000; runtime.onClick(normal, box(), false); }
+        runtime.close(normal, ScreenInput.Reason.COMMAND);
+        runtime.mirrorPointer(p -> true);
+        Player inverted = player(0, 0);
+        runtime.open(core, inverted, sideSpec());
+        inverted.getLocation().setYaw(-17f);
+        for (int i = 0; i < 8; i++) { now += 1_000; runtime.onClick(inverted, box(), false); }
+        assertTrue(switched.isEmpty());
+        assertNull(lastClick().widgetId(), "an own inverted choice stays inverted");
+    }
+
+    @Test void givenOpenScreen_whenPointerChoiceChanges_thenRefreshAppliesItAtOnce() {
+        boolean[] mirror = { false };
+        runtime.mirrorPointer(p -> mirror[0]);
+        Player p = player(0, 0);
+        runtime.open(core, p, sideSpec());
+        p.getLocation().setYaw(17f);
+        now += 1_000; runtime.onClick(p, box(), false);
+        assertNull(lastClick().widgetId());
+        mirror[0] = true;
+        runtime.refreshPointer(p);
+        now += 1_000; runtime.onClick(p, box(), false);
+        assertEquals("left", lastClick().widgetId());
+    }
+
     @Test void givenFollowChosen_whenOpened_thenTheServerPointerIsUsedAndNothingIsWatched() {
         List<Player> detected = new ArrayList<>();
         runtime.followPointer(p -> true, p -> false, detected::add);
@@ -469,6 +528,60 @@ class ScreenRuntimeTest {
         runQueued(queued);
         assertTrue(removed.contains(first.background) && removed.contains(first.backdrop));
         assertFalse(removed.contains(second.background));
+    }
+
+    @Test void givenScreenReplaced_whenTheNewOneIsDrawn_thenTheOldDrawingIsHiddenInThatTickAfterTheNewSpawnsAndRemovedTheNext() {
+        List<Runnable> queued = new ArrayList<>();
+        runtime = new ScreenRuntime(core, fake, () -> now, p -> pack, p -> false, queued::add);
+        Player p = player(0, 0);
+        assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
+        runQueued(queued);
+        var first = (ScreenRuntime.Session) runtime.session(p).orElseThrow();
+        List<Entity> drawn = new ArrayList<>(List.of(first.background, first.backdrop));
+        drawn.addAll(first.displays.values());
+        assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
+        assertTrue(events.stream().noneMatch(e -> e.kind().equals("hide")), "nothing hidden before the next screen is drawn");
+        int from = events.size();
+        queued.remove(0).run();   // the tick in which the new screen is drawn
+        List<Event> tick = new ArrayList<>(events.subList(from, events.size()));
+        int lastNewShow = -1, firstOldHide = -1;
+        for (int i = 0; i < tick.size(); i++) {
+            Event ev = tick.get(i);
+            if (ev.kind().equals("show")) lastNewShow = i;
+            if (ev.kind().equals("hide") && firstOldHide < 0) firstOldHide = i;
+        }
+        assertTrue(lastNewShow >= 0 && firstOldHide > lastNewShow, "old drawing hidden after every new spawn of the same tick: " + tick);
+        java.util.Set<Entity> hiddenNow = new java.util.HashSet<>();
+        for (Event ev : tick) if (ev.kind().equals("hide")) hiddenNow.add(ev.entity());
+        assertTrue(hiddenNow.containsAll(drawn), "every drawn display of the old menu is hidden in that tick");
+        assertTrue(java.util.Collections.disjoint(hiddenNow, List.of(first.mount, first.interaction)));
+        var second = (ScreenRuntime.Session) runtime.session(p).orElseThrow();
+        assertFalse(hiddenNow.contains(second.background), "the new menu is never hidden");
+        assertTrue(tick.stream().noneMatch(e -> e.kind().equals("remove") && drawn.contains(e.entity())), "removed only one tick later (a removal shows at once: empty frame)");
+        runQueued(queued);
+        assertTrue(removed.containsAll(drawn), "gone a tick later");
+        assertFalse(removed.contains(second.background));
+    }
+
+    @Test void givenDrawnDisplays_whenHiddenByDefault_thenScaleIsZeroWithoutInterpolationAndNothingIsRemoved() {
+        TextDisplay d = mock(TextDisplay.class);
+        when(d.isValid()).thenReturn(true);
+        when(d.getTransformation()).thenReturn(new org.bukkit.util.Transformation(new org.joml.Vector3f(1, 2, -3),
+                new org.joml.Quaternionf(), new org.joml.Vector3f(0.5f, 0.5f, 0.5f), new org.joml.Quaternionf()));
+        Interaction box = mock(Interaction.class);
+        new ScreenEntities() {
+            @Override public Entity mount(Player viewer, Location at) { return null; }
+            @Override public TextDisplay text(Player viewer, Location at, Consumer<TextDisplay> setup) { return null; }
+            @Override public org.bukkit.entity.ItemDisplay item(Player viewer, Location at, Consumer<org.bukkit.entity.ItemDisplay> setup) { return null; }
+            @Override public Interaction interaction(Player viewer, Location at, float w, float h) { return null; }
+            @Override public void remove(Entity entity) { throw new AssertionError("hide never removes"); }
+        }.hide(mock(Player.class), List.of(d, box));
+        var captor = org.mockito.ArgumentCaptor.forClass(org.bukkit.util.Transformation.class);
+        org.mockito.Mockito.verify(d).setTransformation(captor.capture());
+        org.mockito.Mockito.verify(d).setInterpolationDuration(0);
+        assertEquals(new org.joml.Vector3f(), captor.getValue().getScale(), "zero scale: nothing to draw");
+        assertEquals(new org.joml.Vector3f(1, 2, -3), captor.getValue().getTranslation(), "stays where it was");
+        org.mockito.Mockito.verifyNoInteractions(box);
     }
 
     @Test void givenMenuClosedByCode_whenNothingFollows_thenTheDrawingGoesAMomentLater() {

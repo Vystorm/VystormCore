@@ -24,6 +24,25 @@ public interface ScreenEntities {
     Interaction interaction(Player viewer, Location at, float width, float height);
     void remove(Entity entity);
 
+    /**
+     * 0.88.2: makes a replaced screen's drawing invisible without removing it. The client applies a display's new
+     * scale only on its next client tick, the same tick in which a display spawned just before shows for the first
+     * time; so the new screen appears and the old one vanishes in one frame (no overlap, no empty frame). Removing the
+     * entity instead takes effect at once, before the new one is drawn. Called after the new screen's spawns.
+     */
+    default void hide(Player viewer, java.util.Collection<? extends Entity> drawn) {
+        for (Entity e : drawn) {
+            if (!(e instanceof Display d) || !e.isValid()) continue;
+            try {
+                d.setInterpolationDelay(0);
+                d.setInterpolationDuration(0);   // no shrinking animation: the zero scale is used from the next tick on
+                org.bukkit.util.Transformation was = d.getTransformation();
+                org.joml.Vector3f at = was == null ? new org.joml.Vector3f() : was.getTranslation();
+                d.setTransformation(new org.bukkit.util.Transformation(at, new org.joml.Quaternionf(), new org.joml.Vector3f(), new org.joml.Quaternionf()));
+            } catch (RuntimeException | LinkageError gone) { }
+        }
+    }
+
     static NamespacedKey tag(Plugin core) { return NamespacedKey.fromString("vystorm_core:screen"); }
 
     /** Live implementation on a real server. */
@@ -80,5 +99,22 @@ public interface ScreenEntities {
         }
 
         @Override public void remove(Entity entity) { if (entity != null && entity.isValid()) entity.remove(); }
+
+        private DisplayDataPush push;
+        private boolean pushTried;
+
+        /**
+         * The changed values normally go out with the entity tracker, later in the same server tick than the new
+         * screen's spawns (which {@code showEntity} writes at once). A client tick between the two would still show
+         * both screens for one tick, so where the server allows it the values are written right behind the spawns.
+         */
+        @Override public void hide(Player viewer, java.util.Collection<? extends Entity> drawn) {
+            ScreenEntities.super.hide(viewer, drawn);
+            if (!pushTried) {
+                pushTried = true;
+                try { push = new DisplayDataPush(); } catch (ReflectiveOperationException | RuntimeException | LinkageError unsupported) { push = null; }
+            }
+            if (push != null) push.send(viewer, drawn);
+        }
     }
 }

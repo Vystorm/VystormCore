@@ -90,14 +90,19 @@ public final class QuestService implements QuestInterface {
     }
     private void indexObjectives() {
         byType.clear();
+        mined.clear();
         for (Entry entry : registry.values()) {
             var types = new HashSet<String>();
             for (var stage : entry.quest.stages()) for (var objective : stage.objectives()) {
+                if (objective.type().equals("mine")) mined.add(objective.target().toUpperCase(Locale.ROOT));
                 if (types.add(objective.type())) byType.computeIfAbsent(objective.type(),key -> new ArrayList<>()).add(entry.quest);
             }
         }
     }
     boolean watches(String type) { return byType.containsKey(type); }
+    /** Whether a `mine` objective asks for this block (only such placed blocks are remembered). Any thread. */
+    boolean mines(org.bukkit.Material block) { return mined.contains("*") || mined.contains(block.name()); }
+    private final Set<String> mined = java.util.concurrent.ConcurrentHashMap.newKeySet();
     public synchronized Collection<Quest> definitions() { return registry.values().stream().map(Entry::quest).toList(); }
 
     private YamlConfiguration data(UUID id) {

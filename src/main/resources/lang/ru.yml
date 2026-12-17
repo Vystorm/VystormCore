@@ -46,8 +46,8 @@ hub:
     legs: "Поножи"
     feet: "Ботинки"
     off_hand: "Вторая рука"
-  heading: "<gold>Vystorm</gold> » {tab}"
-  title: "Меню Vystorm"
+  heading: "<gold>{brand}</gold> » {tab}"
+  title: "Меню {brand}"
   hint: "Выберите вкладку или ячейку снаряжения."
   toggle: "Показывать компас меню"
   slot: "Ячейка панели"
@@ -93,8 +93,8 @@ menu:
   players-only: Меню могут открывать только игроки.
   unavailable: <red>Меню недоступно или нет разрешения.
   directory:
-    title: Vystorm · Главное меню
-    group-title: Vystorm · {group}
+    title: "{brand} · Главное меню"
+    group-title: "{brand} · {group}"
     welcome: Добро пожаловать, {player}! Выберите область.
     empty: Сейчас здесь ничего не доступно.
     choose: Выберите меню.
@@ -125,7 +125,7 @@ menu:
     description: Ваши настройки - для администраторов также настройки сервера
 pause:
   pack-description: 'Vystorm Core: Vystorm меню в меню паузы (ESC) и в качестве быстрого действия'
-  external-title: Меню Vystorm
+  external-title: "Меню {brand}"
   body: Все меню, настройки и руководства Vystorm плагинов.
   main: ⌂ Главное меню
   main-tooltip: 'Все сферы: характер, экономика, сообщество, мир...'
@@ -207,7 +207,7 @@ settings:
     auto: Автоматический (игровой язык)
   menu:
     description: Меню и меню паузы
-    pause-menu: Меню Vystorm в меню ESC
+    pause-menu: "Меню {brand} в меню ESC"
     pause-menu-hint: Кнопка в меню паузы и быстрое действие (ключ). Вступает в силу после перезагрузки следующего сервера.
     restart: <yellow>Меню паузы изменяется после перезагрузки следующего сервера.
 nbt:
@@ -255,7 +255,7 @@ web:
       choose: 'Зарегистрировано как {player}. Выберите интерфейс:'
       none: Зарегистрировано как {player}. Интерфейсы вам сейчас не доступны.
     login:
-      title: Vystorm - вход
+      title: "{brand} - вход"
       running: Войти в...
       overview: К обзору
       bad-link: Не действительная ссылка для входа. Тип /web В игре и нажмите новую ссылку.
@@ -271,7 +271,7 @@ web:
       offline: не в сети
     login-hint: Вы не вошли в систему (более того). Введите {command} в игре и нажмите ссылку, чтобы войти снова.
     profile:
-      title: Vystorm - Профиль
+      title: "{brand} - Профиль"
       heading: профиль
       live: Жить
       live-hint: Обновления без перезагрузки (join/quit, level, world change).
@@ -329,7 +329,7 @@ web:
         live-hint: Обновления без перезагрузки (join/quit, level, world change).
         waiting: В ожидании живых данных...
     settings:
-      title: Vystorm - Настройки
+      title: "{brand} - Настройки"
       heading: Настройки
       personal: Персональные настройки
       personal-hint: Только для тебя. Изменения в игре вносятся немедленно.
@@ -554,7 +554,7 @@ pack:
     state-broken: "не читается"
     by-policy: "merge.policy {policy}"
     chest-more: "ещё {count} паков: /vadmin pack"
-  prompt: Vystorm нуждается в пакете ресурсов для пользовательских элементов и интерфейсов.
+  prompt: "{brand} нуждается в пакете ресурсов для пользовательских элементов и интерфейсов."
   declined: снижение
   failed: Не загружается ({status})
   problem: <yellow>Пакет ресурсов Vystorm составил {reason}. Некоторые элементы и интерфейсы будут выглядеть неправильно;
@@ -1208,11 +1208,11 @@ commands:
         args:
           state: "on|off"
         description: "Classic screens on/off (for shader packs)"
-      pointer:
-        name: "pointer"
+      shader:
+        name: "shader"
         args:
-          mode: "auto|follow|shader"
-        description: "Mouse pointer of screens: auto, follow (for shader packs) or shader"
+          mode: "auto|standard|shader"
+        description: "Режим шейдера для экранных меню: auto, standard (стандарт) или shader (обратное управление для шейдерпаков)"
       close:
         name: "close"
         description: "Close your open screen"
@@ -1545,7 +1545,7 @@ screen:
     fov: "{fov}°"
     scale-label: "Размер"
     scale: "{scale} %"
-    hint: "<gray>Укажи то же поле зрения, что и в настройках графики Minecraft."
+    hint: "<gray>Поле зрения: как в настройках графики."
     done: "Готово"
     custom-title: "Твоё разрешение"
     custom-label: "Ширина x высота (например 2560x1440)"
@@ -1559,17 +1559,22 @@ screen:
     darkness-0: "Слабое"
     darkness-1: "Среднее"
     darkness-2: "Сильное"
+    pointer-label: "Шейдер"
+    pointer-auto: "Авто"
+    pointer-shader: "Стандарт"
+    pointer-mirror: "Шейдер"
   classic:
     "on": "<gray>Классические экраны включены: экраны висят перед тобой, а прицел служит курсором (работает с любыми шейдерами)."
     "off": "<gray>Классические экраны выключены: меню закреплены на экране и управляются указателем."
   pointer:
-    current: "<gray>Screen pointer: <white>{mode}</white>. Choose with /screen pointer auto|follow|shader."
-    auto: "<gray>Screen pointer: auto. If your shader pack turns the pointer the wrong way, Core notices it from your clicks and switches."
+    current: "<gray>Шейдер: <white>{mode}</white>. Изменить можно в разделе «Экран» (Шейдер) или командой /screen shader auto|standard|shader."
+    auto: "<gray>Шейдер: авто. Core следит за вашими кликами: если шейдерпак заставляет управление меню работать в обратную сторону, включается режим шейдерпака (обратное управление), а когда оно снова работает правильно, снова включается стандарт."
     follow: "<gray>Screen pointer: follow. The server moves the pointer with your view; works with every shader pack, a little behind the mouse."
-    shader: "<gray>Screen pointer: shader. The pointer is drawn by Core's shader (smoothest, needs the vanilla shaders)."
-    mirror: "<gray>Screen pointer: mirror. The shader pointer stays and the controls are inverted in both directions (for shader packs that stop Core's pointer)."
-    usage: "<red>Use: /screen pointer auto|mirror|shader"
-    detected: "<yellow>Your pointer moved the wrong way (a shader pack?). Controls are now inverted in both directions. Back with /screen pointer shader."
+    shader: "<gray>Шейдер: стандарт. Собственный указатель Core для игроков без шейдерпака; это никогда не переключается автоматически."
+    mirror: "<gray>Шейдер: режим шейдерпака (управление инвертировано в обоих направлениях); это никогда не переключается автоматически."
+    usage: "<red>Использование: /screen shader auto|standard|shader"
+    detected: "<yellow>Шейдер: режим шейдерпака. Управление меню работало в обратную сторону (шейдерпак?), поэтому теперь оно инвертировано. Изменить можно в разделе «Экран» (Шейдер) или командой /screen shader."
+    restored: "<yellow>Шейдер: снова стандарт. Управление меню снова работает правильно (шейдерпак выключен?). Изменить можно в разделе «Экран» (Шейдер) или командой /screen shader."
   none: "<gray>У тебя нет открытого экрана."
   refused:
     disabled: "<yellow>Экраны на этом сервере выключены; используется классическое меню."
@@ -1767,6 +1772,7 @@ switches:
   loot: "Правила добычи: удача по уровню моба, гарантированная добыча и /vadmin loot"
   plugin-worlds: "/vworlds для миров плагинов и посещений"
   regions: "/vregion и плейсхолдеры регионов"
+  natural-mining: "Задания: цели добычи считают только природные блоки"
   menu-shortcut: "Присесть и дважды нажать левую кнопку в воздух открывает главное меню (по умолчанию выключено)"
   show-source: "Строки чата показывают плагин-отправитель при наведении"
   screen-panels: "Панели плагинов как экраны"
@@ -1809,6 +1815,7 @@ switch-names:
   loot: "Правила добычи"
   plugin-worlds: "Миры плагинов"
   regions: "Команды регионов"
+  natural-mining: "Природные блоки в заданиях на добычу"
   menu-shortcut: "Быстрый вызов главного меню"
   show-source: "Источник сообщения при наведении"
   screen-panels: "Панели как экраны"
@@ -1837,6 +1844,12 @@ switch-names:
   screens: "Экраны"
   file-menus: "Меню из файлов"
 config-broken-not-saved: "<red>В {file} ошибка YAML ({problem}). Ничего не сохранено, файл остался как был. Исправьте ошибку и перезагрузите."
+links:
+  title: "<gold>Связи плагинов · активно {count} из {total}"
+  none: "<gray>Ни один установленный плагин не связан с другими плагинами."
+  active: "<green>✔ <white>{plugin}</white> <gray>{text} <dark_gray>({partners})"
+  switched-off: "<red>✘ <white>{plugin}</white> <gray>{text} <dark_gray>(выключено)"
+  waiting: "<yellow>… <white>{plugin}</white> <gray>{text} <dark_gray>(нет плагина-партнёра)"
 looks:
   family: "<gray>{family} · {used} reserved · {free} free"
   owner: "<gray>{plugin} · {claims} active claims"
