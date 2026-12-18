@@ -43,7 +43,7 @@ public final class ScreenSettings {
     /** Opens the settings; {@code done} runs after "Done" (null: just close). */
     public void open(Player player, Consumer<Player> done) {
         Screens screens = Screens.of(core);
-        ScreenProfile[] profile = { screens.profile(player) };
+        ScreenProfile[] profile = { screens.displaySettings(player) };   // 0.88.4: the real settings (layouts get the FOV 70 profile)
         ScreenSpec spec = ScreenSpec.builder("vystorm_core:screen-settings", layout(player, profile[0]))
                 .backdrop(ScreenSpec.Backdrop.BLACK)
                 .onInput((session, input) -> handle(session, input, profile, done))
@@ -53,7 +53,7 @@ public final class ScreenSettings {
     }
 
     void fallback(Player player, Consumer<Player> done) {
-        ScreenProfile current = Screens.of(core).profile(player);
+        ScreenProfile current = Screens.of(core).displaySettings(player);
         var inputs = List.of(
                 DialogInput.text("aspect", lang.component(player, "screen.settings.aspect")).initial(aspectText(current.aspect())).maxLength(24).build(),
                 DialogInput.numberRange("fov", lang.component(player, "screen.settings.fov-label"), ScreenProfile.MIN_FOV, ScreenProfile.MAX_FOV)

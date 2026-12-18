@@ -257,6 +257,10 @@ private void startScreens() {
     // 0.79.0: owner: with a shader pack the server-moved pointer stood still; read the shader glyph mirrored instead
     // ("mirror"/"follow" stored by the old detection count as "auto-mirror", see ScreenPointerPref)
     runtime.mirrorPointer(p -> ScreenPointerPref.mirrors(PlayerPrefs.text(this, p, ScreenPointerPref.KEY, ScreenPointerPref.AUTO)));
+    // 0.88.4 (owner: "with the shader it still bugs"): a second pointer the server moves, which only shader packs draw; Core's
+    // shader hides it and a shader pack hides the nearly transparent shader pointer, so the visible pointer is where clicks
+    // land in both cases (players inverted before keep their inverted pointer)
+    runtime.packPointer(p -> getConfig().getBoolean("screens.pack-pointer", true));
     runtime.coalesceWheel(task -> coreTasks().now(task));
     // 0.88.0 Folia: delayed work about a player (visual build, wheel, canvas ticks, rotation follow) runs on his own
     // region thread; elsewhere the main-thread schedulers above stay in use and nothing changes

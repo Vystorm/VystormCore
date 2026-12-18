@@ -208,7 +208,23 @@ public record SetupDefinition(Map<String, String> intro, List<Question> question
             if (value != Math.rint(value)) return null;
             return Math.abs(value) <= Integer.MAX_VALUE ? (Number) (int) value : (Number) (long) value;
         }
+        /**
+         * The longest answer a text question accepts: its {@code max} in setup.yml (characters), else
+         * {@link SetupDefinition#TEXT_LIMIT}. Meaningless for other types. @since 0.88.3
+         */
+        public int maxLength() { return type == Type.TEXT && max >= 1 && max < TEXT_LIMIT ? (int) max : TEXT_LIMIT; }
+        /**
+         * A typed text answer as it is stored (0.88.3): on one line (line breaks and tabs become spaces) and trimmed;
+         * {@code ""} means "keep the current value", {@code null} that it is longer than {@link #maxLength()}.
+         */
+        public String typed(String raw) {
+            if (raw == null) return "";
+            String line = raw.replaceAll("[\\r\\n\\t]+", " ").strip();
+            return line.length() > maxLength() ? null : line;
+        }
     }
+    /** The longest text a setup text question can take. @since 0.88.3 */
+    public static final int TEXT_LIMIT = 256;
     public static final class Invalid extends Exception {
         Invalid(String message) { super(message); }
     }
@@ -346,6 +362,9 @@ public record SetupDefinition(Map<String, String> intro, List<Question> question
             boolean number = type == Type.NUMBER;
             if (number ? !(def instanceof Number) : !(def instanceof String)) throw new Invalid(id + ": wrong type for " + target);
             boolean whole = number && !(def instanceof Double || def instanceof Float);
+            // 0.88.3: max of a text question is its length in characters
+            if (!number && q.get("max") != null && !(q.get("max") instanceof Integer length && length >= 1 && length <= TEXT_LIMIT))
+                throw new Invalid(id + ": max of a text question must be a length from 1 to " + TEXT_LIMIT);
             double min = q.get("min") instanceof Number n ? n.doubleValue() : whole ? Integer.MIN_VALUE : -Double.MAX_VALUE;
             double max = q.get("max") instanceof Number n ? n.doubleValue() : whole ? Integer.MAX_VALUE : Double.MAX_VALUE;
             return new Question(id, text, type, null, List.of(), target, whole, min, max);
@@ -428,7 +447,7 @@ public record SetupDefinition(Map<String, String> intro, List<Question> question
             switch (q.type()) {
                 case CHOICE -> { Option o = q.option(answer); if (o != null) out.putAll(o.set()); }
                 case NUMBER -> { Number n = q.number(answer); if (n != null) out.put(q.target(), n); }
-                case TEXT -> out.put(q.target(), answer);
+                case TEXT -> { String text = q.typed(answer); if (text != null && !text.isEmpty()) out.put(q.target(), text); }
             }
         }
         return out;

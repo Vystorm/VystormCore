@@ -1460,6 +1460,7 @@ setup-flow:
   question-title: "{name}：第 {index}/{total} 题"
   next: "下一步"
   invalid: "<red>此处不允许该值。"
+  too-long: "<red>太长了：最多 {max} 个字符。"
   keep: "保持不变"
   preview-title: "{name}：预览"
   preview-text: "以下数值将被更改："

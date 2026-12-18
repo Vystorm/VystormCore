@@ -2961,7 +2961,16 @@ questions:
     target: "config.yml:search.radius"
     min: 1
     max: 64
+  - id: greeting
+    text: { en: "Greeting", de: "Begrüßung" }
+    type: text
+    target: "config.yml:greeting"
+    max: 40               # text: longest answer in characters (1–256, default 256; since 0.88.3)
 ```
+
+Text answers are stored on one line and trimmed (`Question.typed(raw)`, since 0.88.3); an empty field keeps the
+current value, a longer answer is refused with a message. Core's own setup asks the server name (`branding.name`)
+first, also on the "Recommended" path.
 
 #### Gameplay features (`gameplay` in `setup.yml`, since 0.84.0; on by default since 0.85.0)
 

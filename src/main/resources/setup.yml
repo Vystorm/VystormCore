@@ -11,6 +11,21 @@
   },
   "questions": [
     {
+      "id": "server-name",
+      "text": {
+        "en": "What is your server called? Players see this name instead of “Vystorm” in chat prefixes and menu titles. Plain text, up to 32 characters; leave it empty to keep the current name.",
+        "de": "Wie heißt dein Server? Spieler sehen diesen Namen statt „Vystorm“ in Chat-Präfixen und Menütiteln. Nur Text, höchstens 32 Zeichen; leer lassen, um den jetzigen Namen zu behalten.",
+        "fr": "Comment s’appelle votre serveur ? Les joueurs voient ce nom à la place de « Vystorm » dans les préfixes du chat et les titres des menus. Texte simple, 32 caractères au plus ; laissez vide pour garder le nom actuel.",
+        "it": "Come si chiama il tuo server? I giocatori vedono questo nome al posto di “Vystorm” nei prefissi della chat e nei titoli dei menu. Solo testo, al massimo 32 caratteri; lascia vuoto per mantenere il nome attuale.",
+        "pt_br": "Qual é o nome do seu servidor? Os jogadores veem este nome no lugar de “Vystorm” nos prefixos do chat e nos títulos dos menus. Só texto, no máximo 32 caracteres; deixe vazio para manter o nome atual.",
+        "ru": "Как называется ваш сервер? Игроки увидят это имя вместо «Vystorm» в префиксах чата и заголовках меню. Только текст, не больше 32 символов; оставьте пустым, чтобы сохранить текущее имя.",
+        "zh_cn": "你的服务器叫什么名字？玩家会在聊天前缀和菜单标题中看到这个名字，而不是“Vystorm”。仅限纯文本，最多 32 个字符；留空则保留当前名称。"
+      },
+      "type": "text",
+      "target": "config.yml:branding.name",
+      "max": 32
+    },
+    {
       "id": "updates",
       "text": {
         "en": "Check SpigotMC for new versions of Vystorm plugins?",

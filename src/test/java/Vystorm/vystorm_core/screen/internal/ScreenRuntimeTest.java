@@ -2,6 +2,7 @@ package Vystorm.vystorm_core.screen.internal;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyByte;
 import static org.mockito.Mockito.*;
 
 import Vystorm.vystorm_core.screen.ScreenInput;
@@ -1009,6 +1010,33 @@ class ScreenRuntimeTest {
         now += 200;
         runtime.onSwing(p);
         assertEquals(2, clicks(), "a later click counts again");
+    }
+
+    @Test void givenPackPointer_whenPinnedOpened_thenAServerMovedPointerFollowsAndTheShaderPointerIsNearlyTransparent() {
+        runtime.packPointer(p -> true);
+        Player p = player(0, 0);
+        runtime.open(core, p, spec(new AtomicBoolean()));
+        // backdrop + background + label + button (box and text) + shader pointer + pack pointer = 7 text displays
+        List<TextDisplay> texts = spawned.stream().filter(e -> e instanceof TextDisplay).map(e -> (TextDisplay) e).toList();
+        assertEquals(7, texts.size());
+        TextDisplay shader = texts.get(5), pack = texts.get(6);
+        verify(shader).setBillboard(org.bukkit.entity.Display.Billboard.FIXED);
+        verify(shader).setTextOpacity(ScreenShader.POINTER_OPACITY);
+        verify(pack).setBillboard(org.bukkit.entity.Display.Billboard.CENTER);
+        clearInvocations(pack);
+        p.getLocation().setYaw(5f);
+        runtime.onRotate(p, 5f, 0f);
+        verify(pack, atLeastOnce()).setTransformation(any());
+    }
+
+    @Test void givenPackPointerButAnInvertedPlayer_whenPinnedOpened_thenOnlyTheOpaqueShaderPointer() {
+        runtime.packPointer(p -> true);
+        runtime.mirrorPointer(p -> true);
+        Player p = player(0, 0);
+        runtime.open(core, p, spec(new AtomicBoolean()));
+        assertEquals(6, spawned.stream().filter(e -> e instanceof TextDisplay).count());
+        TextDisplay shader = (TextDisplay) spawned.stream().filter(e -> e instanceof TextDisplay).reduce((x, y) -> y).orElseThrow();
+        verify(shader, never()).setTextOpacity(anyByte());
     }
 
     @Test void givenPinned_whenOpened_thenBackdropAndPanelBackgroundSpawned() {

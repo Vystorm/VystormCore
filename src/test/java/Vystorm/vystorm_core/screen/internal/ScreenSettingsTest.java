@@ -23,7 +23,7 @@ class ScreenSettingsTest {
         var p = mock(Player.class);
         when(p.getPersistentDataContainer()).thenReturn(mock(PersistentDataContainer.class));
         var screens = mock(Screens.class);
-        when(screens.profile(p)).thenReturn(ScreenProfile.DEFAULT);
+        when(screens.displaySettings(p)).thenReturn(ScreenProfile.DEFAULT);
         var api = mock(API.class, RETURNS_DEEP_STUBS);
         try (var manager = mockStatic(Screens.class);
              var staticMain = mockStatic(main.class)) {

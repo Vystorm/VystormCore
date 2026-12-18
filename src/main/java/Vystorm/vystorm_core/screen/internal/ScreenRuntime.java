@@ -118,7 +118,21 @@ public final class ScreenRuntime {
         // A whole framebuffer pixel can exceed the requested font size on small-window profiles.
         // Keep the entire label when a modest reduction from its intended size suffices.
         if (!fixed && snapped > limit && limit >= preferred * .85) return limit;
-        return fixed ? snapped : Math.max(snapped, minimumScale(preferred, pixelStep));
+        if (fixed) return snapped;
+        double floor = Math.max(snapped, minimumScale(preferred, pixelStep));
+        // 0.88.4 (GUI matrix): the readable floor keeps two pixel steps, which on a 1280x720 window is about 1.4 times the
+        // intended size; short captions ("Herbarium", "Overview" tabs) were cut although a size between one and two steps
+        // shows them whole. Such a size is used when the WHOLE text fits there; otherwise the floor and the ellipsis stay.
+        if (floor > limit && limit >= shrinkFloor(preferred, pixelStep)) return limit;
+        return floor;
+    }
+
+    /** Pixel steps (framebuffer pixels per font texel) a shrunk label keeps at least, so it never gets one-pixel text. */
+    static final double SHRINK_STEPS = 1.25;
+
+    /** Smallest scale a label may shrink to so that its whole text fits (0.88.4): not below the share nor 1.25 pixel steps. */
+    static double shrinkFloor(double preferred, double pixelStep) {
+        return Math.max(preferred * MIN_TEXT_SHARE, SHRINK_STEPS * pixelStep * 1.02);
     }
 
     /** Smallest share of the intended text size a label may be shrunk to; longer text is ellipsized instead. */
@@ -205,7 +219,8 @@ public final class ScreenRuntime {
     /** Room for the text of a widget: its box, less what right-aligned values of the same row need beyond their own box. */
     static double availableWidth(ScreenWidget w, java.util.Collection<ScreenWidget> all, double pixelStep, boolean hub, boolean sidebar) {
         double available = w.width() - 2 * padOf(w);
-        if (shortValue(w) || w.align() == ScreenWidget.Align.END) return available;
+        if (shortValue(w)) return available;
+        if (w.align() == ScreenWidget.Align.END) return available + roomOnTheLeft(w, all, pixelStep, hub, sidebar);
         double right = w.u() + w.width();
         for (ScreenWidget other : all) {
             if (other == w || !shortValue(other) || other.u() < w.u() || other.v() >= w.v() + w.height() || w.v() >= other.v() + other.height()) continue;
@@ -215,6 +230,33 @@ public final class ScreenRuntime {
             if (left < right) available = Math.min(available, available - (right - left));
         }
         return Math.max(0, available);
+    }
+
+    /** Gap kept between a right-aligned value that grows to the left and the text before it, in panel units. */
+    static final double VALUE_GAP = 0.03;
+
+    /**
+     * 0.88.4: free room left of a right-aligned value that is too long to be a short value ("0 values changed" in the
+     * Plugin settings list was cut to "0 values c…" while the row was empty up to the plugin name): up to the drawn end of
+     * the nearest start-aligned text of the same row (its box may overlap), or the panel edge when there is none. The
+     * value keeps its own box when another text of the row lies left of it at a different alignment.
+     */
+    static double roomOnTheLeft(ScreenWidget w, java.util.Collection<ScreenWidget> all, double pixelStep, boolean hub, boolean sidebar) {
+        double edge = 0;   // the panel's left edge (u = 0)
+        for (ScreenWidget other : all) {
+            if (other == w || other.kind() == ScreenWidget.Kind.FILL || other.u() >= w.u() || other.v() >= w.v() + w.height() || w.v() >= other.v() + other.height()) continue;
+            // the row card or a box that holds this value is no neighbour
+            if (other.u() <= w.u() && other.u() + other.width() >= w.u() + w.width() && other.v() <= w.v() && other.v() + other.height() >= w.v() + w.height() && other.align() != ScreenWidget.Align.START) continue;
+            boolean text = other.text() != null && !InventoryScreenLayout.plain(textOf(other)).isBlank();
+            if (!text || other.align() != ScreenWidget.Align.START || other.kind() == ScreenWidget.Kind.ICON || other.kind() == ScreenWidget.Kind.MAP) {
+                edge = Math.max(edge, Math.min(w.u(), other.u() + other.width()));   // its whole box is taken
+                continue;
+            }
+            double scale = fittedScale(other, Double.POSITIVE_INFINITY, pixelStep, hub, sidebar);
+            double end = other.u() + padOf(other) + blockAdvance(textOf(other)) * PIXEL * scale;
+            edge = Math.max(edge, Math.min(other.u() + other.width(), end));
+        }
+        return Math.max(0, w.u() - (edge + VALUE_GAP));
     }
 
     /** Largest scale at which the whole text fits its widget (a short value never limits itself; a wrappable caption may use two lines). */
@@ -346,6 +388,11 @@ public final class ScreenRuntime {
     private Predicate<Player> pointerFollows = p -> false;
     private Predicate<Player> pointerMirrors = p -> false;
     private Predicate<Player> pointerDetects = p -> false;
+    /** 0.88.4: players who get the server-moved pointer for shader packs next to the shader pointer (Core wires it to all). */
+    private Predicate<Player> pointerPackPointer = p -> false;
+
+    /** 0.88.4: who gets the second, server-moved pointer for shader packs (null: everyone). */
+    public void packPointer(Predicate<Player> wanted) { this.pointerPackPointer = wanted == null ? p -> false : wanted; }
     private java.util.function.Consumer<Player> pointerDetected = p -> { };
 
     /**
@@ -1367,6 +1414,14 @@ public final class ScreenRuntime {
          */
         final ScreenBackground.Look look;
         double near = 1.0;
+        /**
+         * 0.88.4: PINNED panels larger than the player's view (Display: field of view and aspect) are drawn smaller by this
+         * factor, around the panel centre, at the same distance; clicks are read back by the same factor. With a field of
+         * view wider than 70 degrees the factor grows the panel so it keeps its size on the screen (ScreenGeometry.viewFit).
+         * Text sizes are chosen for the pixels the player really sees (pixelStep is divided by it). Fixed-size screens (Display, the demos, guides) and the minimum sizes of panel
+         * layouts ran out of the view at a narrow field of view (GUI matrix 2026-12-17: Display at FOV 30 by 280 px at 720p).
+         */
+        double fit = 1.0;
         final float anchorYaw, anchorPitch;
         final Map<String, ScreenWidget> widgets = new LinkedHashMap<>();
         final Map<String, TextDisplay> displays = new LinkedHashMap<>();
@@ -1396,6 +1451,12 @@ public final class ScreenRuntime {
         double lastU, lastV;
         /** 0.76.0: the pointer is a screen-fixed display the server moves (no shader needed); the detector of misses. */
         boolean follow;
+        /**
+         * 0.88.4: the server-moved pointer for shader packs (colour {@link ScreenShader#PACK_POINTER_RGB}), next to the shader
+         * pointer. Core's shader hides it; a shader pack that replaces Core's shader hides the nearly transparent shader
+         * pointer instead and draws this one at the click point. Null with {@link #follow} or without a pointer.
+         */
+        TextDisplay packPointer;
         /** 0.79.0: read the pointer at its unshaded (mirrored) position. */
         boolean mirrored;
         final ScreenPointerFlip flip = new ScreenPointerFlip();
@@ -1494,6 +1555,7 @@ public final class ScreenRuntime {
             this.anchorYaw = eye.getYaw();
             this.anchorPitch = Math.max(-60f, Math.min(60f, eye.getPitch()));
             this.layout = withBack(player, origin, spec.layout());
+            this.fit = viewFit(layout);
             this.holesAsked = holesWanted(player);
             this.look = backgroundFor(player, spec.backdrop());
             if (mode == ScreenSpec.Mode.PINNED && look.opacity() > 0 && !look.opaque()) near = ScreenBackground.SEE_THROUGH_NEAR;
@@ -1534,7 +1596,7 @@ public final class ScreenRuntime {
             // same tick, so the HUD does not flash between two screens
             if (mode == ScreenSpec.Mode.PINNED) {
                 boolean hidden = hud.hide(player, this);
-                pixelStep = ScreenProfiles.terminalPixelStep(core, player, hidden);
+                pixelStep = ScreenProfiles.terminalPixelStep(core, player, hidden) / fit;   // 0.88.4: on-screen pixels of the fitted panel
             }
             // 0.65.0: the click box is spawned at once, not with the visuals two ticks later. When this screen replaces
             // another one, the old box goes and the new one comes in the same tick, so the mouse button that is still
@@ -1574,6 +1636,7 @@ public final class ScreenRuntime {
                 follow = ask(pointerFollows, player);
                 mirrored = !follow && ask(pointerMirrors, player);
                 pointer = spawnPointer();
+                packPointer = spawnPackPointer();
             }
             // 0.66.2: no draw() pass here: every widget is complete in its spawn, a second pass only wrote the same values
             built = true;
@@ -1666,6 +1729,7 @@ public final class ScreenRuntime {
             boolean pinned = mode == ScreenSpec.Mode.PINNED;
             double k = pinned ? 1.0 : FLOATING_DISTANCE;
             if (pinned) {
+                x *= fit; bottomY *= fit; scale *= fit;   // 0.88.4: drawn smaller when the panel is larger than the view
                 double[] o = ScreenGeometry.textOrigin(x, bottomY, scale, scale, widthPx, lines);
                 double f = ScreenGeometry.layerScale(o[0], o[1], PINNED_DISTANCE, layer, PINNED_DISTANCE * near, layerStep);
                 float s = (float) (scale * f);
@@ -1833,7 +1897,8 @@ public final class ScreenRuntime {
             d.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
             d.setTextOpacity((byte) Math.max(26, Math.min(255, opacity)));
             boolean pinned = mode == ScreenSpec.Mode.PINNED;
-            double k = pinned ? 1.0 : FLOATING_DISTANCE;
+            // 0.88.4: panel parts (layer >= 0) follow the view fit; the backdrop (layer -1) keeps its size
+            double k = pinned ? (layer >= 0 ? fit : 1.0) : FLOATING_DISTANCE;
             float sx = (float) (width / GLYPH * k), sy = (float) (height / GLYPH * k);
             float y = (float) ((cy - height / 2) * k - sy * PIXEL);
             // A bitmap glyph advances one pixel more than it draws (9 vs 8 px), so the centred line puts the 8 px glyph half a
@@ -1885,8 +1950,36 @@ public final class ScreenRuntime {
             d.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
             Component glyph = Component.text(ScreenShader.POINTER).font(Key.key(ScreenShader.FONT)).color(TextColor.color(ScreenShader.MARKER_RGB));
             PlatformCompat.text(d, glyph);
+            // 0.88.4: nearly transparent: Core's shader draws it opaque, a shader pack that replaces it does not draw it
+            // (there it stood world-fixed, mirrored to the click point); the pack pointer stands in for it
+            if (packPointerWanted()) d.setTextOpacity(ScreenShader.POINTER_OPACITY);
             float s = (float) (0.12 * near);
             d.setTransformation(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(s, s, s), new Quaternionf()));
+        }
+
+        /** 0.88.4: the server-moved pointer for shader packs is used (not with {@link #follow}, not mirrored). */
+        private boolean packPointerWanted() {
+            return mode == ScreenSpec.Mode.PINNED && !follow && !mirrored && ask(pointerPackPointer, player);
+        }
+
+        /** 0.88.4: after a pointer choice changed: the pack pointer comes or goes, the shader pointer's opacity with it. */
+        private void syncPackPointer() {
+            boolean wanted = packPointerWanted();
+            if (wanted == (packPointer != null)) return;
+            try {
+                if (wanted) packPointer = spawnPackPointer();
+                else { entities.remove(packPointer); packPointer = null; }
+                if (pointer != null) pointer.setTextOpacity(wanted ? ScreenShader.POINTER_OPACITY : (byte) -1);
+            } catch (RuntimeException | LinkageError gone) { }
+        }
+
+        /** 0.88.4: spawns {@link #packPointer} when wanted (after the shader pointer, so it is the topmost display too). */
+        private TextDisplay spawnPackPointer() {
+            if (!packPointerWanted()) return null;
+            return entities.text(player, panelLocation(), d -> {
+                placeFollowPointer(d);
+                PlatformCompat.text(d, Component.text(ScreenShader.POINTER).font(Key.key(ScreenShader.FONT)).color(TextColor.color(ScreenShader.PACK_POINTER_RGB)));
+            });
         }
 
         /** The shader pointer (world-fixed glyph) or, for {@link #follow}, the screen-fixed one the server moves. */
@@ -1910,9 +2003,11 @@ public final class ScreenRuntime {
         }
 
         private Transformation followTransform(double u, double v) {
-            float s = (float) (0.12 * near);
+            // 0.88.4: a little nearer than every panel layer (26.3 draws see-through text back to front), same place on screen
+            double k = near * 0.9;
+            float s = (float) (0.12 * k);
             return new Transformation(
-                    new Vector3f((float) ((u + ScreenGeometry.TIP_RIGHT) * near), (float) ((v + ScreenGeometry.TIP_UP) * near), (float) (-PINNED_DISTANCE * near)),
+                    new Vector3f((float) ((u * fit + ScreenGeometry.TIP_RIGHT) * k), (float) ((v * fit + ScreenGeometry.TIP_UP) * k), (float) (-PINNED_DISTANCE * k)),
                     new Quaternionf().rotateZ((float) Math.PI), new Vector3f(s, s, s), new Quaternionf());
         }
 
@@ -1922,9 +2017,10 @@ public final class ScreenRuntime {
          * duration 1 the pointer stayed where it was spawned).
          */
         private void moveFollowPointer() {
-            if (!follow || pointer == null) return;
+            TextDisplay moved = follow ? pointer : packPointer;
+            if (moved == null) return;
             try {
-                pointer.setTransformation(followTransform(lastU, lastV));
+                moved.setTransformation(followTransform(lastU, lastV));
             } catch (RuntimeException | LinkageError gone) { }
         }
 
@@ -1933,9 +2029,10 @@ public final class ScreenRuntime {
          * reading the better one? Mirrored (0.88.2): is the normal shader reading the better one again (pack gone)?
          */
         private void watchMirrored(ScreenWidget hit, float yaw, float pitch, Optional<double[]> real) {
-            if (!open || mode != ScreenSpec.Mode.PINNED || follow || pointer == null || real.isEmpty() || !ask(pointerDetects, player)) return;
-            var other = mirrored ? ScreenGeometry.pinnedPoint(anchorYaw, anchorPitch, yaw, pitch, PINNED_DISTANCE)
-                    : ScreenGeometry.unshadedPoint(anchorYaw, anchorPitch, yaw, pitch, PINNED_DISTANCE);
+            // 0.88.4: with the pack pointer the visible pointer is where clicks land in both pipelines: nothing to detect
+            if (!open || mode != ScreenSpec.Mode.PINNED || follow || pointer == null || packPointer != null || real.isEmpty() || !ask(pointerDetects, player)) return;
+            var other = unfit(mirrored ? ScreenGeometry.pinnedPoint(anchorYaw, anchorPitch, yaw, pitch, PINNED_DISTANCE)
+                    : ScreenGeometry.unshadedPoint(anchorYaw, anchorPitch, yaw, pitch, PINNED_DISTANCE));
             if (other.isEmpty() || !flip.click(layout, widgets.values(), real.get()[0], real.get()[1],
                     other.get()[0], other.get()[1], hit != null && hit.clickable() ? hit.id() : null)) return;
             // 0.79.0 (owner): keep the shader glyph and read it mirrored; the server-moved pointer stood still for him
@@ -1952,6 +2049,7 @@ public final class ScreenRuntime {
             flip.reset();
             if (now == mirrored) return;
             mirrored = now;
+            syncPackPointer();
             Location at = player.getLocation();
             hover(point(at.getYaw(), at.getPitch()));
         }
@@ -2055,7 +2153,8 @@ public final class ScreenRuntime {
             double tw = widget.width() / grid.columns(), th = widget.height() / grid.rows();
             List<byte[]> tiles = new java.util.ArrayList<>(grid.columns() * grid.rows());
             for (int ty = 0; ty < grid.rows(); ty++) for (int tx = 0; tx < grid.columns(); tx++) {
-                byte[] header = ScreenMapCodec.header(left + (tx + 0.5) * tw, top - (ty + 0.5) * th, tw / 2, th / 2);
+                double g = mode == ScreenSpec.Mode.PINNED ? fit : 1.0;   // 0.88.4: the view fit
+                byte[] header = ScreenMapCodec.header((left + (tx + 0.5) * tw) * g, (top - (ty + 0.5) * th) * g, tw / 2 * g, th / 2 * g);
                 tiles.add(ScreenMapCodec.tile(canvas, grid.pixelWidth(), tx, ty, header));
             }
             return tiles;
@@ -2165,6 +2264,8 @@ public final class ScreenRuntime {
             double bottom = layout.height() / 2 - (widget.v() + widget.height() / 2) - size / 2;
             float y = (float) (bottom * k - s * PIXEL);
             if (pinned) {
+                // 0.88.4: the view fit (size and place around the centre; k is 1 for PINNED)
+                s = (float) (s * fit); x *= fit; y = (float) (bottom * fit - s * PIXEL);
                 // a sprite glyph line is about 9 px wide (8 px + 1 advance)
                 double[] o = ScreenGeometry.textOrigin(x, y, s, s, 9, 1);
                 float f = (float) ScreenGeometry.layerScale(o[0], o[1], PINNED_DISTANCE, contentLayer(widget), PINNED_DISTANCE * near, layerStep);
@@ -2189,8 +2290,9 @@ public final class ScreenRuntime {
             boolean pinned = mode == ScreenSpec.Mode.PINNED;
             double k = pinned ? 1.0 : FLOATING_DISTANCE;
             if (pinned) k = near;   // dark room and see-through: nearer and smaller, so it looks the same
-            float s = (float) (Math.min(widget.width(), widget.height()) * k);
-            Vector3f translation = pinned ? new Vector3f((float) (x * k), (float) (y * k), (float) -(PINNED_DISTANCE - 0.01) * (float) k) : new Vector3f((float) (x * k), (float) (y * k), (float) Math.max(0.01, ScreenGeometry.floatingDepth(contentLayer(widget))));
+            double g = pinned ? fit : 1.0;   // 0.88.4: the view fit (not the depth)
+            float s = (float) (Math.min(widget.width(), widget.height()) * k * g);
+            Vector3f translation = pinned ? new Vector3f((float) (x * k * g), (float) (y * k * g), (float) -(PINNED_DISTANCE - 0.01) * (float) k) : new Vector3f((float) (x * k), (float) (y * k), (float) Math.max(0.01, ScreenGeometry.floatingDepth(contentLayer(widget))));
             d.setTransformation(new Transformation(translation, new Quaternionf(), new Vector3f(s, s, s), new Quaternionf()));
         }
 
@@ -2270,10 +2372,25 @@ public final class ScreenRuntime {
 
         // -- input --
 
+        /** 0.88.4: a point in view units (distance 1) to panel units: the panel is drawn {@link #fit} times its size. */
+        private Optional<double[]> unfit(Optional<double[]> view) {
+            if (fit == 1.0) return view;
+            return view.map(p -> new double[] { p[0] / fit, p[1] / fit });
+        }
+
+        /** 0.88.4: {@link ScreenGeometry#viewFit} of a PINNED layout for this player's Display profile; 1 for FLOATING. */
+        private double viewFit(ScreenLayout l) {
+            if (mode != ScreenSpec.Mode.PINNED || l == null) return 1.0;
+            ScreenProfile view;
+            try { view = ScreenProfiles.load(player); } catch (RuntimeException | LinkageError noPrefs) { view = ScreenProfile.DEFAULT; }
+            return ScreenGeometry.viewFit(l.width() + PANEL_BORDER, l.height() + PANEL_BORDER, view.viewWidth(), view.viewHeight(),
+                    view.viewHeight() / ScreenProfile.DEFAULT.viewHeight());
+        }
+
         Optional<double[]> point(float yaw, float pitch) {
-            if (mode == ScreenSpec.Mode.PINNED) return mirrored
+            if (mode == ScreenSpec.Mode.PINNED) return unfit(mirrored
                     ? ScreenGeometry.unshadedPoint(anchorYaw, anchorPitch, yaw, pitch, PINNED_DISTANCE)
-                    : ScreenGeometry.pinnedPoint(anchorYaw, anchorPitch, yaw, pitch, PINNED_DISTANCE);
+                    : ScreenGeometry.pinnedPoint(anchorYaw, anchorPitch, yaw, pitch, PINNED_DISTANCE));
             return ScreenGeometry.floatingPoint(anchorYaw, anchorPitch, yaw, pitch, FLOATING_DISTANCE)
                     .map(p -> new double[] { p[0] / FLOATING_DISTANCE, p[1] / FLOATING_DISTANCE });
         }
@@ -2392,6 +2509,7 @@ public final class ScreenRuntime {
             all.add(background);
             all.add(backdrop);
             all.add(pointer);
+            all.add(packPointer);
             all.add(interaction);
             all.add(mount);
             return all;
@@ -2589,9 +2707,10 @@ public final class ScreenRuntime {
             widgets.clear();
             flip.reset();
             layout = next;
+            fit = viewFit(next);
             mapPixels.keySet().removeIf(id -> next.widgets().stream().noneMatch(w -> w.id().equals(id) && w.kind() == ScreenWidget.Kind.MAP));
             indexWidgets(next);
-            if (mode == ScreenSpec.Mode.PINNED) pixelStep = ScreenProfiles.terminalPixelStep(core, player, hud.holds(player));
+            if (mode == ScreenSpec.Mode.PINNED) pixelStep = ScreenProfiles.terminalPixelStep(core, player, hud.holds(player)) / fit;   // 0.88.4: on-screen pixels of the fitted panel
             hovered = null;
             if (built) {
                 boolean hadHoles = holes;
@@ -2605,6 +2724,10 @@ public final class ScreenRuntime {
                 if (pointer != null) {
                     old.add(pointer);
                     pointer = spawnPointer();
+                }
+                if (packPointer != null) {
+                    old.add(packPointer);
+                    packPointer = spawnPackPointer();
                 }
             }
             for (Entity e : old) entities.remove(e);
@@ -2623,10 +2746,12 @@ public final class ScreenRuntime {
             var oldLayers = new HashMap<>(layerOf);
             double oldLayerStep = layerStep;
             layout = next;
+            double oldFit = fit;
+            fit = viewFit(next);
             flip.reset();
             widgets.clear();
             indexWidgets(next);
-            if (mode == ScreenSpec.Mode.PINNED) pixelStep = ScreenProfiles.terminalPixelStep(core, player, hud.holds(player));
+            if (mode == ScreenSpec.Mode.PINNED) pixelStep = ScreenProfiles.terminalPixelStep(core, player, hud.holds(player)) / fit;   // 0.88.4: on-screen pixels of the fitted panel
             mapPixels.keySet().removeIf(id -> !widgets.containsKey(id)
                     || !java.util.Objects.equals(previous.get(id).mapGrid(), widgets.get(id).mapGrid()));
             if (!built) return;
@@ -2637,7 +2762,9 @@ public final class ScreenRuntime {
                 syncParts(backgroundParts, holes ? backgroundPieces() : List.of(), this::placePiece);
                 if (holes != hadHoles && backdrop != null) placeBackdrop(backdrop);
             }
-            boolean styleChanged = terminal != oldTerminal || hub != oldHub || equipmentSidebar != oldSidebar || pixelStep != oldStep;
+            boolean fitChanged = fit != oldFit;
+            if (fitChanged && background != null && background.isValid() && !cutChanged) placeBackground(background);
+            boolean styleChanged = terminal != oldTerminal || hub != oldHub || equipmentSidebar != oldSidebar || pixelStep != oldStep || fitChanged;
             boolean geometryChanged = ScreenLayoutDiff.geometryChanged(previous.values(), widgets.values());
             if (geometryChanged) computeLayers();
             for (ScreenWidget old : previous.values()) {

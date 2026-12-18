@@ -1,3 +1,18 @@
+## 0.88.4 - 2026-12-18
+
+- Screen menus now look the same at every field of view. Set your field of view under Display (/screen settings) and every menu keeps the size it has at 70 on your screen. Before, at 30 the menus were magnified so far that the Display screen itself, the main menu, the demo and map screens and the wide plugin panels (Protect, Control, Quests, Rails and others) ran past the top and bottom edge, and at 110 they shrank to a small, hard to read box in the middle. Clicks land on the button you see, also with a shader pack (Shader setting).
+- Shader packs (Iris with Complementary and others): the mouse pointer in screen menus now stands where your click lands. Before, the shader pack showed the pointer mirrored (move right, it went left) and clicks hit a different button until you chose "Shader" under Display; the automatic switch did not notice it when both places were buttons. Core now adds a second pointer that only shader packs show, and the old pointer turns invisible under a shader pack. Without a shader pack nothing changes. Players who already use "Shader" keep it. `screens.pack-pointer: false` in config.yml turns the second pointer off.
+- A menu that is larger than your view even at 70 (a tall window or the largest Size) is drawn smaller so every button and footer stays visible.
+- For plugin authors: `Screens.profile(player)` now always reports a field of view of 70; size your layouts from it as before and Core scales pinned screens to the player's real field of view. The player's own settings, with his real field of view, are in the new `Screens.displaySettings(player)`.
+- Short captions are no longer cut to "Herba…" or "Ove…" on 1280x720 windows: a word that does not fit at the usual size is shown whole in a slightly smaller font (never smaller than a clean pixel size). Long texts that cannot fit even then still end in "…" as before.
+- A row of buttons that is wider than its menu now continues on a second line instead of squeezing every button until the labels are cut (Rail network at 1280x720: "Re…" for Refresh, "Favorit…").
+- Right-aligned values that are longer than a few letters, such as "0 values changed" in the Plugin settings list, may now use the empty part of their row instead of being cut, without running into the name on the left.
+
+## 0.88.3 - 2026-12-18
+
+- The setup wizard now asks for your server's name first (`/vadmin setup`, Vystorm Core). It shows the current name; type a new one or leave it as it is. The name is saved as `branding.name` in Core's config.yml and players see it at once in chat prefixes such as [Vystorm] and in menu titles, no restart needed. Plain text, at most 32 characters; an empty field keeps the current name. "Recommended" asks this one question too and then shows the usual preview.
+- Setup files of all plugins: a text question can now set `max` as its longest answer in characters. Typed answers are saved on one line without spaces at the start or end.
+
 ## 0.88.2 - 2026-12-17
 
 - Fixed: when one screen menu opened another (a tile, Back or Search), both menus could show on top of each other for a moment. The old menu now turns invisible in the same frame in which the new one appears, and is removed right after. The black flash fixed in 0.88.1 stays away.

@@ -19,7 +19,7 @@ class CoreSetupQuestionsTest {
     void givenCoreSetup_whenRead_thenStatisticsAreNotAskedButMenusAre() throws Exception {
         List<String> ids = core().questions().stream().map(SetupDefinition.Question::id).toList();
         assertFalse(ids.contains("metrics"), ids.toString());
-        assertEquals(List.of("updates", "notify", "menu-style", "menu-item", "review", "pack-address"), ids);
+        assertEquals(List.of("server-name", "updates", "notify", "menu-style", "menu-item", "review", "pack-address"), ids);
     }
 
     @Test

@@ -1468,6 +1468,7 @@ setup-flow:
   question-title: "{name}: domanda {index} di {total}"
   next: "Avanti"
   invalid: "<red>Questo valore non è consentito qui."
+  too-long: "<red>È troppo lungo: al massimo {max} caratteri."
   keep: "Lascia così"
   preview-title: "{name}: anteprima"
   preview-text: "Questi valori cambieranno:"

@@ -435,6 +435,9 @@ screens:
   # field of view, background, the Shader setting for shader packs), with a link that opens Display. Shown once per
   # player, ever. false = no tip.
   first-hint: true
+  # Shader packs (Iris, OptiFine): a second mouse pointer that only shader packs show, at the point where clicks land.
+  # Without a shader pack it is never visible. false: the old pointer only (players then choose "Shader" under Display).
+  pack-pointer: true
   # 0.83.0: Vystorm look for the vanilla chat when a chat plugin asks for it (Vystorm Chat): the chat box and input
   # field as a Vystorm panel, channel bars and tab chips (pack module vystorm_chat). Players switch bars and chips off in
   # their personal settings. false = the module is never added and the chat stays vanilla.

@@ -109,8 +109,19 @@ public final class Screens {
 
     public Optional<ScreenSession> session(Player player) { return ScreenRuntime.get().session(player); }
 
-    /** The player's display settings ({@code /screen settings}); size your layouts from {@link ScreenProfile#viewWidth()}. */
-    public ScreenProfile profile(Player player) { return Vystorm.vystorm_core.screen.internal.ScreenProfiles.load(player); }
+    /**
+     * The player's display settings ({@code /screen settings}) for sizing layouts: size them from {@link ScreenProfile#viewWidth()}.
+     * Since 0.88.4 the field of view is always the 70 degrees layouts are made for; Core scales a pinned screen to the
+     * player's real field of view when it is drawn, so a menu looks the same at 30 or 110 degrees and never runs out of the
+     * view. Aspect ratio and size are the player's own.
+     */
+    public ScreenProfile profile(Player player) {
+        ScreenProfile own = Vystorm.vystorm_core.screen.internal.ScreenProfiles.load(player);
+        return own == null ? null : own.withFov(ScreenProfile.DEFAULT.fov());
+    }
+
+    /** The player's display settings as he set them, with his real field of view (since 0.88.4; for settings screens). */
+    public ScreenProfile displaySettings(Player player) { return Vystorm.vystorm_core.screen.internal.ScreenProfiles.load(player); }
 
     /** Stores new display settings for the player. */
     public void saveProfile(Player player, ScreenProfile profile) { Vystorm.vystorm_core.screen.internal.ScreenProfiles.save(player, profile); }

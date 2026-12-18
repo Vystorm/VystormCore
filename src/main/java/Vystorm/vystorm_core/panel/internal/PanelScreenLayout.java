@@ -582,6 +582,13 @@ final class PanelScreenLayout {
         List<List<PanelNode>> lines = new ArrayList<>();
         List<PanelNode> line = new ArrayList<>();
         double used = 0;
+        // 0.88.4 (GUI matrix): a row of buttons that is wider than the panel wraps instead of squeezing every button until
+        // its label is cut (Rails at 1280x720: "Re…" for Refresh, "Favorit…"). Other rows keep their single line.
+        if (!wrap && items.size() > 1 && items.stream().allMatch(c -> c instanceof PanelNode.Button && pref(c) >= 0)) {
+            double total = gap * (items.size() - 1);
+            for (PanelNode c : items) total += pref(c);
+            wrap = total > w;
+        }
         for (PanelNode c : items) {
             double p = pref(c);
             double need = (p < 0 ? 0.25 * m.s() : p) + (line.isEmpty() ? 0 : gap);

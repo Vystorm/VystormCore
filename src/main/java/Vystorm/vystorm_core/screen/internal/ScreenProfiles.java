@@ -22,6 +22,28 @@ public final class ScreenProfiles {
                 PlayerPrefs.number(core, player, SCALE, d.scale()));
     }
 
+    /**
+     * 0.88.4: the profile layouts are sized for: the player's aspect ratio and size at the 70 degrees field of view of
+     * {@link ScreenProfile#DEFAULT}. The runtime scales PINNED screens to the real field of view (ScreenGeometry.viewFit).
+     */
+    public static ScreenProfile layout(Player player) {
+        return load(player).withFov(ScreenProfile.DEFAULT.fov());
+    }
+
+    /** 0.88.4: {@link #terminalPixelStep} at the layout field of view (70): the pixel step layouts measure text with. */
+    public static double layoutPixelStep(Plugin core, Player player, boolean hudHidden) {
+        return ScreenProfile.DEFAULT.screenViewHeight(hudHidden) / pixelHeight(core, player) / ScreenRuntime.PIXEL;
+    }
+
+    private static double pixelHeight(Plugin core, Player player) {
+        double height = 504;
+        if (player.getPersistentDataContainer() != null) {
+            double stored = PlayerPrefs.number(core, player, "screen.pixel-height", height);
+            if (Double.isFinite(stored) && stored >= 100) height = stored;
+        }
+        return height;
+    }
+
     // Older profiles only store an aspect ratio. Use the small-window reference until a resolution is supplied.
     public static double terminalPixelStep(Plugin core, Player player, boolean hudHidden) {
         ScreenProfile profile = ScreenProfile.DEFAULT;

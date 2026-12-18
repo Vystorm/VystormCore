@@ -63,7 +63,7 @@ public final class ScreenDemo {
         Double aspect = Vystorm.vystorm_core.screen.ScreenProfile.parseResolution(resolution);
         if (aspect == null) { lang.send(player, "screen.settings.custom-bad"); return; }
         ScreenProfiles.rememberResolution(player, resolution);
-        var next = screens.profile(player).withAspect(aspect);
+        var next = screens.displaySettings(player).withAspect(aspect);
         screens.saveProfile(player, next);
         lang.send(player, "screen.settings.saved", "aspect", ScreenSettings.aspectText(next.aspect()));
     }

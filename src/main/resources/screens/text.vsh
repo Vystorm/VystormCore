@@ -133,6 +133,13 @@ void main() {
         vertexColor = vec4(1.0);
     }
 #endif
+    // Vystorm Screens shader-pack pointer (Vystorm Core 0.88.4): the server moves a second pointer glyph in #FEFEFD for
+    // clients whose shader pack replaces this shader (there the #FEFEFE glyph is drawn nearly transparent and is hidden).
+    // With this shader it is not drawn at all: all its corners go to one point outside the view. World text only (a
+    // perspective projection; GUI text is drawn with an orthographic one), checked at run time in every version.
+    if (ProjMat[2][3] != 0.0 && all(equal(ivec3(round(Color.rgb * 255.0)), ivec3(254, 254, 253)))) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    }
 
 #if !defined(IS_GUI) && !defined(IS_SEE_THROUGH)
     // Vystorm Screens map tile (Vystorm Core 0.59.0): header words 1..4 are the tile centre and half size in panel

@@ -21,6 +21,13 @@ public final class ScreenShader {
     /** Text colour that marks the pointer glyph; the shader compares exactly against (254, 1, 254). */
     public static final int MARKER_RGB = 0xFEFEFE;
     public static final String POINTER = "\uE000";
+    /**
+     * 0.88.4: text colour of the second pointer glyph that the server moves for shader packs; Core's shader never draws
+     * it, a shader pack that replaces Core's shader draws it where clicks land.
+     */
+    public static final int PACK_POINTER_RGB = 0xFEFEFD;
+    /** 0.88.4: text opacity of the shader pointer: below the vanilla alpha cut, so a shader pack hides it; Core's shader draws it opaque. */
+    public static final byte POINTER_OPACITY = 16;
     /** A solid 8x8 px block (white, tinted by the text colour), stretched for panel backgrounds and the backdrop. */
     public static final String SOLID = "\uE001";
     public static final String FONT = "vystorm_screens:screen";

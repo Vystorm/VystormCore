@@ -264,7 +264,7 @@ final class PanelScreens {
         Player player = state.session.player;
         ScreenProfile profile = Screens.of(core).profile(player);
         var lang = Localization.get().core();
-        double pixelStep = ScreenProfiles.terminalPixelStep(core, player, ScreenRuntime.hideHudEnabled());
+        double pixelStep = ScreenProfiles.layoutPixelStep(core, player, ScreenRuntime.hideHudEnabled());
         PanelScreenLayout.Metrics metrics = PanelScreenLayout.metrics(state.session.model.root(), profile.viewWidth(),
                 profile.viewHeight(), profile.scale(), pixelStep);
         PanelScreenLayout.Texts texts = new PanelScreenLayout.Texts() {

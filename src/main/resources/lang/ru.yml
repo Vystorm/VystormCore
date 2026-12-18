@@ -1467,6 +1467,7 @@ setup-flow:
   question-title: "{name}: вопрос {index} из {total}"
   next: "Далее"
   invalid: "<red>Такое значение здесь недопустимо."
+  too-long: "<red>Слишком длинно: не больше {max} символов."
   keep: "Оставить"
   preview-title: "{name}: предпросмотр"
   preview-text: "Изменятся эти значения:"

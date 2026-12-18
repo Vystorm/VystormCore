@@ -217,7 +217,12 @@ public final class FirstRunSetup implements Listener {
             buttons.add(new DialogButton(lang().component(p, "setup-flow.features-choose"), (v, r) -> choose(v, plugin, d, current(plugin, gameplay))));
             buttons.add(new DialogButton(lang().component(p, "setup-flow.features-none"), (v, r) -> features(v, plugin, d, java.util.Set.of())));
         } else {
-            buttons.add(new DialogButton(lang().component(p, "setup-flow.recommended"), (v, r) -> preview(v, plugin, d, Map.of(), recommended(d), 0)));
+            buttons.add(new DialogButton(lang().component(p, "setup-flow.recommended"), (v, r) -> {
+                // 0.88.3: Core's server name has no recommendation, so "Recommended" asks it before the preview
+                List<SetupDefinition.Question> first = askedAnyway(plugin, d);
+                if (first.isEmpty()) preview(v, plugin, d, Map.of(), recommended(d), 0);
+                else question(v, plugin, new SetupDefinition(d.intro(), first, d.gameplay(), d.title()), 0, new LinkedHashMap<>(), false, d.changes(recommended(d)));
+            }));
             buttons.add(new DialogButton(lang().component(p, "setup-flow.questions"), (v, r) -> question(v, plugin, d, 0, new LinkedHashMap<>(), false, Map.of())));
         }
         buttons.addAll(Arrays.asList(
@@ -282,6 +287,17 @@ public final class FirstRunSetup implements Listener {
         show(p, plugin, lang().component(p, "setup-flow.features-title", "plugin", plugin.getName(), "name", name(plugin, p)), body, List.of(), buttons, 1);
     }
 
+    /** Core's setup question for {@code branding.name} (0.88.3). */
+    static final String SERVER_NAME = "server-name";
+    /** Questions the "Recommended" path still asks: Core's server name, nothing for other plugins. @since 0.88.3 */
+    private static List<SetupDefinition.Question> askedAnyway(Plugin plugin, SetupDefinition d) {
+        return askedAnyway(core != null && plugin.getName().equals(core.getName()), d);
+    }
+    static List<SetupDefinition.Question> askedAnyway(boolean coreSetup, SetupDefinition d) {
+        if (!coreSetup) return List.of();
+        return d.questions().stream().filter(q -> SERVER_NAME.equals(q.id())).toList();
+    }
+
     private static Map<String, String> recommended(SetupDefinition d) {
         Map<String, String> answers = new LinkedHashMap<>();
         for (var q : d.questions()) if (q.recommended() != null) answers.put(q.id(), q.recommended());
@@ -307,10 +323,22 @@ public final class FirstRunSetup implements Listener {
         } else {
             Object current = ConfigEditor.service().value(plugin, q.target().file(), q.target().path());
             String shown = current instanceof Number n ? ConfigEditorService.plainNumber(n.doubleValue()) : current == null ? "" : String.valueOf(current);
-            inputs.add(DialogInput.text("value", Component.text(SetupDefinition.text(q.text(), language))).initial(answers.getOrDefault(q.id(), shown)).maxLength(256).build());
+            boolean typedText = q.type() == SetupDefinition.Type.TEXT;
+            int limit = typedText ? q.maxLength() : SetupDefinition.TEXT_LIMIT;
+            String initial = answers.getOrDefault(q.id(), shown);
+            if (initial.length() > limit) initial = initial.substring(0, limit);
+            inputs.add(DialogInput.text("value", Component.text(SetupDefinition.text(q.text(), language))).initial(initial).maxLength(limit).build());
             buttons.add(new DialogButton(lang().component(p, "setup-flow.next"), (v, r) -> {
                 String text = r.getText("value");
                 if (q.type() == SetupDefinition.Type.NUMBER && q.number(text) == null) { lang().send(v, "setup-flow.invalid"); question(v, plugin, d, index, answers, editing, base); return; }
+                if (typedText) {
+                    // 0.88.3: one trimmed line within the question's max; an empty field keeps the current value
+                    String line = q.typed(text);
+                    if (line == null) { lang().send(v, "setup-flow.too-long", "max", q.maxLength()); question(v, plugin, d, index, answers, editing, base); return; }
+                    if (line.isEmpty()) answers.remove(q.id()); else answers.put(q.id(), line);
+                    question(v, plugin, d, editing ? d.questions().size() : index + 1, answers, editing, base);
+                    return;
+                }
                 answers.put(q.id(), text);
                 question(v, plugin, d, editing ? d.questions().size() : index + 1, answers, editing, base);
             }));

@@ -56,6 +56,31 @@ public final class ScreenGeometry {
         return Optional.of(new double[] { u, v });
     }
 
+    /** Share of the view a PINNED panel that is shrunk or grown may take at most (0.88.4, {@link #viewFit}). */
+    static final double VIEW_FIT_MARGIN = 0.96;
+
+    /**
+     * 0.88.4: factor by which a PINNED panel of {@code width} x {@code height} panel units (border included) is drawn for a
+     * view of {@code viewWidth} x {@code viewHeight} units (the player's Display profile, without the spectator widening,
+     * which only makes the view larger). Layouts are made for a 70 degree view; {@code grow} is the player's view
+     * height over the view height at 70 degrees, so the panel takes the same share of the screen at any field of view
+     * (smaller in panel units at 30, larger at 110). It is never larger than the view (a panel too large even at 70 is
+     * shrunk to fit). Never below 0.2.
+     */
+    public static double viewFit(double width, double height, double viewWidth, double viewHeight, double grow) {
+        if (!(width > 0) || !(height > 0) || !(viewWidth > 0) || !(viewHeight > 0)) return 1.0;
+        double room = Math.min(VIEW_FIT_MARGIN * viewWidth / width, VIEW_FIT_MARGIN * viewHeight / height);
+        if (!Double.isFinite(room)) return 1.0;
+        // the panel keeps the share of the screen it has at 70 degrees (grow) unless it would leave the view (room)
+        double k = Math.min(room, Double.isFinite(grow) && grow > 0 ? grow : 1.0);
+        return Math.max(0.2, k);
+    }
+
+    /** {@link #viewFit(double, double, double, double, double)} without growing (shrinks only). */
+    public static double viewFit(double width, double height, double viewWidth, double viewHeight) {
+        return viewFit(width, height, viewWidth, viewHeight, 1.0);
+    }
+
     /** Where the arrow tip lies on the world-fixed pointer glyph (the shader's hotspot shift), in blocks right and up. */
     static final double TIP_RIGHT = 0.023, TIP_UP = -0.0164;
 
