@@ -18,6 +18,8 @@ import net.kyori.adventure.text.format.TextDecoration;
  */
 public final class InventoryScreenLayout {
     public static final int TEXT = 0xF2F2F2, MUTED = 0x9AA3B2, LINE = 0xFF343B47, TILE = 0x70252A33, TILE_LIT = 0xF03A4352, EMPTY = 0x30252A33;
+    /** 0.89.0: header and footer separators, a step above the panel slate. */
+    public static final int FRAME_LINE = 0xFF2A303A;
     public static final String CLOSE = "close", HINT = "hint", SLOT = "s";
     /** Button that shows the menu as the real chest (0.61.0), for moving items and shift-clicks. */
     public static final String CHEST = "chest";
@@ -221,14 +223,15 @@ public final class InventoryScreenLayout {
         for (int i = 0; i < n; i++)
             out.add(ScreenWidget.button(ids.get(i), w - g.margin() - (n - i) * g.buttonWidth() - (n - i - 1) * g.gap(), 0.025 * s, g.buttonWidth(), 0.06 * s,
                     labels.get(i)).withTextHeight(0.034 * s));
-        out.add(ScreenWidget.fill(HEAD_LINE, 0, g.head(), w, 0.004 * s, LINE));
+        // 0.89.0 (calmer look): a quieter line colour; the geometry stays (the screens editor keeps a copy of these numbers)
+        out.add(ScreenWidget.fill(HEAD_LINE, 0, g.head(), w, 0.004 * s, FRAME_LINE));
         return out;
     }
 
     /** The line above the hint and the hint label. */
     public static List<ScreenWidget> footer(Grid g, Component idleHint) {
         double s = g.scale();
-        return List.of(ScreenWidget.fill(FOOT_LINE, 0, g.height() - g.foot(), g.width(), 0.004 * s, LINE),
+        return List.of(ScreenWidget.fill(FOOT_LINE, 0, g.height() - g.foot(), g.width(), 0.004 * s, FRAME_LINE),
                 ScreenWidget.label(HINT, g.margin(), g.height() - g.foot() + 0.016 * s, g.width() - 2 * g.margin(), 0.034 * s, idleHint).withAlign(ScreenWidget.Align.START));
     }
 

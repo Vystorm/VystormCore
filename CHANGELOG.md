@@ -1,3 +1,13 @@
+## 0.89.0 - 2026-12-20
+
+- Screen menus look calmer and simpler; every button stays where it was. The lines under the title and above the footer are quieter; in plugin menus they are also thinner and end at the margins instead of running across the whole menu. Table rows have one colour instead of alternating stripes, and headings in settings lists sit on a faint band instead of a solid bar. Red danger buttons (such as "Thaw everything") rest in a dark red and turn full red only under the pointer.
+- Main menu: hovering a tile turns it a lighter grey instead of solid gold (gold stays for chosen tabs and rows) and the section headings (General, Character, Economy ...) are grey and a little smaller.
+- Name/value lists in plugin menus (such as the world overview of Worlds) keep the name column wide enough for its longest name and never narrower than about nine letters, so short names elsewhere in the list can no longer squeeze a name like "Generator" to "Generat…" on small windows.
+- Settings lists no longer repeat themselves: a description that only says the setting's name again, or a section note that repeats the heading or a setting's name, is left out (the Settings screen showed "Receive trade chat" three times for one switch). Buttons in such lists drop chat-style brackets: "[Not now]" now reads "Not now".
+- Plugin settings list (/vadmin features, /vadmin config): only plugins with changed values show a count; the others show nothing instead of "0 values changed". The chest menu says "All defaults" for them.
+- Features screen (/vadmin features): once you pick a plugin, the other plugin buttons fold away and only the chosen one stays at the top; the feature list moves up and shows far more rows (it uses the freed room, sized to your Display settings). Click the chosen plugin to bring all plugin buttons back and pick another. With "All" the screen looks as before.
+- Features screen of one plugin: the counter next to the search field is now short ("41/706") and no longer cut to "41 of 7...".
+
 ## 0.88.4 - 2026-12-18
 
 - Screen menus now look the same at every field of view. Set your field of view under Display (/screen settings) and every menu keeps the size it has at 70 on your screen. Before, at 30 the menus were magnified so far that the Display screen itself, the main menu, the demo and map screens and the wide plugin panels (Protect, Control, Quests, Rails and others) ran past the top and bottom edge, and at 110 they shrank to a small, hard to read box in the middle. Clicks land on the button you see, also with a shader pack (Shader setting).

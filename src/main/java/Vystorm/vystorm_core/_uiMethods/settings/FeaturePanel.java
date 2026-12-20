@@ -8,6 +8,7 @@ import Vystorm.vystorm_core.panel.PanelSpec;
 import Vystorm.vystorm_core.panel.Panels;
 import Vystorm.vystorm_core.panel.Result;
 import Vystorm.vystorm_core.panel.Ui;
+import Vystorm.vystorm_core.screen.ScreenProfile;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -132,19 +133,27 @@ final class FeaturePanel {
         plugins.value(chosen < 0 ? "all" : "p" + chosen).onChange((a, value) -> {
             int i = value.startsWith("p") ? parse(value.substring(1)) : -1;
             a.session().put("plugin", i >= 0 && i < names.size() ? names.get(i) : ALL);
+            a.session().put("chips", false);
             a.refresh();
             return Result.ok();
         });
-        Ui.Box bar = Ui.row().bar().gap(6).children(
-                Ui.text(plain(p, "features.panel.plugin")).style(Ui.TextStyle.MUTED).nowrap().width(40),
-                plugins.grow(3),
+        // 0.89.0 (owner 2026-12-19): with one plugin chosen only its chip stays and the list takes the room of the others;
+        // a click on that chip brings every chip back
+        boolean folded = folded(chosen, session.get("chips"));
+        Ui.Element<?> pick = folded
+                ? Ui.button("plugin-chosen").label(names.get(chosen)).primary()
+                        .onClick(a -> { a.session().put("chips", true); a.refresh(); return Result.ok(); })
+                : plugins.grow(3);
+        Ui.Box bar = Ui.row().bar().gap(6).children(Ui.text(plain(p, "features.panel.plugin")).style(Ui.TextStyle.MUTED).nowrap().width(40), pick);
+        if (folded) bar.child(Ui.spacer(1).grow(3));   // search, counter and switch stay at the right
+        bar.children(
                 Ui.input("search", "").value(f.search()).placeholder(plain(p, "features.panel.search-hint")).maxLength(32).width(150)
                         .search((a, value) -> { a.session().put("search", value == null ? "" : value); a.refresh(); return Result.ok(); }),
                 Ui.text(plain(p, "features.panel.count", "shown", shown.size(), "all", all.size())).style(Ui.TextStyle.MUTED).nowrap().width(52),
                 Ui.toggle("off-only", plain(p, "features.panel.off-only")).asSwitch().value(f.offOnly())
                         .onChange((a, value) -> { a.session().put("offOnly", value); a.refresh(); return Result.ok(); }));
 
-        Ui.Box list = Ui.col().id("features").gap(2).scrollY(LIST_PX);
+        Ui.Box list = Ui.col().id("features").gap(2).scrollY(folded ? foldedListPx(service, p) : LIST_PX);
         if (shown.isEmpty()) list.child(Ui.text(plain(p, "features.panel.none")).style(Ui.TextStyle.MUTED));
         for (int i = 0; i < shown.size(); i++) list.child(row(p, service, shown.get(i), i, sel != null && sel.key().equals(shown.get(i).key()), label));
         Ui.Box detail = Ui.col().gap(2).card();
@@ -162,6 +171,33 @@ final class FeaturePanel {
         }
         panel.footerNote(last(p, service));
         return panel;
+    }
+
+    /** True when one plugin is chosen and its chips were not opened again ({@code chips} = the session flag). */
+    static boolean folded(int chosen, Object chips) { return chosen >= 0 && !Boolean.TRUE.equals(chips); }
+
+    /**
+     * 0.89.0: height in panel pixels of the feature list while the plugin chips are folded: what is left of the player's
+     * screen panel (86 % of the view) after the header with subtitle, the one-line bar, the card padding, the footer
+     * with the Config editor button and the gaps; at least 80, at most 360.
+     */
+    static int foldedListPx(ScreenProfile profile) {
+        double units = 0.86 * profile.viewHeight() / profile.scale()   // panel height in units of scale 1
+                - 0.1 - 0.034                                         // header and subtitle
+                - 0.062 - 0.012                                       // bar line and its gap
+                - 0.04                                                // card padding
+                - 0.065 - 0.062 - 0.012                               // footer hint, footer button row, gap
+                - 0.012 * 2 - 0.03;                                   // body gaps and a safety margin
+        return (int) Math.max(80, Math.min(360, Math.floor(units / 0.0042)));
+    }
+
+    private static int foldedListPx(ConfigEditorService service, Player p) {
+        ScreenProfile profile = ScreenProfile.DEFAULT;
+        try {
+            Plugin core = service.corePlugin();
+            if (core != null) profile = Vystorm.vystorm_core.screen.Screens.of(core).profile(p);
+        } catch (RuntimeException | LinkageError none) { /* no screens (tests, old servers): the default profile */ }
+        return foldedListPx(profile == null ? ScreenProfile.DEFAULT : profile);
     }
 
     private static int parse(String s) { try { return Integer.parseInt(s); } catch (NumberFormatException bad) { return -1; } }

@@ -184,8 +184,21 @@ public final class ScreenRuntime {
         return !plain.isEmpty() && plain.length() <= SHORT_VALUE_CHARS && plain.indexOf('\n') < 0;
     }
 
+    /** Side padding of a start/end-aligned label: 5% of its box, at most {@link #LABEL_PAD_MAX} on each side. */
+    static final double LABEL_PAD_SHARE = 0.05, LABEL_PAD_MAX = 0.02;
+
     private static double padOf(ScreenWidget w) {
-        return w.align() == ScreenWidget.Align.CENTER ? 0 : Math.min(0.02, w.width() * 0.05);
+        return w.align() == ScreenWidget.Align.CENTER ? 0 : Math.min(LABEL_PAD_MAX, w.width() * LABEL_PAD_SHARE);
+    }
+
+    /**
+     * 0.89.0: the smallest box width in which a start-aligned label shows a text of natural width {@code textWidth}
+     * whole, padding on both sides included (the inverse of {@link #padOf}). Layouts that size a column to its text
+     * (the key column of a key/value block) use this, so the padding never eats the last letters.
+     */
+    public static double startLabelBox(double textWidth) {
+        if (textWidth <= 0) return 0;
+        return Math.min(textWidth / (1 - 2 * LABEL_PAD_SHARE), textWidth + 2 * LABEL_PAD_MAX);
     }
 
     /** Width of the widest line of a text, in text pixels (padding and bold included). */

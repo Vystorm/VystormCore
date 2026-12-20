@@ -126,6 +126,10 @@ public final class MenuScreen {
 
     /** Fill of a tile box. */
     public static final int TILE_FILL = 0x50252A33;
+    /** 0.89.0 (calmer look): a hovered tile turns a lighter slate instead of solid gold; gold stays for chosen things. */
+    public static final int TILE_LIT = 0xF0434D5E;
+    /** 0.89.0: section headings in the muted grey, so the tiles carry the page. */
+    public static final int HEADING = 0x9AA3B2;
     /** Widget ids of the frame: title label, footer label and the three header buttons. */
     public static final String TITLE = "title", FOOTER = "footer", DISPLAY = "display", SEARCH = "search", CLOSE = "close";
 
@@ -157,7 +161,7 @@ public final class MenuScreen {
     public static List<ScreenWidget> tile(String id, String iconId, double u, double v, double width, double height, double iconSize, double iconV,
                                           String caption, Object icon, double labelHeight) {
         return List.of(
-                ScreenWidget.button(id, u, v, width, height, Component.text(shorten(caption))).withTextHeight(labelHeight).withFill(TILE_FILL),
+                ScreenWidget.button(id, u, v, width, height, Component.text(shorten(caption))).withTextHeight(labelHeight).withFill(TILE_FILL).withHighlight(TILE_LIT),
                 ScreenWidget.icon(iconId, u + (width - iconSize) / 2, iconV, iconSize, iconSize, icon));
     }
 
@@ -171,7 +175,7 @@ public final class MenuScreen {
         for (int r = offset; r < offset + shown; r++) {
             Row row = rows.get(r);
             if (row.title() != null) {
-                widgets.add(ScreenWidget.label("h" + r, MARGIN, v + 0.01 * s, w - 2 * MARGIN, 0.05 * s, row.title()));
+                widgets.add(ScreenWidget.label("h" + r, MARGIN, v + 0.015 * s, w - 2 * MARGIN, 0.04 * s, row.title().colorIfAbsent(net.kyori.adventure.text.format.TextColor.color(HEADING))));
             } else {
                 for (int c = 0; c < row.entries().size(); c++) {
                     MenuEntryView entry = row.entries().get(c);

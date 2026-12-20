@@ -146,4 +146,17 @@ class ScreenListLayoutTest {
         assertTrue(ScreenListLayout.window(rows, max - 1, W, height, Z).to() <= rows.size());
         assertEquals(0, ScreenListLayout.maxOffset(rows(1, 2), W, height, Z), "a short list does not scroll");
     }
+
+    @Test
+    void givenDescriptionThatRepeatsTheName_whenPlaced_thenOnlyTheNameIsShown() {
+        ScreenListLayout.Row row = ScreenListLayout.Row.entry("r", null, Component.text("Receive trade chat"), Component.text("ON"),
+                Component.text("Receive trade chat."), true);
+        assertNull(row.description(), "same words, case and punctuation aside");
+        ScreenListLayout.Placed placed = ScreenListLayout.place(row, 0, 0, W, Z);
+        assertTrue(placed.widgets().stream().noneMatch(w -> w.id().equals("r.d0")));
+        assertEquals(Z.minRow() + Z.gap(), placed.height(), 1e-9, "a one-line row");
+        ScreenListLayout.Row other = ScreenListLayout.Row.entry("o", null, Component.text("Language"), null,
+                Component.text("\"Automatic\" follows your Minecraft language."), true);
+        assertNotNull(other.description(), "a real description stays");
+    }
 }

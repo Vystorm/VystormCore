@@ -131,4 +131,42 @@ class FeaturePanelTest {
         assertNotNull(PanelTesting.find(doc, "editor"), "the config editor stays one click away");
         assertTrue(doc.getAsJsonObject("root").has("footerNote"));
     }
+
+    @Test
+    void givenOnePluginChosen_whenRendered_thenOnlyItsChipStaysAndItsClickBringsTheChipsBack() throws Exception {
+        ConfigEditorService service = service();
+        Player p = admin();
+        Map<String, Object> store = new HashMap<>();
+        PanelSession session = new PanelSession() {
+            @Override public int id() { return 1; }
+            @SuppressWarnings("unchecked") @Override public <T> T get(String key) { return (T) store.get(key); }
+            @Override public void put(String key, Object value) { store.put(key, value); }
+            @Override public void remove(String key) { store.remove(key); }
+        };
+        PanelContext ctx = new PanelContext() {
+            @Override public Player player() { return p; }
+            @Override public String arg() { return "Example"; }
+            @Override public String text(String key, Object... placeholders) { return key; }
+            @Override public Component component(String key, Object... placeholders) { return Component.text(key); }
+            @Override public PanelSession session() { return session; }
+        };
+        JsonObject folded = PanelTesting.render("vystorm_core:features", FeaturePanel.render(ctx, service), p);
+        assertNotNull(PanelTesting.find(folded, "plugin-chosen"), "the chosen plugin as one chip");
+        assertNull(PanelTesting.find(folded, "plugin"), "the other chips are gone");
+        store.put("chips", true);   // what a click on the chosen chip stores
+        JsonObject open = PanelTesting.render("vystorm_core:features", FeaturePanel.render(ctx, service), p);
+        assertNotNull(PanelTesting.find(open, "plugin"), "every chip is back");
+        assertNull(PanelTesting.find(open, "plugin-chosen"));
+    }
+
+    @Test
+    void givenProfiles_whenTheChipsAreFolded_thenTheListGetsTheFreedRoom() {
+        assertTrue(FeaturePanel.folded(0, null));
+        assertFalse(FeaturePanel.folded(0, true), "chips opened again");
+        assertFalse(FeaturePanel.folded(-1, null), "All: the chips stay");
+        int normal = FeaturePanel.foldedListPx(Vystorm.vystorm_core.screen.ScreenProfile.DEFAULT);
+        assertTrue(normal >= 170, "clearly more than the old 128 px at the default size: " + normal);
+        int big = FeaturePanel.foldedListPx(new Vystorm.vystorm_core.screen.ScreenProfile(16.0 / 9, 70, 1.6));
+        assertTrue(big >= 80 && big < normal, "the largest Size keeps a smaller list that still fits: " + big);
+    }
 }

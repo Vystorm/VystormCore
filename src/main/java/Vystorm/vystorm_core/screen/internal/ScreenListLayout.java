@@ -15,7 +15,8 @@ import net.kyori.adventure.text.format.TextColor;
  */
 public final class ScreenListLayout {
     public static final int TEXT = 0xF2F2F2, MUTED = 0x9AA3B2, GOLD = 0xE3B04B, OK = 0x6FCF7F, BAD = 0xE06C6C;
-    public static final int ROW = 0x70252A33, ROW_LIT = 0xF03A4352, HEAD = 0xC0303A48, LINE = 0xFF343B47;
+    /** 0.89.0 (calmer look): headings sit on a faint band with a thin line instead of a solid bar. */
+    public static final int ROW = 0x70252A33, ROW_LIT = 0xF03A4352, HEAD = 0x50303A48, LINE = 0xFF2C323C;
     public static final int NAME_LINES = 2, DESCRIPTION_LINES = 2;
     private static final String ELLIPSIS = "…";
 
@@ -30,7 +31,8 @@ public final class ScreenListLayout {
         public Row {
             name = name == null ? Component.empty() : name;
             value = empty(value) ? null : value;
-            description = empty(description) ? null : description;
+            // 0.89.0: a description that only repeats the name ("Receive trade chat" under "Receive trade chat") is left out
+            description = empty(description) || same(description, name) ? null : description;
         }
 
         public static Row heading(String id, Component name, Component value, boolean clickable) {
@@ -242,6 +244,22 @@ public final class ScreenListLayout {
     static String plain(Component c) { return c == null ? "" : net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(c); }
 
     private static boolean empty(Component c) { return c == null || plain(c).isBlank(); }
+
+    /** 0.89.0: the plain text of {@code c} ("" for null), for panel code outside this package. */
+    public static String plainText(Component c) { return plain(c); }
+
+    /** 0.89.0: the first colour in {@code c}, else the list's normal text colour. */
+    public static TextColor firstColor(Component c) { return color(c, TEXT); }
+
+    /** 0.89.0: true when two texts say the same, ignoring case, spaces and punctuation ("Language" = "language."). */
+    public static boolean same(Component a, Component b) {
+        String x = key(plain(a)), y = key(plain(b));
+        return !x.isEmpty() && x.equals(y);
+    }
+
+    private static String key(String text) {
+        return text == null ? "" : text.toLowerCase(java.util.Locale.ROOT).replaceAll("[\\p{Punct}\\s…–—·]+", "");
+    }
 
     /** The first colour in {@code c} (own or first child's), else {@code fallback}. */
     static TextColor color(Component c, int fallback) {

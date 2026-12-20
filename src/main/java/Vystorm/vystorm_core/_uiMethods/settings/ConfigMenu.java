@@ -66,8 +66,9 @@ final class ConfigMenu implements Listener {
             String name = state.owner.getName();
             List<Component> lore = new ArrayList<>();
             int changed = service.categories(state).stream().flatMap(c -> c.root().all().stream().map(path -> service.option(state, c.file(), path))).mapToInt(o -> o.changed() ? 1 : 0).sum();
-            Component changedText = lang().component(p, "config-menu.plugin-lore", "changed", changed);
-            lore.add(changedText);
+            // 0.89.0 (simpler list): only plugins with changed values show a count on the screen row; the chest lore says "All defaults"
+            Component changedText = changed > 0 ? lang().component(p, "config-menu.plugin-lore", "changed", changed) : null;
+            lore.add(changedText != null ? changedText : lang().component(p, "config-menu.plugin-lore-none"));
             boolean pending = FirstRunSetup.pending(name);
             if (pending) lore.add(lang().component(p, "config-menu.setup-open"));
             entries.add(new Entry(item(Material.BOOK, Component.text(name), lore, false), (v, r) -> plugin(v, state, 0),

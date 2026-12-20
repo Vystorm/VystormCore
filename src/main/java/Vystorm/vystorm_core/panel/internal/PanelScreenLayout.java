@@ -44,6 +44,8 @@ import org.bukkit.Material;
 final class PanelScreenLayout {
     static final int TEXT = 0xF2F2F2, MUTED = 0x9AA3B2, GOLD = 0xE3B04B, INK = 0x252A33, OK = 0x6FCF7F, WARN = 0xE8A33D, BAD = 0xE06C6C;
     static final int RAISE = 0xD0252A33, RAISE_SOFT = 0x70252A33, LINE = 0xFF343B47, ROW_LIT = 0xF03A4352, CARD = 0x40303A48;
+    /** 0.89.0 (calmer look): header and footer separators, a step above the panel slate. */
+    static final int FRAME_LINE = 0xFF2A303A;
     static final String HINT = "hint", CLOSE = "close";
     /** 0.76.0 (panel-map): GUI pixels of one map tile on a panel screen (a 2 x 2 map is about 40 % of a 16:9 view high). */
     static final int MAP_TILE_PX = 64;
@@ -379,7 +381,8 @@ final class PanelScreenLayout {
         }
         out.add(new ScreenWidget(closeId, ScreenWidget.Kind.BUTTON, w - margin - closeW, 0.025 * m.s(), closeW, 0.06 * m.s(), closeLabel, true).withTextHeight(m.small()));
         acts.put(closeId, back ? look.back() : new Act.Close());
-        out.add(ScreenWidget.fill(id(), 0, head, w, 0.004 * m.s(), LINE));
+        // 0.89.0 (calmer look): a thin line inside the margins instead of an edge-to-edge bar
+        out.add(ScreenWidget.fill(id(), margin, head, w - 2 * margin, 0.003 * m.s(), FRAME_LINE));
 
         // body, clipped to its window
         double top = head + m.gap();
@@ -404,7 +407,7 @@ final class PanelScreenLayout {
 
         // footer
         double footTop = h - foot;
-        out.add(ScreenWidget.fill(id(), 0, footTop, w, 0.004 * m.s(), LINE));
+        out.add(ScreenWidget.fill(id(), margin, footTop, w - 2 * margin, 0.003 * m.s(), FRAME_LINE));
         for (ScreenWidget wd : footerWidgets) {
             out.add(moved(wd, wd.u(), footTop + m.gap() + wd.v()));
             Act a = acts.get(wd.id());
@@ -803,10 +806,25 @@ final class PanelScreenLayout {
         return mh;
     }
 
+    /** 0.89.0: the key column of a key/value block is never narrower than this text (about nine letters). */
+    static final String KV_KEY_MIN_TEXT = "000000000";
+
+    /**
+     * 0.89.0 (GUI matrix 480 px, Worlds "Generat…"): the key column holds the widest key WHOLE, label padding
+     * included, and never falls below the width of {@link #KV_KEY_MIN_TEXT}, so short keys elsewhere in the block
+     * cannot squeeze it to the last pixel. {@code gap} is the space kept before the value column.
+     */
+    static double kvKeyWidth(List<Double> keyTextWidths, double minTextWidth, double gap) {
+        double widest = minTextWidth;
+        for (double t : keyTextWidths) widest = Math.max(widest, t);
+        return ScreenRuntime.startLabelBox(widest) + gap;
+    }
+
     private double kv(PanelNode.Kv kv, double x, double y, double w) {
         double keyW = kv.keyWidth() > 0 ? kv.keyWidth() * m.px() : 0;
-        if (keyW <= 0) for (PanelNode.Kv.KvRow r : kv.rows()) keyW = Math.max(keyW, textW(r.key().plainText(), m.text()));
-        keyW = Math.min(w * 0.5, keyW + 0.03 * m.s());
+        if (keyW <= 0) keyW = kvKeyWidth(kv.rows().stream().map(r -> textW(r.key().plainText(), m.text())).toList(),
+                textW(KV_KEY_MIN_TEXT, m.text()), 0.03 * m.s());
+        keyW = Math.min(w * 0.5, keyW);
         boolean end = "end".equals(lookOf(kv));   // panel block: values right-aligned at the card edge
         double at = 0;
         for (PanelNode.Kv.KvRow r : kv.rows()) {
@@ -899,6 +917,7 @@ final class PanelScreenLayout {
         if (collapsed) return at;
         for (PanelNode c : sec.children()) {
             if (!c.common().visible()) continue;
+            if (repeats(c, sec)) continue;   // 0.89.0: a note that only repeats the heading or a setting's name
             boolean on = doc.effectivelyEnabled(c);
             String rid = c.id() == null ? id() : "list#" + c.id().replace('.', '|');
             ListEntry entry = listEntry(c, rid, on, form);
@@ -919,6 +938,39 @@ final class PanelScreenLayout {
             at += h;
         }
         return at;
+    }
+
+    /**
+     * 0.89.0 (simpler settings lists): true for a muted one-line text in a list section that says the same as the section
+     * title or as the name of a setting in it (the Settings screen showed "Receive trade chat" three times per entry).
+     */
+    static boolean repeats(PanelNode c, PanelNode.Section sec) {
+        if (!(c instanceof PanelNode.Text t) || t.style() != PanelNode.Text.TextStyle.MUTED || t.lines().size() != 1) return false;
+        Component line = DialogDowngrade.component(t.lines().getFirst());
+        if (!sec.title().isEmpty() && ScreenListLayout.same(line, DialogDowngrade.component(sec.title()))) return true;
+        for (PanelNode other : sec.children()) {
+            UiText name = switch (other) {
+                case PanelNode.Toggle x -> x.label();
+                case PanelNode.Slider x -> x.label();
+                case PanelNode.NumberField x -> x.label();
+                case PanelNode.Select x -> x.label();
+                case PanelNode.Input x -> x.label();
+                default -> null;
+            };
+            if (name != null && !name.isEmpty() && ScreenListLayout.same(line, DialogDowngrade.component(name))) return true;
+        }
+        return false;
+    }
+
+    /**
+     * 0.89.0 (simpler lists): a button caption written like a chat link, "[Not now]", is shown as "Not now" in a list row;
+     * the row itself already reads as a button. The first colour of the caption is kept (list rows draw plain text).
+     */
+    static Component unbracketed(Component label) {
+        String plain = ScreenListLayout.plainText(label).strip();
+        if (plain.length() < 3 || plain.charAt(0) != '[' || plain.charAt(plain.length() - 1) != ']' || plain.indexOf(']') != plain.length() - 1) return label;
+        String inner = plain.substring(1, plain.length() - 1).strip();
+        return inner.isEmpty() ? label : Component.text(inner).color(ScreenListLayout.firstColor(label));
     }
 
     private record ListEntry(ScreenListLayout.Row row, Act act, String help, Component tip) {}
@@ -970,7 +1022,7 @@ final class PanelScreenLayout {
                     case PanelNode.Button.Navigate nav -> new Act.Navigate(nav.panel(), nav.arg());
                     case PanelNode.Button.Web web -> new Act.Web(web.link().module(), web.link().page());
                 };
-                Component label = DialogDowngrade.component(b.label().isEmpty() ? UiText.plain(b.id() == null ? "?" : b.id()) : b.label());
+                Component label = unbracketed(DialogDowngrade.component(b.label().isEmpty() ? UiText.plain(b.id() == null ? "?" : b.id()) : b.label()));
                 Component desc = firstTip(b.common().tooltip());
                 yield new ListEntry(new ScreenListLayout.Row(rid, false, material(b.icon()), label, Component.text("›").color(TextColor.color(GOLD)), desc, on),
                         act, null, allTips(b.common().tooltip(), desc));
@@ -1070,7 +1122,8 @@ final class PanelScreenLayout {
         for (PanelNode.Table.Row r : t.rows()) {
             keys = new WidgetKeys(tableKeys.path + "@" + r.key());
             boolean picked = r.key().equals(selected);
-            int fill = index++ % 2 == 0 ? RAISE_SOFT : 0x40252A33;
+            int fill = RAISE_SOFT;   // 0.89.0: one row colour (no zebra stripes); rows are told apart by their small gap
+            index++;
             String rowId = id();
             if (selectable) {
                 add(new ScreenWidget(rowId, ScreenWidget.Kind.BUTTON, x, y + at, w, rowH - 0.004 * m.s(), "", on).withFill(picked ? RAISE : fill).withHighlight(ROW_LIT));
@@ -1389,7 +1442,8 @@ final class PanelScreenLayout {
                 .withTextHeight(m.small());
         widget = switch (b.style()) {
             case PRIMARY -> widget.withFill(0xF0E3B04B).withHighlight(0xF0F2C66A).withText(mat == null ? label.colorIfAbsent(TextColor.color(INK)) : Component.empty());
-            case DANGER -> widget.withFill(0xE0A33B3B).withHighlight(0xF0C24A4A);
+            // 0.89.0 (calmer look): a dark red tint at rest, the full red only under the pointer
+            case DANGER -> widget.withFill(0xE0472A2E).withHighlight(0xF0A33B3B);
             case GHOST -> widget.withFill(ScreenWidget.FILL_NONE).withHighlight(ROW_LIT);
             default -> mat == null ? widget : widget.withHighlight(ROW_LIT);
         };
