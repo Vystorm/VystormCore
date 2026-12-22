@@ -64,6 +64,31 @@ class ConfigMenuModelTest {
         assertFalse(StructureOps.isStructure(List.of()));
         assertFalse(StructureOps.isStructure(List.of("a")));
     }
+    @Test void fileHeadingsAreNoDescriptionAndAdvancedOnesStartTheTechnicalPart() throws Exception {
+        var schema = new org.bukkit.configuration.file.YamlConfiguration();
+        schema.options().parseComments(true);
+        schema.loadFromString("""
+                # File header
+
+                # ---------- Buttons ----------
+                # The buttons.
+                buttons:
+                  size: 1
+                # ---------- ADVANCED: Storage ----------
+                # Where data is kept.
+                storage:
+                  type: auto
+                """);
+        assertEquals("The buttons.", ConfigEditorService.comment(schema, "buttons"));
+        assertEquals("Where data is kept.", ConfigEditorService.comment(schema, "storage"));
+        var plugin = org.mockito.Mockito.mock(org.bukkit.plugin.Plugin.class);
+        var state = new ConfigEditorService.PluginState(plugin);
+        state.files.put("config.yml", new ConfigEditorService.FileBinding(plugin, "config.yml", schema, null));
+        var service = new ConfigEditorService(() -> plugin, () -> null, () -> null, null);
+        assertFalse(service.advancedStart(state, "config.yml", "buttons"));
+        assertTrue(service.advancedStart(state, "config.yml", "storage"));
+        assertFalse(service.advancedStart(state, "other.yml", "storage"));
+    }
     @Test void onlyPlainSettingsFilesAreAutoRegistered() {
         assertTrue(ConfigEditorService.editableDefault("config.yml"));
         assertTrue(ConfigEditorService.editableDefault("spawns.yml"));

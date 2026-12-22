@@ -89,7 +89,13 @@ final class ConfigMenu implements Listener {
         List<Entry> entries = new ArrayList<>();
         Runnable refresh = () -> plugin(p, state, page);
         String name = state.owner.getName();
+        String advancedFile = null;
         for (var category : service.categories(state)) {
+            if (!category.file().equals(advancedFile) && service.advancedStart(state, category.file(), category.top())) {
+                advancedFile = category.file(); // one divider per file, above its first technical section
+                Component divider = lang().component(p, "config-menu.advanced"), hint = lang().component(p, "config-menu.advanced-hint");
+                entries.add(new Entry(item(Material.REPEATER, divider, List.of(hint), false), (v, r) -> refresh.run(), new Row(true, divider, hint, null)));
+            }
             String title = shortTitle(category.title(), name);
             List<Component> lore = new ArrayList<>(description(category.description()));
             int changed = (int) category.root().all().stream().map(path -> service.option(state, category.file(), path)).filter(ConfigEditorService.OptionView::changed).count();

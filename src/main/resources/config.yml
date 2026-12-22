@@ -39,6 +39,7 @@ review-reminder:
   # asking for a SpigotMC review. Every plugin asks once; several at the same time come as a single message from Core.
   # The switch applies at once (since 0.65.0).
   enabled: false
+  # Days a plugin must be installed before the message.
   after-days: 7
 
 update-check:
@@ -46,7 +47,9 @@ update-check:
   # Vystorm plugin is current. Admins (vystorm_core.admin) see newer versions on join and with /vadmin updates.
   # The switch applies at once (since 0.65.0).
   enabled: true
+  # Hours between two checks.
   interval-hours: 6
+  # Tell admins about newer versions when they join.
   notify-on-join: true
   # More plugins to check: plugin name: SpigotMC resource id
   extra: {}
@@ -139,11 +142,14 @@ web:
   embedded:
     # 127.0.0.1 = only reachable locally / via reverse proxy on the same machine (recommended).
     bind: 127.0.0.1
+    # Port of the web server. It must be free and different from the game port.
     port: 8190
     # IPs or CIDR ranges of reverse proxies whose X-Forwarded-For / X-Forwarded-Proto are trusted, e.g. [127.0.0.1].
     # Requests from other addresses never influence the client IP.
     trusted-proxies: []
+    # Open connections at the same time, in total and per IP address.
     max-connections: 256
+    # Open connections of one IP address.
     max-connections-per-ip: 32
   gateway:
     # Tunnel endpoint of the gateway. wss:// is required; ws:// only to localhost or with allow-insecure.
@@ -169,7 +175,9 @@ web:
   limits:
     # Largest request body (API); routes can set a lower limit.
     max-body-bytes: 65536
+    # Largest request head in bytes, and how many header lines it may have.
     max-header-bytes: 16384
+    # Most header lines in one request.
     max-headers: 64
     # The request head (and body) must arrive within this time (slowloris protection).
     header-timeout-seconds: 10
@@ -181,6 +189,7 @@ web:
     handler-timeout-seconds: 10
     # Maximum wait for the server thread inside a handler (request.sync).
     sync-timeout-seconds: 5
+    # Requests worked on at the same time.
     max-concurrent-handlers: 32
   rate-limits:
     # Requests per minute per client IP (pages, assets and API together).
@@ -197,6 +206,7 @@ web:
     max-event-bytes: 16384
     # Open live connections per player (tabs + overlay) and in total.
     max-per-player: 5
+    # Open live connections of all players together.
     max-connections: 2000
   client:
     # Channel vystorm:web for the optional Vystorm client mod (Fabric/NeoForge, repo Vystorm/vystorm-client): shows the
@@ -224,8 +234,11 @@ web:
       patch-interval-ticks: 5
       # Messages per second and player (burst), at most per-tick per tick; more wait in a queue of queue-limit.
       messages-per-second: 30
+      # Messages a player may get at once after a quiet moment.
       burst: 100
+      # Most messages to one player in one tick.
       per-tick: 32
+      # Messages that wait for one player at most.
       queue-limit: 384
     panels:
       # Channel vystorm:panel: native screens ("panels") of the Vystorm client mod (0.8.0+) instead of chest/dialog
@@ -240,11 +253,14 @@ web:
       chunks-per-tick: 8
       # Actions per player: rate per second and burst (each element at most 10 per second).
       actions-per-second: 20
+      # Clicks one player may make at once after a quiet moment.
       action-burst: 40
   audit:
     # plugins/vystorm_core/web/audit.log: logins, logouts, revocations and every changing API call.
     enabled: true
+    # A new file starts when the log is bigger than this (megabytes).
     max-file-mb: 5
+    # How many old log files are kept.
     files: 5
 
 hub:

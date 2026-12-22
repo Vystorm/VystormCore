@@ -1,3 +1,8 @@
+## 0.89.1 - 2026-12-22
+
+- Config editor (/vadmin config): common settings come first and an "Advanced" line marks where the technical part of a plugin's settings begins. Descriptions no longer show the divider lines of the config file and may be a little longer.
+- Core's config.yml explains the settings that had no comment yet.
+
 ## 0.89.0 - 2026-12-20
 
 - Screen menus look calmer and simpler; every button stays where it was. The lines under the title and above the footer are quieter; in plugin menus they are also thinner and end at the margins instead of running across the whole menu. Table rows have one colour instead of alternating stripes, and headings in settings lists sit on a faint band instead of a solid bar. Red danger buttons (such as "Thaw everything") rest in a dark red and turn full red only under the pointer.

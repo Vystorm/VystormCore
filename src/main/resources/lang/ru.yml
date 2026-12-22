@@ -1410,6 +1410,8 @@ trace:
   source-hover: "<gray>Отправлено плагином <gold>{plugin}"
   filter: "<yellow>Трассировка {player} теперь показывает только: <white>{kinds}</white>. <gray>Без фильтра — всё; <white>off</white> выключает."
 config-menu:
+  advanced: "<gold>Дополнительно"
+  advanced-hint: "<gray>Работает как есть. Меняйте, только если знаете зачем."
   overview-title: "Настройки плагинов"
   plugin-title: "Настройки: {plugin}"
   plugin-lore: "<gray>Изменено значений: {changed}"

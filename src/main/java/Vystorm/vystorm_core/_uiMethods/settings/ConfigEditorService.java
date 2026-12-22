@@ -39,7 +39,11 @@ final class ConfigEditorService {
     static final String MAIN_FILE = "config.yml";
     private static final int PER_PAGE = 16;
     private static final int MAX_SLIDER_STEPS = 1000;
-    private static final int MAX_DESCRIPTION = 180;
+    private static final int MAX_DESCRIPTION = 240;
+    /** A comment line that only draws a heading in the file, e.g. {@code ---------- Buttons ----------}. */
+    private static final Pattern FILE_HEADING = Pattern.compile("^#?\\s*[-=#*]{4,}.*[-=#*]{4,}\\s*$");
+    /** The heading that starts the technical part of a file: {@code ---------- ADVANCED: Storage ----------}. */
+    private static final Pattern ADVANCED_HEADING = Pattern.compile("^#?\\s*-{4,}\\s*ADVANCED\\b.*-{4,}\\s*$", Pattern.CASE_INSENSITIVE);
     private static final Set<String> SECRET_NAMES = Set.of("password", "passwort", "secret", "token", "api-key", "apikey",
             "key", "jdbc", "url", "username", "user", "host", "pass", "pwd", "uri", "dsn", "jdbc-url", "webhook",
             "private-key", "access-key", "secret-key", "connection-string");
@@ -549,6 +553,13 @@ final class ConfigEditorService {
                 out.add(new Category(binding.file, group.getKey(), title(state.owner, binding.file, group.getKey(), null), comment(binding.schema, group.getKey()), ConfigTree.build(group.getKey(), paths)));
             }
         return out;
+    }
+    /** Whether the default file starts its technical part at this top-level key (an {@code ADVANCED} heading above it). */
+    boolean advancedStart(PluginState state, String file, String top) {
+        FileBinding binding = state.files.get(file);
+        if (binding == null || top.isEmpty()) return false;
+        try { return binding.schema.getComments(top).stream().anyMatch(c -> c != null && ADVANCED_HEADING.matcher(c).matches()); }
+        catch (RuntimeException | LinkageError unsupported) { return false; }
     }
     String comment(PluginState state, String file, String path) { FileBinding b = state.files.get(file); return b == null ? null : comment(b.schema, path); }
 
@@ -1282,7 +1293,7 @@ final class ConfigEditorService {
         if (path == null || path.isEmpty()) return "";
         List<String> lines = new ArrayList<>();
         try {
-            for (String c : schema.getComments(path)) if (c != null && !c.isBlank()) lines.add(c.trim());
+            for (String c : schema.getComments(path)) if (c != null && !c.isBlank() && !FILE_HEADING.matcher(c).matches()) lines.add(c.trim());
             for (String c : schema.getInlineComments(path)) if (c != null && !c.isBlank()) lines.add(c.trim());
         } catch (RuntimeException | LinkageError ignored) { return ""; }
         String joined = String.join(" ", lines).replaceAll("[-=#*]{4,}", "").replaceAll("\\s+", " ").trim();

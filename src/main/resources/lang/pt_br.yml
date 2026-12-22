@@ -1407,6 +1407,8 @@ trace:
   source-hover: "<gray>Enviado por <gold>{plugin}"
   filter: "<yellow>O rastreamento de {player} agora mostra só: <white>{kinds}</white>. <gray>Sem filtro mostra tudo; <white>off</white> para."
 config-menu:
+  advanced: "<gold>Avançado"
+  advanced-hint: "<gray>Funciona como está. Mude só se souber por quê."
   overview-title: "Configurações de plugins"
   plugin-title: "Configurações: {plugin}"
   plugin-lore: "<gray>{changed} valores alterados"

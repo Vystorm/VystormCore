@@ -1405,6 +1405,8 @@ trace:
   source-hover: "<gray>Sent by <gold>{plugin}"
   filter: "<yellow>Trace for {player} now only shows: <white>{kinds}</white>. <gray>Without a filter it shows everything; <white>off</white> stops it."
 config-menu:
+  advanced: "<gold>Advanced"
+  advanced-hint: "<gray>Works as it is. Change only if you know why."
   overview-title: "Plugin settings"
   plugin-title: "Settings: {plugin}"
   plugin-lore: "<gray>{changed} values changed"

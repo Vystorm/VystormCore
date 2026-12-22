@@ -1403,6 +1403,8 @@ trace:
   source-hover: "<gray>发送者 <gold>{plugin}"
   filter: "<yellow>{player} 的追踪现在只显示：<white>{kinds}</white>。<gray>不加过滤则显示全部；<white>off</white> 关闭追踪。"
 config-menu:
+  advanced: "<gold>高级"
+  advanced-hint: "<gray>保持默认即可。确定原因后再修改。"
   overview-title: "插件设置"
   plugin-title: "设置：{plugin}"
   plugin-lore: "<gray>已更改 {changed} 项"
