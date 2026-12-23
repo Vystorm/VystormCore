@@ -52,12 +52,30 @@ public final class ScreenShader {
      */
     public static final String OVERLAY_26_4 = "vystorm_26_4";
 
+    /** Overlay of 26.2 clients (resource formats 88 to 96): the HTML-screen fragment shader. @since 0.90.0 */
+    public static final String OVERLAY_26_2 = "vystorm_26_2";
+
+    /** Core's text.fsh with the 244 sorted map colours of {@code TileFormats} written into its constant table. */
+    static String htmlFragment() {
+        String shader = new String(resource("screens/text.fsh"), StandardCharsets.UTF_8);
+        StringBuilder table = new StringBuilder();
+        for (int i = 0; i < Vystorm.vystorm_core.screen.html.internal.TileFormats.TABLE_SIZE; i++) {
+            if (i > 0) table.append(", ");
+            table.append(Vystorm.vystorm_core.screen.html.internal.TileFormats.sortedRgb(i));
+        }
+        if (!shader.contains("/*VYSTORM_SORTED_RGB*/")) throw new IllegalStateException("text.fsh without colour table marker");
+        return shader.replace("/*VYSTORM_SORTED_RGB*/", table);
+    }
+
     public static Map<String, byte[]> packFiles() {
         Map<String, byte[]> files = new LinkedHashMap<>();
         String text = new String(resource("screens/text.vsh"), StandardCharsets.UTF_8);
         files.put("assets/minecraft/shaders/core/text.vsh", text.getBytes(StandardCharsets.UTF_8));
         files.put(OVERLAY_26_3 + "/assets/minecraft/shaders/core/text.vsh", textFor263(text).getBytes(StandardCharsets.UTF_8));
         files.put(OVERLAY_26_4 + "/assets/minecraft/shaders/core/text.vsh", textFor264(text).getBytes(StandardCharsets.UTF_8));
+        // 0.90.0: HTML screens. The fragment shader that turns palette/truecolor tiles into true colours, for 26.2
+        // clients only (its own overlay); 26.3 and 26.4 keep their vanilla text.fsh and get plain map colours.
+        files.put(OVERLAY_26_2 + "/assets/minecraft/shaders/core/text.fsh", htmlFragment().getBytes(StandardCharsets.UTF_8));
         files.put("assets/vystorm_screens/textures/pointer.png", resource("screens/pointer.png"));
         files.put("assets/vystorm_screens/textures/solid.png", resource("screens/solid.png"));
         String font = "{\"providers\":["

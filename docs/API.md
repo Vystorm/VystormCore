@@ -852,7 +852,7 @@ language references such as `lang.ref("rankings.mined.label")`), `.order(Order.D
 | `DURATION_TICKS` | `0:01.000` for 20 ticks | Ticks as a time, like `DURATION_MILLIS` |
 | `DISTANCE_BLOCKS` | `850 m`, `1.25 km` / `1,25 km` | Kilometres from 1000 blocks |
 
-Separators follow the viewer's language: `de`, `it`, `pt_br` write `1.234,50`, `fr` and `ru` `1 234,50`, `en` and
+Separators follow the viewer's language: `de`, `es`, `it`, `pt_br` write `1.234,50`, `fr` and `ru` `1 234,50`, `en` and
 `zh_cn` `1,234.50`. `Format.format(value, language)` writes a value the same way for consumers that format themselves.
 
 **`RankingSource`**: `List<Row> top(int n)` (required; usually a lambda), optional `OptionalDouble value(UUID)` and
@@ -2184,6 +2184,7 @@ Capability names are strings in `CoreApi.Capability` (use the constants, e.g. `C
 | `ONBOARDING` | `onboarding` | 0.26.5 | `_uiMethods.tutorial.CoreOnboarding.markFeature` |
 | `ROUTINE_MESSAGES` | `routine-messages` | 0.26.5 | `_uiMethods.notifications.RoutineMessages.send` |
 | `SCREEN_BRIDGE` | `screen-bridge` | 0.87.0 | `screen.MenuBridge`, `api.gui().screens().bridge(plugin, bridge)`: chest menus of plugins without Core as Vystorm Screens (see "Menus of other plugins") |
+| `MENU_ADDONS` | `menu-addons` | 0.90.0 | Core's menu bridge (`menu-bridge` in config.yml, `/vadmin menubridge`) and the menu add-ons: `screen.menus.ChestAdapter`, `CommandMenu`, `CommandAction`, `MenuSource` through `api.gui().screens().chestAdapter(..)`, `commandMenu(..)`, `reloadMenuAddon(..)` (see "Menu bridge and menu add-ons") |
 | `PLAYER_HANDOFF` | `player-handoff` | 0.88.0 | `CoreApi.handoff()` / `api.database().handoff()` (`handoff.PlayerHandoff`: sections, lock with fencing epoch, load before join, save on autosave/switch/quit, offline read/edit), `api.database().storageMode(type)` (`database.StorageMode` for `storage.type: auto`), proxy switch signal (see section 11) |
 | `REGION_SCHEDULING` | `region-scheduling` | 0.88.0 | `TaskGroup` region, entity and async kinds, Folia's schedulers on Folia; `console(..)`, `command(..)`; `api.tasks().regionThreaded()`, `owns(..)`, `supports(ServerFeature)`, `unsupported(..)`; `api.compat().platform().teleport(..)`; `api.particle().repeat(owner, at, ..)` (see docs/FOLIA.md) |
 | `ASSISTANT` | `assistant` | 0.88.0 | `api.assistant()`: actions, knowledge and context for an assistant plugin, the permission and confirm gate, the audit log; `ConfigEditor.find/set`, `ResourcePacks.resend` (see "Assistant") |
@@ -2194,6 +2195,8 @@ Capability names are strings in `CoreApi.Capability` (use the constants, e.g. `C
 | `SCREEN_POINTER` | `screen-pointer` | 0.72.0 | `ScreenSession.trackPointer`, `ScreenInput.Pointer` (at most one per tick) |
 | `SCREEN_PRESS` | `screen-press` | 0.72.0 | `ScreenSession.trackPress`, `ScreenInput.Press` (right button down and up) |
 | `MAP_PALETTE` | `map-palette` | 0.72.0 | `api.gui().screens().mapColors()` = `screen.MapColors` (map colour table, nearest colour, picker order) |
+| `SCREEN_HTML` | `screen-html` | 0.90.0 | `api.gui().screens().openHtml(plugin, player, HtmlScreen)` → `screen.HtmlScreenHandle`; `screen.HtmlScreen`, `screen.HtmlAction` (section 18.13a) |
+| `WEB_SITES` | `web-sites` | 0.90.0 | `api.web().sites()` = `web.WebSitesInterface`: `list`, `get`, `handoverUrl(player, id)`, `open(player, id)`, `addClaims(plugin, fn)`; `web.WebSite`, `web.WebSiteOpenEvent` (section 14.10) |
 | `MIGRATION_PREVIEWS` | `migration-previews` | 0.26.5 | `storage.MigrationPreviews.register`, `storage.MigrationPreviews.run` |
 | `REWARD_POUCH` | `reward-pouch` | 0.32.0 | `item.RewardPouch` |
 | `ITEM_ANVIL` | `item-anvil` | 0.40.1 | `item.ItemServices.prepareAnvil`, `item.ItemServices.commitAnvil` |
@@ -2534,6 +2537,7 @@ Since **0.50.0**, Core and the active Vystorm plugins also bundle French (`fr`),
 (`pt_br`), Italian (`it`) and Russian (`ru`), including translated tutorials where available.
 Select them with `/language fr`, `/language pt_br`, `/language it`, `/language ru`, or use `/language auto`
 to follow the Minecraft client. Regional locales use the existing fallback chain, including `pt_pt → pt_br`.
+Spanish (`es`, `/language es`) is bundled the same way; `es_es`, `es_mx` and other regional Spanish clients get it.
 
 **Files.** `src/main/resources/lang/en.yml` (required, final fallback), `lang/de.yml`, `lang/zh_cn.yml`, any
 `lang/<code>.yml`. Codes are Minecraft locale codes in lower case (`de`, `fr`, `zh_cn`, `zh_tw`, `pt_br`): a client
@@ -3732,6 +3736,52 @@ build a server actually serves (gateway `uiDir` → `web.ui-dir` → bundled bui
 [TECHNICAL.md](TECHNICAL.md#which-web-ui-is-served); `/web status` shows it.
 
 ---
+
+### 14.10 Website handover (0.90.0, `WEB_SITES`)
+
+A server admin connects their own website once with `/vadmin sites add <id> <https-url> [name]`; Core shows a secret
+key once, which the admin puts into the website. From then on a player who opens the site through Core lands there
+already known: the link carries a one-time, encrypted handover with the player's UUID, name, the sending server and
+extra fields ("claims"). No linking step, no codes. Players use `/site <id>`; plugins open it from anywhere.
+Website side: `website-sdk/` in Core's repository (Node.js and PHP libraries, examples, README). Protocol details and
+limits: `WEB_SECURITY.md`, "Website-Übergabe v1".
+
+```java
+if (CoreApi.has("web-sites")) {
+    var sites = core.web().sites();
+    // extra fields for every handover while this plugin is enabled (all claims together: 1024 bytes as JSON)
+    sites.addClaims(plugin, (player, site) -> Map.of("guild", guilds.nameOf(player)));
+
+    // a panel button that opens the shop (section 18)
+    Ui.button("shop").icon(Ui.item(Material.EMERALD)).tooltip("Open the shop")
+            .onClick(a -> sites.open(a.player(), "shop") ? Result.ok() : Result.error("The shop is not connected."));
+}
+```
+
+- `open(player, id)` sends a clickable chat link (Minecraft asks once whether to open it) and returns false when the
+  site is unknown, the player may not use it, a listener cancelled it or sealing failed (Core tells the player then).
+  `handoverUrl(player, id)` gives the link itself (`Optional`), for your own button or book. Call both on the player's
+  thread. Never log the link: it signs the player in for two minutes.
+- `WebSiteOpenEvent` (synchronous, player's thread, cancellable) fires before sealing; put fields into
+  `event.claims()`. Contributors from `addClaims` run after the event; one that throws is logged and skipped.
+- Permissions: `vystorm.site.use` (default true); `vystorm.site.<id>` set to false hides one site from a player.
+- `server` in the handover is `player-handoff.server-id`, else the network name, else empty, so a website behind
+  several servers can tell them apart; all servers with the same site entry produce tokens the website accepts.
+- Post-quantum: on Java 24+ and with an ML-KEM-768 key the website registered (`/vadmin sites kem <id> <key>`), the
+  token adds an ML-KEM key exchange (mode `q`); otherwise AES-256-GCM with the secret-derived key (mode `h`). The
+  online exchange (`POST /core/sites/exchange`) signs its answer with ML-DSA-65 on Java 24+.
+- Website commands (0.90.0): `POST /core/sites/command` with `{"site","time","id","command","player","values","auth"}`,
+  `auth = base64url(HMAC-SHA256(secret, "POST\n/core/sites/command\n" + site + "\n" + time + "\n" + id + "\n" + command +
+  "\n" + player + "\n" + values))`, `values` = `key=value` pairs sorted by key, joined with `&`. Only templates the
+  admin released (`/vadmin sites commands <site> add <name> <command with {player}, {uuid}, {value}>`) run, as the
+  console; values are one word of `A-Za-z0-9_.:+-` without a leading sign; `{amount:1-64}` also limits a value to whole
+  numbers in that range; the first word (the command) can never be a placeholder. Answer 200
+  `{"status":"done"|"queued","id","mac"}` (an id that already ran in the last 30 days answers its first status again
+  and does not run) with
+  `mac = base64url(HMAC(secret, "vystorm-command-response\n" + site + "\n" + id + "\n" + status))`; 401 auth/time,
+  403 `commands-off`, 404 `unknown-command`, 409 `busy` (same id in progress) or `offline` (no queue), 422 `bad-value` or
+  `unknown-player`, 429 `too-many` (`web.sites.commands-per-minute`). Libraries: Node `runCommand({...})`, PHP
+  `VystormSite::runCommand(...)`.
 
 ## 15. Client mod: overlay and native HUD elements
 
@@ -5740,6 +5790,52 @@ Empty texts and labels are refused by the panel schema ("text missing"), and a p
 a screen: Core logs `[Panels] Rendering <id> failed` and opens the plugin's chest fallback. Use one space for a blank
 label and test every page with `PanelTesting.render`.
 
+### 18.13a HTML screens (0.90.0, `SCREEN_HTML`)
+
+Describe a screen as an HTML page with CSS; Core renders it on the screen's map canvas so it looks as in a browser.
+Links (`<a href>`), `<button>` and submit buttons call your handler; text fields, text areas, selects, checkboxes and
+radio buttons are handled by Core (a click opens a one-line prompt, a select cycles its options, a box toggles) and the
+form comes with every action as a browser would send it (boxes only when ticked). `HtmlScreenHandle` methods may be
+called from any thread; Core hands them to the player's thread.
+
+```java
+if (CoreApi.has("screen-html")) {
+    var screens = core.gui().screens();
+    HtmlScreen shop = HtmlScreen.fromResource("shop", plugin, "web/shop.html")   // or builder(id, htmlString)
+            .cssResource(plugin, "web/shop.css")
+            .value("coins", economy.balance(player))                          // {coins} in the page, HTML-escaped
+            .onAction((screen, action) -> {
+                if (action.elementId().equals("buy")) buy(player, action.form().get("qty"));
+                screen.update(Map.of("coins", economy.balance(player)));       // renders again, only changes are sent
+            })
+            .fallback(p -> openChestShop(p))                                   // cannot render: player gets this
+            .build();
+    HtmlScreenHandle handle = screens.openHtml(plugin, player, shop);
+}
+```
+
+- `{name}` is replaced by `value(name, …)` (escaped; Adventure components as plain text), `{lang:namespace:key}` by the
+  viewer's language. Unknown `{…}` stay as written.
+- No JavaScript runs. Nothing is loaded from the network: images, stylesheets (`<link>`, `@import`) and other assets
+  come from `data:` URIs, your plugin's data folder or its jar, as relative paths. `http(s):`, `file:`, absolute paths
+  and `..` load nothing.
+- Text uses Core's bundled DejaVu Sans (regular, bold, italic) for every element, so a page looks the same on every
+  server; other fonts are not used. CSS 2.1 and common CSS3 (borders, radius, colours, tables, inline-block) work;
+  gradients and transforms are not drawn. The `body`/`html` background fills the whole canvas as in a browser.
+- Canvas: `grid(new ScreenWidget.MapGrid(columns, rows))`, default 6 x 4 tiles, at most 8 x 8. The page is laid out
+  at 128 pixels per tile across (64 in `truecolor` mode) and scrolls when it is taller than the canvas.
+- Colours: the server chooses `screens.html.colour-mode`. `palette` (default) and `truecolor` show true colours on
+  Minecraft 26.2 clients with Core's pack; `map` and all other clients use the 244 map colours with dithering. Clients
+  that cannot draw the canvas (floating screens, Minecraft newer than 26.2 for now) get the page as plain text, buttons
+  and fields on the screen. Players without Core's pack get your `fallback(...)`; without one, Core opens a dialog with
+  the page's text, its fields and one button per link or button. Element ids in `HtmlAction` are the same everywhere.
+  Admins can compare the modes with `/screen demo html [palette|truecolor|map]`.
+- Limits: 200 000 characters per document and 8192 pixels page height. Rendering, cutting and encoding run off the
+  server thread, one job per screen at a time (changes in between are merged). A render that takes more than 5 seconds
+  is given up (the page counts as broken; the render thread may still finish it). A page that cannot be rendered shows
+  the reason to admins (`vystorm_core.admin`) and the fallback (or Core's dialog) to everyone else.
+- Relative URLs in stylesheets resolve from the plugin's data folder or jar root, not from the stylesheet's folder.
+
 ### 18.14 Panel blocks (0.74.0)
 
 More blocks for designed pages (player cards, action tiles, inline forms). Like 18.13 they are screen-only look fields
@@ -7236,6 +7332,59 @@ menus never show the player's inventory, have no carried stack, no drags, no num
 Core never moves items for them: an item-moving click the owner leaves uncancelled opens the real chest instead, and
 `handedOver(menu, UNCANCELLED_CLICK)` is called (`CHEST_BUTTON` when the player pressed the Chest button). Bridges
 are removed when their plugin is disabled; `unbridge(plugin, bridge)` removes one earlier.
+
+### Menu bridge and menu add-ons (0.90.0)
+
+Capability `menu-addons`. What was the plugin VystormScreensBridge is now part of Core: Core's own bridge shows the
+chest menus of plugins without Core as Vystorm Screens (section `menu-bridge` in config.yml). It is off for every
+plugin until an admin switches it on: `menu-bridge.plugins.<Plugin>: true`, set in game with `/vadmin menubridge` (a
+Core panel with one switch per installed plugin that does not depend on Core) or `/vadmin menubridge on|off <plugin>`;
+`status|reload|forget` as before. A plugin not listed gets decision reason `not-switched-on`. It is asked after every
+other bridge; a target with an enabled add-on is always the add-on's (reason `add-on`), whatever the list says.
+Menus that let a player move an item open as the normal chest from then on (learned list in
+`plugins/vystorm_core/menu-bridge/learned.yml`); `always-chest`, `exclude-titles` and `input-window-titles` keep
+storage, trading and input windows as chests. On the first start Core takes over `plugins/VystormScreensBridge/config.yml`
+and `learned.yml` once, if present (marker file `menu-bridge/.screensbridge-imported`), and warns when the old
+plugin is still enabled. 1.0.0's `other-plugins.enabled` is not taken over: the takeover switches no plugin on.
+
+A menu add-on is a small plugin that depends only on Core and knows one target plugin. Core does the work for it:
+
+```java
+// in onEnable, after CoreApi.atLeast("0.90.0")
+api.gui().screens().chestAdapter(this, ChestAdapter.of("DeluxeMenus", "com.extendedclip.deluxemenus.menu.MenuHolder"));
+
+api.gui().screens().commandMenu(this, new CommandMenu("Essentials", "essentials", "essentials", "essmenu",
+        Material.RED_BED, "CHARACTER", List.of(
+            CommandAction.use("home", Material.RED_BED, "essentials.home", "home {home}", CommandAction.Param.list("home", "homes")),
+            CommandAction.confirmed(CommandAction.admin("ban", Material.BARRIER, List.of("essentials.ban"), "ban {player}",
+                    CommandAction.Param.player("player"))))),
+        Map.of("homes", player -> Optional.of(List.of("base", "mine"))));
+```
+
+- `ChestAdapter(plugin, holders)`: the target's chest menus (holder class or interface names; empty = every menu of
+  the plugin). Core writes the add-on's default config.yml, lists it in the config editor, registers a bridge for
+  only that target and answers the add-on's plugin.yml commands (`status|reload|forget`, permission
+  `vystormbridge.admin`). Core's own bridge never judges a target whose add-on is enabled.
+- Tile hints (0.90.0): `.navigation(kind, names...)` (kind `next`, `previous`, `back` or `close`) marks the target's own
+  navigation items by their plain display name, case ignored, so they get the screen's labelled navigation tiles;
+  `.fillers(itemTypes...)` hides unnamed items of these types (background), `.hiddenNames(names...)` hides items with
+  exactly this name. Each returns a new adapter.
+- One add-on may register a `ChestAdapter` and a `CommandMenu`. Register the adapter first: it owns the add-on's
+  config.yml and its `enabled` switch, which then covers the command menu too; plugin.yml commands ending in
+  `screens` get the `status|reload|forget` answer, the menu's command opens the menu.
+- `CommandMenu(plugin, key, namespace, command, icon, category, actions)`: a screen menu for a plugin that only has
+  commands. An empty `namespace` sends the lines without a prefix (for targets that register their commands
+  outside plugin.yml). Every `CommandAction` sends the target's own command lines AS THE PLAYER, so the target's permission
+  checks apply; `{param}` is replaced by the checked value. Factories `use`, `admin`, `free`, `window`,
+  `confirmed`; values `Param.name/player/optionalPlayer/node/choice/list`. Texts come from the add-on's bundle
+  (`cmd.<key>.title`, `.desc`, `.switch`, one key per action id); the shared texts are Core's (`menu-addons.*`).
+- `MenuSource`: live options of a `Param.list` by name (homes, regions, groups ...). Empty or an exception means the
+  player types the value. Core has `worlds` and `mobs` built in.
+- When the target is not installed, Core writes one console line and disables the add-on. Each add-on takes over its
+  part of VystormScreensBridge 1.0.0's config.yml once (marker `.screensbridge-imported` in its folder).
+- Everything is released when the add-on is disabled; `reloadMenuAddon(plugin)` reads its config.yml again.
+
+`screen.menus.MenuAddonsRuntime` is internal.
 
 ### Layout, boxes and input
 

@@ -172,6 +172,10 @@ web:
     max-hours: 12
     # Older sessions of a player are ended above this number.
     max-per-player: 5
+  sites:
+    # Websites connected with /vadmin sites may run the command templates an admin released for them
+    # (/vadmin sites commands SITE ...): at most this many commands per website and minute; more get HTTP 429.
+    commands-per-minute: 30
   limits:
     # Largest request body (API); routes can set a lower limit.
     max-body-bytes: 65536
@@ -434,6 +438,15 @@ screens:
   # What players see behind a screen until they choose for themselves under "Display" (/screen settings):
   # dark = a small black room around them (default); see-through = the world stays visible behind a dark, half-transparent layer.
   background: dark
+  # HTML screens of plugins (0.90.0, api.gui().screens().openHtml).
+  html:
+    # How the colours of an HTML screen reach players with Core's pack (the pack shader converts them):
+    # palette = every map tile carries its own table of 244 true colours; full sharpness, exact menu colours, pictures
+    #           almost as in the original (8 of 127 pixel rows of each tile carry the table). Default.
+    # truecolor = two map pixels make one pixel with 32 768 colours; even quality for any content, but half as sharp
+    #           across, so the same page needs twice as many map tiles.
+    # map = no conversion: the 244 Minecraft map colours with dithering (what players without the pack always see).
+    colour-mode: palette
   # Plugin dialogs without input fields (menus, guides, confirmations) as screens; false = native dialogs.
   dialogs: true
   # Plugin dialogs with input fields as screens too (0.61.0): switches and choices change with a click, a click on a
@@ -482,6 +495,54 @@ menus:
   enabled: true
   # Texts with placeholders (%vystorm_...%) are looked up again this often while a menu is open. 0 = only when it opens.
   refresh-seconds: 2
+
+# Menu bridge (0.90.0, formerly the plugin VystormScreensBridge): Core can open the chest menus of plugins that do
+# not use Vystorm Core as Vystorm Screens. OFF for every plugin until you switch it on: in game with /vadmin menubridge
+# (a list of your plugins, one switch each), by command /vadmin menubridge on <Plugin>, or below under plugins.
+# Plugins with a Vystorm menu add-on (VystormMenus-DeluxeMenus ...) always use the add-on, whatever this list says.
+# Menus that let players move items stay normal chests. /vadmin menubridge status shows what was opened how;
+# /vadmin menubridge reload reads this section again, /vadmin menubridge forget clears the learned list.
+menu-bridge:
+  # Plugins whose chest menus open as Vystorm Screens, e.g.  DeluxeMenus: true  (name as in /plugins). Not listed = chest.
+  plugins: {}
+  # Menus whose title contains one of these words stay chests (case ignored).
+  exclude-titles: []
+  # Plugins whose menus always stay chests: storage and trading plugins.
+  always-chest:
+  - PlayerVaults
+  - PlayerVaultsX
+  - Shopkeepers
+  - AxVaults
+  - Backpacks
+  - MinePacks
+  - InvSeePlusPlus
+  - OpenInv
+  # Windows where players put in items from their own inventory (trash bins, ender chests, kit editors) stay chests.
+  chest-for-input-windows: true
+  # Title parts of such windows, matched in every plugin.
+  input-window-titles:
+  - disposal
+  - dispose
+  - trash
+  - garbage
+  - ender chest
+  - enderchest
+  - invsee
+  - kit editor
+  - kiteditor
+  - edit kit
+  - kit edit
+  - create kit
+  - backpack
+  - sell item
+  # Raw colour codes (&c, &#ff8800) in menu titles and item texts show their colours.
+  format-text: true
+  # Tiles show the enchantments and potion effects the chest tooltip shows.
+  tooltip-details: true
+  # A menu that lets an item through opens as a chest from then on (list in menu-bridge/learned.yml).
+  learn-storage-menus: true
+  # One console line per opened menu: plugin, title, screen or chest and why.
+  log-decisions: false
 
 # Trade chat (/vtrade): one channel for trade offers, 240 characters, two seconds between messages. Off: /vtrade
 # answers that the feature is off.

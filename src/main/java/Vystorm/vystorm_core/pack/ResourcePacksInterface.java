@@ -59,6 +59,12 @@ public interface ResourcePacksInterface {
     /** See {@link ResourcePacks#state}. */
     default PackState state(Player player) { return ResourcePacks.state(player); }
 
+    /** See {@link ResourcePacks#clientFormat}. @since 0.90.0 */
+    default int clientFormat(Player player) { return ResourcePacks.clientFormat(player); }
+
+    /** See {@link ResourcePacks#serverFormat}. @since 0.90.0 */
+    default int serverFormat() { return ResourcePacks.serverFormat(); }
+
     /** See {@link ResourcePacks#hasRequiredAssets}. */
     default boolean hasRequiredAssets(Player player, AssetRequirement requirement) { return ResourcePacks.hasRequiredAssets(player, requirement); }
 

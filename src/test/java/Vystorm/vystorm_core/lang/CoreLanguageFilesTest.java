@@ -36,7 +36,7 @@ class CoreLanguageFilesTest {
     /** YAML reads the bare keys on/off/yes/no as booleans, so "screen.classic.on" became "screen.classic.true" (0.65.0). */
     @Test
     void givenEveryLanguageFile_whenParsed_thenNoKeyWasReadAsBoolean() throws Exception {
-        for (String code : new String[] { "en", "de", "fr", "it", "pt_br", "ru", "zh_cn" }) {
+        for (String code : new String[] { "en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn" }) {
             Map<String, Object> texts = load(code);
             String raw;
             try (InputStream in = CoreLanguageFilesTest.class.getClassLoader().getResourceAsStream("lang/" + code + ".yml")) {
@@ -62,7 +62,7 @@ class CoreLanguageFilesTest {
         Lang core = Localization.get().core();
         Player german = mock(Player.class), unsupported = mock(Player.class);
         when(german.locale()).thenReturn(Locale.GERMANY);
-        when(unsupported.locale()).thenReturn(Locale.of("es", "ES"));
+        when(unsupported.locale()).thenReturn(Locale.of("nl", "NL"));
         assertEquals("⌂ Hauptmenü", core.plain(german, "menu.home"));
         assertEquals("⌂ Main menu", core.plain(unsupported, "menu.home"));
         assertEquals("Welcome, Alex! Choose an area.",

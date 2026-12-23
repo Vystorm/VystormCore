@@ -121,6 +121,19 @@ class GatewayInteropTest {
     }
 
     @Test
+    void givenWebsiteHandover_whenWebsiteExchangesThroughGateway_thenAssertionOnce() throws Exception {
+        SiteExchangeDispatchTest.Setup s = SiteExchangeDispatchTest.setup(dir);
+        f.dispatcher.sites(s::routes);
+        HttpResponse<String> first = send(HttpRequest.newBuilder(URI.create(base + "/core/sites/exchange"))
+                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(s.body())));
+        assertEquals(200, first.statusCode(), first.body());
+        assertTrue(first.body().contains("Gate_Player"));
+        HttpResponse<String> replay = send(HttpRequest.newBuilder(URI.create(base + "/core/sites/exchange"))
+                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(s.body())));
+        assertEquals(409, replay.statusCode(), "single use through the tunnel");
+    }
+
+    @Test
     void givenLiveChannelThroughGateway_whenCorePushes_thenBrowserReceivesAndDisconnectReleasesSubscription() throws Exception {
         UUID player = UUID.randomUUID();
         String token = f.sessions.issueLoginToken(player, "Livemann", null);

@@ -94,10 +94,54 @@ public final class Screens {
     public static void unbridge(Plugin owner, MenuBridge bridge) { Vystorm.vystorm_core.screen.internal.InventoryScreens.removeBridge(owner, bridge); }
 
     /**
+     * A Vystorm menu add-on shows {@code adapter.plugin()}'s chest menus as screens (since 0.90.0, capability
+     * {@code menu-addons}). Core then does the rest for the add-on: when the target is missing it writes one console
+     * line and disables the add-on; otherwise it saves the add-on's default config.yml (keys {@code enabled},
+     * {@code exclude-titles}, {@code chest-for-input-windows}, {@code input-window-titles}, {@code format-text},
+     * {@code tooltip-details}, {@code learn-storage-menus}, {@code log-decisions}), takes over the matching settings
+     * of VystormScreensBridge 1.0.0 once, lists the file in the config editor, answers the add-on's plugin.yml
+     * commands ({@code status|reload|forget}) and registers a bridge that judges only that target. Core's general menu
+     * bridge leaves the target alone while the add-on is enabled. Released with the add-on. Server thread.
+     */
+    public static void chestAdapter(Plugin addon, Vystorm.vystorm_core.screen.menus.ChestAdapter adapter) {
+        java.util.Objects.requireNonNull(addon, "addon");
+        java.util.Objects.requireNonNull(adapter, "adapter");
+        Vystorm.vystorm_core.screen.menus.MenuAddonsRuntime.chestAdapter(addon, adapter);
+    }
+
+    /**
+     * A Vystorm menu add-on adds a menu for a plugin that only has commands (since 0.90.0). Core checks that the
+     * target is enabled (else one console line and the add-on is disabled), saves the add-on's default config.yml
+     * ({@code enabled}, {@code own-windows}, {@code namespaced-commands}, {@code log-commands}), takes over the
+     * settings of VystormScreensBridge 1.0.0 once, registers the panel {@code menu-<key>} with an entry in Core's main
+     * menu, and answers the add-on's plugin.yml command {@code menu.command()} ({@code /<command> [admin]},
+     * {@code /<command> reload}). Texts: the add-on's bundle ({@code cmd.<key>.*}), shared texts from Core.
+     * {@code sources}: live options for {@code Param.list} by name; Core has {@code worlds} and {@code mobs}. Released
+     * with the add-on. Server thread.
+     */
+    public static void commandMenu(Plugin addon, Vystorm.vystorm_core.screen.menus.CommandMenu menu,
+                                   java.util.Map<String, Vystorm.vystorm_core.screen.menus.MenuSource> sources) {
+        java.util.Objects.requireNonNull(addon, "addon");
+        java.util.Objects.requireNonNull(menu, "menu");
+        Vystorm.vystorm_core.screen.menus.MenuAddonsRuntime.commandMenu(addon, menu, sources == null ? java.util.Map.of() : sources);
+    }
+
+    /** Reads a menu add-on's config.yml again (since 0.90.0); its reload command and the config editor call this. */
+    public static void reloadMenuAddon(Plugin addon) { Vystorm.vystorm_core.screen.menus.MenuAddonsRuntime.reloadAddon(addon); }
+
+    /**
      * The map colour table (since 0.72.0, capability {@code map-palette}), the same on every server: see {@link MapColors}.
      * Preferred access: {@code api.gui().screens().mapColors()}.
      */
     public static MapColors mapColors() { return MapColors.table(); }
+
+    /**
+     * Opens an HTML screen (since 0.90.0, capability {@code screen-html}): the document is rendered off the server
+     * thread and shown on the screen's map canvas; see {@link HtmlScreen}. Player's thread.
+     */
+    public static HtmlScreenHandle openHtml(Plugin owner, Player player, HtmlScreen screen) {
+        return Vystorm.vystorm_core.screen.html.internal.HtmlScreens.open(owner, player, screen);
+    }
 
     /** Goes back to the screen the player came from; false when there is none (since 0.61.0). */
     public boolean back(Player player) { return ScreenRuntime.get().back(player); }

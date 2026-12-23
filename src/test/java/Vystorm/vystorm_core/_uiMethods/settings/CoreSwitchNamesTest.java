@@ -28,7 +28,7 @@ import org.mockito.MockedStatic;
  * readable name and a description from Core's language files, in all seven languages.
  */
 class CoreSwitchNamesTest {
-    private static final List<String> LANGUAGES = List.of("en", "de", "fr", "it", "pt_br", "ru", "zh_cn");
+    private static final List<String> LANGUAGES = List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn");
     private static final Pattern REF = Pattern.compile("\\{lang:vystorm_core:([a-z0-9_.-]+)}");
 
     @TempDir Path dir;

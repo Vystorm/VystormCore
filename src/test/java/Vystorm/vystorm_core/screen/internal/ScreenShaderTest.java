@@ -132,4 +132,48 @@ class ScreenShaderTest {
     @Test void givenShaderWithoutAConvertedLine_thenConversionFailsLoudly() {
         assertThrows(IllegalStateException.class, () -> ScreenShader.textFor263("#version 330\nvoid main() {}\n"));
     }
+
+    // ------------------------------------------------------------------ HTML screens fragment shader (0.90.0)
+
+    private static final String FSH_26_2 = "vystorm_26_2/assets/minecraft/shaders/core/text.fsh";
+
+    private String fragment() { return new String(files.get(FSH_26_2), StandardCharsets.UTF_8); }
+
+    @Test void htmlFragmentShaderOnlyFor26_2() {
+        assertTrue(files.containsKey(FSH_26_2));
+        assertFalse(files.containsKey("assets/minecraft/shaders/core/text.fsh"), "no base fsh: 26.3/26.4 keep their own");
+        assertFalse(files.containsKey("vystorm_26_3/assets/minecraft/shaders/core/text.fsh"));
+        assertFalse(files.containsKey("vystorm_26_4/assets/minecraft/shaders/core/text.fsh"));
+        assertTrue(Vystorm.vystorm_core.pack.PackOverlaysAccess.has("vystorm_26_2", 88, 96), "overlay range 26.2 only");
+    }
+
+    @Test void injectedTableMatchesSortedMapColors() {
+        String shader = fragment();
+        int start = shader.indexOf("int[244](") + 9, end = shader.indexOf(")", start);
+        String[] values = shader.substring(start, end).split(",");
+        assertEquals(244, values.length);
+        for (int i = 0; i < 244; i++)
+            assertEquals(Vystorm.vystorm_core.screen.html.internal.TileFormats.sortedRgb(i), Integer.parseInt(values[i].trim()), "entry " + i);
+    }
+
+    @Test void signaturesAndRowsMatchJava() {
+        String shader = fragment();
+        assertTrue(shader.contains(String.format("0x%04X", ScreenMapCodec.SIGNATURE)));
+        assertTrue(shader.contains(String.format("0x%04X", Vystorm.vystorm_core.screen.html.internal.TileFormats.SIG_PALETTE)));
+        assertTrue(shader.contains(String.format("0x%04X", Vystorm.vystorm_core.screen.html.internal.TileFormats.SIG_TRUECOLOR)));
+        assertTrue(shader.contains("9 + (row * 119) / 127"), "palette image rows");
+        assertTrue(shader.contains("2 + (row * 126) / 127"), "truecolor image rows");
+    }
+
+    @Test void vanillaPathEqualsVanilla26_2() throws Exception {
+        String vanilla;
+        try (var in = getClass().getResourceAsStream("/vanilla-shaders/26.2/text.fsh")) { vanilla = new String(in.readAllBytes(), StandardCharsets.UTF_8); }
+        String shader = fragment();
+        // remove Core's additions: the comment and helper block, and the three decode lines in main
+        int from = shader.indexOf("\n// Vystorm Screens HTML tiles"), to = shader.indexOf("\nvoid main() {");
+        assertTrue(from > 0 && to > from, "Core block before main");
+        String stripped = (shader.substring(0, from) + shader.substring(to))
+                .replace("    vec4 vystorm = vyDecode();\n    if (vystorm.a > 0.0) texColor = vystorm;\n", "");
+        assertEquals(vanilla.strip(), stripped.strip());
+    }
 }

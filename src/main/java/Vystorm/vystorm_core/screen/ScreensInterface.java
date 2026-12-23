@@ -46,10 +46,25 @@ public interface ScreensInterface {
     /** Removes a bridge added with {@link #bridge}. Server thread. @since 0.87.0 */
     default void unbridge(Plugin owner, MenuBridge bridge) { Screens.unbridge(owner, bridge); }
 
+    /** A menu add-on shows a plugin's chest menus as screens; see {@link Screens#chestAdapter}. Server thread. @since 0.90.0 */
+    default void chestAdapter(Plugin addon, Vystorm.vystorm_core.screen.menus.ChestAdapter adapter) { Screens.chestAdapter(addon, adapter); }
+
+    /** A menu add-on adds a menu for a command-only plugin; see {@link Screens#commandMenu}. Server thread. @since 0.90.0 */
+    default void commandMenu(Plugin addon, Vystorm.vystorm_core.screen.menus.CommandMenu menu,
+                             java.util.Map<String, Vystorm.vystorm_core.screen.menus.MenuSource> sources) {
+        Screens.commandMenu(addon, menu, sources);
+    }
+
+    /** Reads a menu add-on's config.yml again; see {@link Screens#reloadMenuAddon}. @since 0.90.0 */
+    default void reloadMenuAddon(Plugin addon) { Screens.reloadMenuAddon(addon); }
+
     /**
      * The map colour table (since 0.72.0, capability {@code map-palette}): RGB per map colour byte, the nearest byte for an RGB
      * colour and the 244 visible colours in picker order, the same on every server. Replaces
      * {@code MapPalette.getColor}/{@code matchColor}. Any thread.
      */
     default MapColors mapColors() { return Screens.mapColors(); }
+
+    /** See {@link Screens#openHtml}. @since 0.90.0 */
+    default HtmlScreenHandle openHtml(Plugin owner, Player player, HtmlScreen screen) { return Screens.openHtml(owner, player, screen); }
 }

@@ -12,7 +12,7 @@ class TerminalLanguageTest {
     @Test void givenEveryBundle_whenReadDirectly_thenAllKeysExistAndTokensMatch() throws Exception {
         Set<String> keys = Set.of("placeholder","your-inventory","category","search","sort-amount","sort-name","capacity","up","down","previous-actions","next-actions","idle","entry","grid-size","result","recipe-search-empty","recipe-search","craftable","craft-hint","recipe-hint","empty");
         var expected = new HashMap<String,List<String>>();
-        for (String code : List.of("en","de","fr","it","pt_br","ru","zh_cn")) {
+        for (String code : List.of("en","de","fr","es","it","pt_br","ru","zh_cn")) {
             try (var in = getClass().getResourceAsStream("/lang/"+code+".yml")) {
                 var bundle = new YamlConfiguration();
                 bundle.load(new InputStreamReader(Objects.requireNonNull(in),StandardCharsets.UTF_8));

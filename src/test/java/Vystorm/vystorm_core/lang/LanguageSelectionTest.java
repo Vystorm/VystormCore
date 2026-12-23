@@ -92,17 +92,17 @@ class LanguageSelectionTest {
     @Test
     void givenPluginOnlyLanguage_whenCoverageBelowMinimum_thenNotOffered() {
         Localization s = Localization.get();
-        StringBuilder en = new StringBuilder(), es = new StringBuilder();
+        StringBuilder en = new StringBuilder(), nl = new StringBuilder();
         for (int i = 0; i < 2000; i++) en.append("k").append(i).append(": \"text ").append(i).append("\"\n");
-        for (int i = 0; i < 3; i++) es.append("k").append(i).append(": \"texte ").append(i).append("\"\n");
-        registered = plugin("SelectTest", Map.of("en", en.toString(), "es", es.toString()));
+        for (int i = 0; i < 3; i++) nl.append("k").append(i).append(": \"texte ").append(i).append("\"\n");
+        registered = plugin("SelectTest", Map.of("en", en.toString(), "nl", nl.toString()));
         s.register(registered);
-        assertTrue(s.languages().contains("es"));
-        assertTrue(s.coverage("es") < 5, "coverage " + s.coverage("es"));
-        assertFalse(s.selectableLanguages().contains("es"));
+        assertTrue(s.languages().contains("nl"));
+        assertTrue(s.coverage("nl") < 5, "coverage " + s.coverage("nl"));
+        assertFalse(s.selectableLanguages().contains("nl"));
         assertTrue(s.selectableLanguages().containsAll(Set.of("en", "de", "zh_cn")));   // Core ships them
         s.setMinCoverage(0);
-        assertTrue(s.selectableLanguages().contains("es"));
+        assertTrue(s.selectableLanguages().contains("nl"));
         assertEquals(100.0, s.coverage("en"), 1e-9);
         assertTrue(s.coverage("zh_cn") > 20, "zh_cn in Core counts: " + s.coverage("zh_cn"));
     }

@@ -404,6 +404,26 @@ public final class ResourcePacks {
         try { return Bukkit.getServer() == null ? "" : Bukkit.getIp(); } catch (RuntimeException ignored) { return ""; }
     }
 
+    /** The resource-pack format of {@code player}'s client, or -1 when it cannot be told. @since 0.90.0 */
+    public static int clientFormat(Player player) {
+        try {
+            PackClients.Client client = PackClients.of(player);
+            return client == null ? -1 : client.format();
+        } catch (RuntimeException | LinkageError unknown) {
+            return -1;
+        }
+    }
+
+    /** The running server's resource-pack format, or -1 when unknown. @since 0.90.0 */
+    public static int serverFormat() {
+        try {
+            int format = ServerPackFormat.resourceMajor();
+            return format > 0 ? format : -1;
+        } catch (RuntimeException | LinkageError unknown) {
+            return -1;
+        }
+    }
+
     /**
      * 0.85.3: whether the player's client can load Core's pack at all ({@link PackClients}). When it cannot, nothing is
      * offered (the state stays {@link PackState#NOT_SENT}, so plugins use their way without the pack) and the admin gets

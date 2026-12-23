@@ -13,7 +13,7 @@ class AdditionalLanguagesTest {
     @Test void givenRegionalClients_whenAutomatic_thenBundledLanguageIsSelected() {
         Localization service = new Localization();
         Lang core = service.core();
-        for (var entry : Map.of("fr-CA", "fr", "pt-PT", "pt_br", "pt-BR", "pt_br", "it-CH", "it", "ru-RU", "ru").entrySet()) {
+        for (var entry : Map.of("fr-CA", "fr", "es-MX", "es", "pt-PT", "pt_br", "pt-BR", "pt_br", "it-CH", "it", "ru-RU", "ru").entrySet()) {
             Player player = mock(Player.class);
             when(player.locale()).thenReturn(Locale.forLanguageTag(entry.getKey()));
             assertEquals(entry.getValue(), core.language(player), entry.getKey());
@@ -23,7 +23,7 @@ class AdditionalLanguagesTest {
     }
     @Test void givenNewLanguages_whenSelecting_thenCodesNativeNamesAndAutomaticWordsWork() {
         LanguageChoices choices = LanguageChoices.of(new Localization());
-        for (String code : new String[]{"fr", "pt_br", "it", "ru"}) {
+        for (String code : new String[]{"fr", "es", "pt_br", "it", "ru"}) {
             assertEquals(Optional.of(code), choices.parse(code));
             assertEquals(Optional.of(code), choices.parse(CoreLanguage.nativeName(code)));
         }

@@ -82,7 +82,7 @@ class BrandingTest {
         Lang core = Localization.get().core();
         Localization.get().setBrand("Craftia");
         for (String key : List.of("hub.heading", "hub.title", "menu.directory.title", "review.one", "updates.join", "pack.prompt")) {
-            for (String code : List.of("en", "de", "fr", "it", "pt_br", "ru", "zh_cn")) {
+            for (String code : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn")) {
                 String text = core.raw(code, key);
                 assertTrue(text.contains("Craftia"), code + " " + key + ": " + text);
                 assertFalse(text.contains("{brand}"), code + " " + key);

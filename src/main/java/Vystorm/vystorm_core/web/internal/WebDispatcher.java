@@ -79,6 +79,9 @@ public final class WebDispatcher implements AutoCloseable {
     private final ExecutorService handlers = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("Vystorm-Web-Handler-", 0).factory());
     private final Semaphore handlerSlots;
     private final String cookieName;
+    /** 0.90.0 website handover exchange; null routes = 404. */
+    private volatile java.util.function.Supplier<Vystorm.vystorm_core.web.internal.sites.SiteExchangeRoutes> sites =
+            Vystorm.vystorm_core.web.internal.sites.SitesRuntime::exchange;
 
     public WebDispatcher(WebSettings settings, ModuleRegistry modules, SessionStore sessions, RateLimiter limiter,
                          PlayerAccess players, AuditLog audit, Map<String, StaticAssets.Asset> coreAssets, Logger logger) {
@@ -107,6 +110,15 @@ public final class WebDispatcher implements AutoCloseable {
     }
 
     public String cookieName() { return cookieName; }
+
+    private volatile java.util.function.Supplier<Vystorm.vystorm_core.web.internal.sites.SiteCommandRoutes> siteCommands =
+            Vystorm.vystorm_core.web.internal.sites.SitesRuntime::commands;
+
+    /** Where {@code /core/sites/command} is answered (default: Core's {@code SitesRuntime}). */
+    public void siteCommands(java.util.function.Supplier<Vystorm.vystorm_core.web.internal.sites.SiteCommandRoutes> routes) { this.siteCommands = routes; }
+
+    /** Where {@code /core/sites/*} is answered (default: Core's {@code SitesRuntime}). */
+    public void sites(java.util.function.Supplier<Vystorm.vystorm_core.web.internal.sites.SiteExchangeRoutes> routes) { this.sites = routes; }
 
     /** Bearbeitet eine Anfrage vollständig; wirft nie. */
     public HttpResponseData handle(HttpRequestData request) {
@@ -169,6 +181,19 @@ public final class WebDispatcher implements AutoCloseable {
         if (hasUi && s.size() == 1 && !path.trailingSlash() && ui.containsKey(first) && !first.equals("index.html"))
             return staticReply(req, ui.get(first), false);
         if (first.equals("data") && s.size() == 3 && !path.trailingSlash()) return data(req, s.get(1), s.get(2));
+        if (first.equals("core") && s.size() == 3 && s.get(1).equals("sites") && !path.trailingSlash()) {
+            var routes = sites.get();
+            if (routes == null) return Reply.error(404, WebText.error("not-found"));
+            return switch (s.get(2)) {
+                case "exchange" -> onlyMethod(method, "POST", () -> siteReply(routes.exchange(req.body())));
+                case "public-key" -> onlyMethod(method, "GET", () -> siteReply(routes.publicKey()));
+                case "command" -> onlyMethod(method, "POST", () -> {
+                    var commandRoutes = siteCommands.get();
+                    return commandRoutes == null ? Reply.error(404, WebText.error("not-found")) : siteReply(commandRoutes.command(req.body()));
+                });
+                default -> Reply.error(404, WebText.error("not-found"));
+            };
+        }
         if (first.equals("core") && s.size() == 2 && !path.trailingSlash()) {
             String name = s.get(1);
             if (CORE_ENDPOINTS.contains(name)) {
@@ -194,6 +219,11 @@ public final class WebDispatcher implements AutoCloseable {
         }
         if (first.equals("api") && s.size() >= 2) return api(req, ip, s.get(1), s.subList(2, s.size()), rawQuery, path.trailingSlash());
         return Reply.error(404, WebText.error("not-found"));
+    }
+
+    private static Reply siteReply(Vystorm.vystorm_core.web.internal.sites.SiteExchangeRoutes.Response r) {
+        return new Reply(r.status(), r.json().getBytes(StandardCharsets.UTF_8))
+                .header("Content-Type", "application/json; charset=utf-8").header("Cache-Control", "no-store");
     }
 
     private Reply onlyMethod(String method, String allowed, java.util.function.Supplier<Reply> action) {

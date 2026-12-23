@@ -137,6 +137,8 @@ public void onEnable() {
         start("Plugin land", () -> Vystorm.vystorm_core.compat.PluginLand.start(this, () -> getConfig().getBoolean("plugin-land-fix.enabled", true)));
         start("Quests", () -> Vystorm.vystorm_core.quest.internal.QuestRuntime.start(this, api));
         start("File menus", () -> Vystorm.vystorm_core.menus.internal.FileMenuService.start(this, api));
+        // Menu bridge and menu add-ons (0.90.0, formerly VystormScreensBridge): chest menus of plugins without Core
+        start("Menu bridge", () -> Vystorm.vystorm_core.screen.menus.MenuAddonsRuntime.start(this, api));
         // Blockbench models on mobs (0.75.0): display entities riding the mob
         start("Mob models", () -> { Vystorm.vystorm_core.model.Models.start(this, null); Vystorm.vystorm_core.model.Models.useBackend(getConfig().getString("models.backend", "own")); });
         // Nach /reload oder Plugman: Daten bereits eingeloggter Spieler laden.
@@ -160,6 +162,8 @@ public void onEnable() {
                             return null;
                         }))));
         start("Menu hub", () -> Vystorm.vystorm_core.hub.internal.HubItemListener.start(this, api));
+        // 0.90.0: websites connected with a secret key (/vadmin sites, /site, api.web().sites()); independent of screens
+        start("Website handover", () -> Vystorm.vystorm_core.web.internal.sites.SitesRuntime.enable(this));
         // Vystorm Screens (0.57.0): a failure here must never take the rest of Core down.
         try { ScreenShader.register(this); startScreens(); }
         catch (RuntimeException | LinkageError screensFailed) { getLogger().log(Level.SEVERE, "Vystorm Screens could not start; menus fall back to the classic ones", screensFailed); }
@@ -261,7 +265,10 @@ private void startScreens() {
     // shader hides it and a shader pack hides the nearly transparent shader pointer, so the visible pointer is where clicks
     // land in both cases (players inverted before keep their inverted pointer)
     runtime.packPointer(p -> getConfig().getBoolean("screens.pack-pointer", true));
-    runtime.coalesceWheel(task -> coreTasks().now(task));
+    // 0.90.0: really the next tick (later 1). A delay-0 task scheduled during the scheduler heartbeat runs in the same
+    // heartbeat, so a screen that needs every tick (pointer tracking of HTML screens) rescheduled itself forever and
+    // froze the server thread.
+    runtime.coalesceWheel(task -> coreTasks().later(1, task));
     // 0.88.0 Folia: delayed work about a player (visual build, wheel, canvas ticks, rotation follow) runs on his own
     // region thread; elsewhere the main-thread schedulers above stay in use and nothing changes
     if (Vystorm.vystorm_core.schedule.TaskGroup.regionThreaded()) runtime.playerThreads((player, delay, task) -> {
@@ -280,6 +287,12 @@ private void startScreens() {
     runtime.autoMapHoles(() -> getConfig().getBoolean("screens.map-holes", true));
     // what players who chose nothing in the Display settings see behind screens: dark (black room, default) or see-through
     runtime.backgroundDefault(() -> getConfig().getString("screens.background", "dark"));
+    // 0.90.0: HTML screens (api.gui().screens().openHtml): render thread warm-up, colour mode per player
+    String colourMode = getConfig().getString("screens.html.colour-mode", "palette");
+    if (!Vystorm.vystorm_core.screen.html.internal.HtmlColourMode.known(colourMode))
+        getLogger().warning("screens.html.colour-mode: unknown value '" + colourMode + "', using palette");
+    Vystorm.vystorm_core.screen.html.internal.HtmlScreens.enable(this, () -> Vystorm.vystorm_core.screen.html.internal.HtmlColourMode
+            .parse(getConfig().getString("screens.html.colour-mode", "palette")), main::mapWidgetsDrawable);
     // 0.62.0: screens.enabled false = no screens at all, screens.off = single menus or plugins; both show the fallback
     runtime.blockWhen((owner, keys) -> !getConfig().getBoolean("screens.enabled", true)
             || ScreenRuntime.listed(getConfig().getStringList("screens.off"), owner, keys));
@@ -347,6 +360,7 @@ public void onDisable() {
         NewsService.stop();
         InboxService.stop();
         try { Vystorm.vystorm_core.menus.internal.FileMenuService.stop(); } catch (RuntimeException | LinkageError ignored) { }
+        try { Vystorm.vystorm_core.screen.menus.MenuAddonsRuntime.stop(); } catch (RuntimeException | LinkageError ignored) { }
         try { Vystorm.vystorm_core.knownplayers.KnownPlayers.shutdown(); }
         catch (RuntimeException | LinkageError failure) { DebugMessages.high("[main] Known players not saved", failure); }
         CoreMetrics.stop();
@@ -423,12 +437,16 @@ private void registerOwnConfig() {
                 LinkedHashMap<String, String> quit = new LinkedHashMap<>();
                 quit.put("client", "client"); quit.put("all", "all"); quit.put("none", "none");
                 ConfigEditor.choices(this, "web.client.end-sessions-on-quit", quit);
+                LinkedHashMap<String, String> colourModes = new LinkedHashMap<>();
+                colourModes.put("palette", "palette"); colourModes.put("truecolor", "truecolor"); colourModes.put("map", "map");
+                ConfigEditor.choices(this, "screens.html.colour-mode", colourModes);
                 ConfigEditor.register(this, "config.yml",
                         () -> { reloadConfig(); var switchesBefore = Vystorm.vystorm_core.lifecycle.CoreSwitches.off();
                                 Vystorm.vystorm_core.lifecycle.CoreSwitches.configure(getConfig()); MobLoot.configure(lootSettings()); CoreLanguage.reload(); CoreCommands.configure(getConfig().getConfigurationSection("commands"));
                                 // a switch changed: the players get their command list again (completion follows at once)
                                 if (!switchesBefore.equals(Vystorm.vystorm_core.lifecycle.CoreSwitches.off())) CoreCommands.refresh();
                                 applyStartSwitches();
+                                Vystorm.vystorm_core.screen.menus.MenuAddonsRuntime.reload(getConfig());
                                 Vystorm.vystorm_core.hub.internal.HubItemListener.reload(this,api);
                                 Vystorm.vystorm_core._advancedMethods.placeholderHandler.internal.PlaceholderRuntime.configure(this);
                                 Vystorm.vystorm_core.menus.FileMenus.reload();

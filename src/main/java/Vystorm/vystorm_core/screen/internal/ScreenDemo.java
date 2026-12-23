@@ -111,12 +111,22 @@ public final class ScreenDemo {
                 ScreenWidget.label("counter", 0.05, 0.44, 0.8, 0.06, lang.component(viewer, "screen.demo.counter", "count", 0))));
     }
 
+    /** The colour mode of {@code /screen demo html <mode>}, empty for none or an unknown word. */
+    static java.util.Optional<Vystorm.vystorm_core.screen.html.internal.HtmlColourMode> htmlMode(String word) {
+        return Vystorm.vystorm_core.screen.html.internal.HtmlColourMode.known(word)
+                ? java.util.Optional.of(Vystorm.vystorm_core.screen.html.internal.HtmlColourMode.parse(word)) : java.util.Optional.empty();
+    }
+
     void open(Player player, String mode, String fill) {
         if ("map".equalsIgnoreCase(mode)) { new ScreenMapDemo(lang, screens).open(player); return; }
         if ("panelmap".equalsIgnoreCase(mode)) { Vystorm.vystorm_core.panel.internal.PanelMapDemo.open(core, player); return; }   // 0.76.0 panel-map
         // screen canvas: "/screen demo paint holes" is the 26.3 map experiment (C0)
         if ("paint".equalsIgnoreCase(mode)) { new ScreenPaintDemo(lang, screens).open(player, "holes".equalsIgnoreCase(fill)); return; }
         if ("gif".equalsIgnoreCase(mode)) { new ScreenGifDemo(core, lang, screens).open(player, fill); return; }
+        if ("html".equalsIgnoreCase(mode)) {   // 0.90.0 HTML screens; optional colour mode to compare
+            Vystorm.vystorm_core.screen.html.internal.HtmlScreens.openDemo(core, player, htmlMode(fill).orElse(null));
+            return;
+        }
         if ("hud".equalsIgnoreCase(mode)) {
             var huds = Vystorm.vystorm_core.screen.Huds.of(core);
             huds.show(player, Vystorm.vystorm_core.screen.HudCard.of(org.bukkit.Material.IRON_PICKAXE, "Mining", "Lv 42", 0.63, "340 / 540 XP").withFooter("+12 XP"), 0);

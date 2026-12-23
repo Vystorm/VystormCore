@@ -73,12 +73,23 @@ public final class InventoryScreens implements Listener {
         BRIDGES.remove(new Bridge(owner, bridge));
     }
 
+    /**
+     * Core's general menu bridge (0.90.0, section {@code menu-bridge}): asked after every other bridge, so a plugin's
+     * own bridge or a Vystorm menu add-on always goes first. Null while it is off.
+     */
+    private static volatile Bridge fallback;
+
+    public static void fallbackBridge(Plugin core, Vystorm.vystorm_core.screen.MenuBridge bridge) {
+        fallback = bridge == null ? null : new Bridge(core, bridge);
+    }
+
     /** The bridged menu currently shown: the bridge that took it and the menu it saw. */
     record Bridged(Vystorm.vystorm_core.screen.MenuBridge bridge, Vystorm.vystorm_core.screen.MenuBridge.Menu menu) {}
 
     /** The first enabled bridge that accepts the menu, or null (no bridge, or every bridge declined or failed). */
     static Bridged bridged(Plugin owner, Player player, InventoryView view, Inventory top) {
-        if (BRIDGES.isEmpty()) return null;
+        Bridge last = fallback;
+        if (BRIDGES.isEmpty() && last == null) return null;
         Object holder = InventoryCompat.menuHolder(top);
         var menu = new Vystorm.vystorm_core.screen.MenuBridge.Menu(owner, player, view, top, holder == null ? "" : holder.getClass().getName());
         for (Bridge entry : BRIDGES) {
@@ -87,6 +98,13 @@ public final class InventoryScreens implements Listener {
                 if (entry.bridge().accepts(menu)) return new Bridged(entry.bridge(), menu);
             } catch (RuntimeException | LinkageError failure) {
                 Vystorm.vystorm_core.lifecycle.ProviderFailures.report("MenuBridge", entry.owner().getName(), "accepts", failure);
+            }
+        }
+        if (last != null && last.owner().isEnabled()) {
+            try {
+                if (last.bridge().accepts(menu)) return new Bridged(last.bridge(), menu);
+            } catch (RuntimeException | LinkageError failure) {
+                Vystorm.vystorm_core.lifecycle.ProviderFailures.report("MenuBridge", last.owner().getName(), "accepts", failure);
             }
         }
         return null;
@@ -102,6 +120,8 @@ public final class InventoryScreens implements Listener {
 
     public static void releaseOwner(Plugin owner) {
         BRIDGES.removeIf(entry -> entry.owner() == owner);
+        Bridge last = fallback;
+        if (last != null && last.owner() == owner) fallback = null;
         if (active == null) return;
         active.prompts.values().removeIf(t -> t.owner == owner);
         for (TerminalSession session : List.copyOf(active.terminals.values())) if (session.owner == owner) session.close();

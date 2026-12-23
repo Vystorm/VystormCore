@@ -154,7 +154,7 @@ class RankingsAdminTest {
         List<String> keys = List.of("rankings-usage", "rankings-hint", "rankings-header", "rankings-none", "rankings-unknown",
                 "rankings-line", "rankings-description", "rankings-descending", "rankings-ascending", "rankings-hover",
                 "rankings-empty", "rankings-row", "rankings-syntax");
-        for (String language : List.of("en", "de", "fr", "it", "pt_br", "ru", "zh_cn"))
+        for (String language : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn"))
             for (String key : keys)
                 assertTrue(lang.translation(language, "placeholders." + key).isPresent(), language + " placeholders." + key);
     }

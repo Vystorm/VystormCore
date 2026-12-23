@@ -198,6 +198,14 @@ public final class CoreAdminDashboard implements TabExecutor {
             Vystorm.vystorm_core.menus.internal.FileMenusAdmin.handle(sender, args);
             return true;
         }
+        if (args[0].equalsIgnoreCase("sites")) {   // 0.90.0 websites connected with a secret key
+            Vystorm.vystorm_core.web.internal.sites.SiteAdmin.handle(sender, args);
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("menubridge")) {
+            Vystorm.vystorm_core.screen.menus.MenuAddonsRuntime.handle(sender, args);
+            return true;
+        }
         if (args[0].equalsIgnoreCase("permissions")) {
             int page = 1;
             if (args.length > 2) {
@@ -444,11 +452,20 @@ public final class CoreAdminDashboard implements TabExecutor {
                 }
                 case "news" -> out.addAll(Vystorm.vystorm_core.news.internal.NewsService.ADMIN_SUBCOMMANDS);
                 case "menus" -> out.addAll(Vystorm.vystorm_core.menus.internal.FileMenusAdmin.SUBCOMMANDS);
+                case "sites" -> {
+                    if (a.length == 2) out.addAll(Vystorm.vystorm_core.web.internal.sites.SiteAdmin.SUBCOMMANDS);
+                    else if (a.length == 3 && !a[1].equalsIgnoreCase("add") && !a[1].equalsIgnoreCase("list"))
+                        Vystorm.vystorm_core.web.WebSites.list().forEach(site -> out.add(site.id()));
+                    else if (a.length == 4 && a[1].equalsIgnoreCase("commands")) out.addAll(Vystorm.vystorm_core.web.internal.sites.SiteAdmin.COMMAND_SUBCOMMANDS);
+                }
+                case "menubridge" -> out.addAll(Vystorm.vystorm_core.screen.menus.MenuAddonsRuntime.SUBCOMMANDS);
                 case "actions" -> out.addAll(Vystorm.vystorm_core.actions.internal.ActionsAdmin.plugins());
                 case "permissions" -> PermissionList.plugins(core.getServer().getPluginManager(), core)
                         .forEach(p -> out.add(p.getName()));
                 default -> {}
             }
+        } else if (sub.equals("menubridge") && a.length == 3) {
+            out.addAll(Vystorm.vystorm_core.screen.menus.MenuAddonsRuntime.complete(a));
         } else if (sub.equals("news") && a.length == 3 && List.of("delete", "edit").contains(a[1].toLowerCase(Locale.ROOT))) {
             Vystorm.vystorm_core.news.internal.NewsService.currentPosts().forEach(post -> out.add(String.valueOf(post.id())));
         } else if (sub.equals("news") && a.length == 4 && a[1].equalsIgnoreCase("delete") && !(s instanceof Player)) {
@@ -477,7 +494,7 @@ public final class CoreAdminDashboard implements TabExecutor {
     /** Subcommands handled in {@link #onCommand} besides module ids. */
     static final List<String> SUBCOMMANDS = List.of(
             "list", "status", "language", "lang", "diagnostics", "updates", "migration", "config", "features",
-            "screens", "setup", "permissions", "news", "loot", "commands", "trace", "placeholders", "menus", "survey", "players", "pick", "visible",
+            "screens", "setup", "permissions", "news", "loot", "commands", "trace", "placeholders", "menus", "sites", "menubridge", "survey", "players", "pick", "visible",
             "packets", "looks", "links", "actions", "pack");
 
     private void open(Player p, int page) {

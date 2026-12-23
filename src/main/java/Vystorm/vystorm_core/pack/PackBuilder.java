@@ -55,9 +55,11 @@ public final class PackBuilder {
     /**
      * 26.3 (format 97.1) compiles core shaders differently: shaders for it live in vystorm_26_3 (since 0.65.1). 26.4
      * (format 104, 0.84.0) changed the text pipelines (no IS_GUI / IS_SEE_THROUGH defines, fog and lightmap only with
-     * AFFECTED_BY_FOG_AND_LIGHT): its shaders live in vystorm_26_4, and vystorm_26_3 ends below it.
+     * AFFECTED_BY_FOG_AND_LIGHT): its shaders live in vystorm_26_4, and vystorm_26_3 ends below it. vystorm_26_2
+     * (0.90.0) holds the HTML-screen fragment shader, which only 26.2 clients get (newer ones keep their own).
      */
-    static final List<Overlay> OVERLAYS = List.of(new Overlay("vystorm_26_3", 97, 103), new Overlay("vystorm_26_4", 104));
+    static final List<Overlay> OVERLAYS = List.of(new Overlay("vystorm_26_2", 88, 96), new Overlay("vystorm_26_3", 97, 103),
+            new Overlay("vystorm_26_4", 104));
 
     /** The overlay a pack path belongs to, or null for a base file. */
     static Overlay overlayOf(String path) {

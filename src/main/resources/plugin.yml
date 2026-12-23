@@ -16,6 +16,8 @@ libraries:
   - net.kyori:adventure-text-serializer-plain:4.26.1
   - com.zaxxer:HikariCP:5.1.0
   - org.postgresql:postgresql:42.7.4
+  - io.github.openhtmltopdf:openhtmltopdf-java2d:1.3.0
+  - org.jsoup:jsoup:1.24.1
 commands:
     vtrade:
       description: 'Handelskanal: Nachricht an alle mit Empfangsrecht'
@@ -58,12 +60,19 @@ commands:
       usage: '/<command> [code|auto|list] · /<command> <player> [code|auto]'
       aliases: [ lang, sprache, 语言 ]
       permission: vystorm_core.language
+    site:
+      description: 'Opens a website the server connected; you arrive there already signed in'
+      usage: '/site <id>'
+      permission: vystorm.site.use
     web:
       description: 'Weboberfläche: öffnet eine Seite (mit Client-Mod direkt, sonst Einmal-Login-Link); /web logout beendet alle Web-Sitzungen'
       usage: '/web [modul|logout|status]'
       permission: vystorm.web.use
 permissions:
     vystorm_core.poll:
+      default: true
+    vystorm.site.use:
+      description: 'Open websites the admin connected (/site); vystorm.site.<id> set to false hides one site'
       default: true
     vystorm_core.network.status:
       description: 'Show network status and servers (/vnet status, /vnet servers)'

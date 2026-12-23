@@ -50,6 +50,7 @@ public final class CoreLifecycle implements Listener {
             new Step("ConfigEditor", Vystorm.vystorm_core._uiMethods.settings.ConfigEditor::unregister),
             new Step("Hub", Vystorm.vystorm_core.hub.Hub::removeAll),
             new Step("HudDock", Vystorm.vystorm_core.screen.internal.DockRuntime::release),
+            new Step("MenuAddons", Vystorm.vystorm_core.screen.menus.MenuAddonsRuntime::release),
             new Step("PlayerMenu", Vystorm.vystorm_core.playermenu.PlayerMenu::unregister),
             new Step("Profiles", Vystorm.vystorm_core.profile.Profiles::unregister),
             new Step("RoutineMessages", Vystorm.vystorm_core._uiMethods.notifications.RoutineMessages::release),

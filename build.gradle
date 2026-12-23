@@ -5,7 +5,7 @@ plugins {
 }
 
 group = 'Vystorm'
-version = '0.89.1-Vystorm-Core-26.2'
+version = '0.90.0-Vystorm-Core-26.2'
 
 sourceSets {
     main {
@@ -36,6 +36,12 @@ dependencies {
     spigotCompatibility("org.spigotmc:spigot-api:26.2-R0.1-SNAPSHOT:shaded")
     compileOnly("io.netty:netty-transport:4.1.118.Final")
     testImplementation("io.netty:netty-transport:4.1.118.Final")
+    // HTML screens: HTML/CSS renderer, loaded by the server from Maven Central (plugin.yml libraries), LGPL-2.1+.
+    compileOnly("io.github.openhtmltopdf:openhtmltopdf-java2d:1.3.0")
+    testImplementation("io.github.openhtmltopdf:openhtmltopdf-java2d:1.3.0")
+    // HTML screens: HTML5 parser in front of the renderer (MIT), also from plugin.yml libraries.
+    compileOnly("org.jsoup:jsoup:1.24.1")
+    testImplementation("org.jsoup:jsoup:1.24.1")
     implementation("net.kyori:adventure-api:4.26.1")
     implementation("net.kyori:adventure-text-minimessage:4.26.1")
     implementation("net.kyori:adventure-text-serializer-gson:4.26.1")
@@ -91,6 +97,7 @@ test {
     systemProperty "vystorm.test.paper263Api", project.findProperty('paper263ApiJar') ?: ""
     // World survey benchmark: folders of exported study fixtures (optional, see SurveyBenchmarkTest)
     systemProperty "vystorm.surveyBench", project.findProperty("surveyBench") ?: ""
+    systemProperty "vectors.update", project.findProperty("vectorsUpdate") ?: ""   // website-sdk/test-vectors.json
 }
 
 // Shipped classes keep source file names and line numbers (stack traces from servers stay readable) but no local

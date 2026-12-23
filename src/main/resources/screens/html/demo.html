@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+  body { margin: 0; padding: 18px; background: #1b1f2a; color: #e6e8ef; font-size: 18px; }
+  h1 { color: #f2c14e; font-size: 30px; margin: 0 0 6px 0; }
+  .sub { color: #9aa3b8; margin: 0 0 14px 0; }
+  .swatches span { display: inline-block; width: 52px; height: 34px; margin-right: 4px; border: 1px solid #000; }
+  table { border-collapse: collapse; margin: 12px 0; }
+  th { background: #2c3242; text-align: left; }
+  td, th { border: 1px solid #4a5068; padding: 5px 12px; }
+  button { background: #3a9d4b; color: #fff; border: 2px solid #7fe08e; padding: 6px 18px; font-size: 20px; }
+  button:hover { background: #4cc05f; }
+  a { color: #7fc8ff; }
+  a:hover { color: #ffffff; }
+  .box { background: #262b38; border-left: 4px solid #f2c14e; padding: 10px 14px; margin: 14px 0; }
+</style>
+</head>
+<body>
+  <h1>Vystorm HTML screen</h1>
+  <p class="sub">This page is HTML and CSS, rendered by Vystorm Core on the screen's map canvas.</p>
+  <div class="swatches">
+    <span style="background:#ff0000"></span><span style="background:#ff8800"></span><span style="background:#ffee00"></span><span style="background:#33cc33"></span><span style="background:#00bbee"></span><span style="background:#3355ff"></span><span style="background:#aa44ee"></span><span style="background:#808080"></span><span style="background:#f5deb3"></span><span style="background:#7a3e1d"></span>
+  </div>
+  <table>
+    <tr><th>Item</th><th>Stock</th><th>Price</th></tr>
+    <tr><td>Iron sword</td><td>12</td><td>250 coins</td></tr>
+    <tr><td>Bow</td><td>4</td><td>180 coins</td></tr>
+    <tr><td>Healing potion</td><td>30</td><td>15 coins</td></tr>
+  </table>
+  <p>Amount: <input name="amount" value="1"/> &#160; Colour: <select name="colour"><option>red</option><option>green</option><option>blue</option></select></p>
+  <p><button id="buy">Buy</button> &#160; <a id="more" href="#more">Show more</a></p>
+  <div class="box"><b>Bold</b>, <i>italic</i> and normal text. Long text wraps at the edge of the canvas like in a browser, and a page that is taller than the canvas scrolls with the mouse wheel or the strip on the right.</div>
+  <p>Note:</p>
+  <textarea name="note">Type a note here.</textarea>
+  <div class="box">End of the demo page.</div>
+</body>
+</html>

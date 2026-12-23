@@ -293,6 +293,12 @@ public final class CoreApi {
          * ({@code api.gui().screens().bridge(plugin, bridge)}). @since 0.87.0
          */
         public static final String SCREEN_BRIDGE = "screen-bridge";
+        /**
+         * Core's menu bridge and the Vystorm menu add-ons: {@code screen.menus.ChestAdapter}, {@code CommandMenu},
+         * {@code MenuSource} through {@code api.gui().screens().chestAdapter(..)} and {@code commandMenu(..)},
+         * section {@code menu-bridge}, {@code /vadmin menubridge}. @since 0.90.0
+         */
+        public static final String MENU_ADDONS = "menu-addons";
         /** Shared Bukkit/Spigot adapters, native persistence and portable client events. @since 0.51.0 */
         public static final String BUKKIT_COMPAT = "bukkit-compat";
         /** Cross-server network via a Velocity/BungeeCord hub: {@link #network()}, {@code /vnet}, server selector. @since 0.53.0 */
@@ -369,6 +375,10 @@ public final class CoreApi {
         public static final String SCREEN_PRESS = "screen-press";
         /** {@code api.gui().screens().mapColors()}: the map colour table ({@code screen.MapColors}), the same on every platform. @since 0.72.0 */
         public static final String MAP_PALETTE = "map-palette";
+        /** {@code api.gui().screens().openHtml}: screens described in HTML/CSS, rendered on the map canvas, with links, buttons and fields. @since 0.90.0 */
+        public static final String SCREEN_HTML = "screen-html";
+        /** {@code api.web().sites()}: websites connected with a secret key, players handed over on open (post-quantum on Java 24+). @since 0.90.0 */
+        public static final String WEB_SITES = "web-sites";
         /** {@code commands.CoreCommands}/{@code CommandSpec}/{@code Arg}: central command trees with localized subcommands, keyword values, help, root aliases, {@code /vhelp}, {@code /vadmin commands}, plugin.yml adapter. @since 0.45.0 */
         public static final String COMMANDS = "commands";
         /** {@code ConfigEditor.history}/{@code undo}: change history of the config editor with undo, {@code /vadmin config history}. @since 0.44.0 */
@@ -628,6 +638,8 @@ public final class CoreApi {
         since.put(Capability.SCREEN_POINTER, "0.72.0");
         since.put(Capability.SCREEN_PRESS, "0.72.0");
         since.put(Capability.MAP_PALETTE, "0.72.0");
+        since.put(Capability.SCREEN_HTML, "0.90.0");
+        since.put(Capability.WEB_SITES, "0.90.0");
         since.put(Capability.LANGUAGE_SELECTION, "0.45.0");
         since.put(Capability.LOOT_TABLES, "0.34.0");
         since.put(Capability.LOOT_ROLLS, "0.44.0");
@@ -766,6 +778,7 @@ public final class CoreApi {
         since.put(Capability.REGION_MEMBERS, "0.88.2");
         since.put(Capability.WORK_PLACES, "0.88.2");
         since.put(Capability.BRANDING, "0.88.2");
+        since.put(Capability.MENU_ADDONS, "0.90.0");
         SINCE = Collections.unmodifiableMap(since);
     }
 

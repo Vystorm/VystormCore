@@ -60,7 +60,8 @@ class WebLocalizationTest {
     void givenAnonymousRequest_whenError_thenBrowserLanguageElseEnglish() {
         assertEquals("Nicht gefunden.", json(f.dispatcher.handle(anon("/nothing", "de-AT,de;q=0.9,en;q=0.5", null))).get("message").getAsString());
         assertEquals("Non trouvé.", json(f.dispatcher.handle(anon("/nothing", "fr-FR,fr;q=0.9", null))).get("message").getAsString());
-        assertEquals("Not found.", json(f.dispatcher.handle(anon("/nothing", "es-ES", null))).get("message").getAsString());
+        assertEquals("No encontrado.", json(f.dispatcher.handle(anon("/nothing", "es-ES", null))).get("message").getAsString());
+        assertEquals("Not found.", json(f.dispatcher.handle(anon("/nothing", "nl-NL", null))).get("message").getAsString());
         assertEquals("Not found.", json(f.dispatcher.handle(anon("/nothing", null, null))).get("message").getAsString());
         assertEquals("Not logged in. Get a login link in game with /web.", json(f.dispatcher.handle(anon("/core/session", "en", null))).get("message").getAsString());
     }
@@ -146,7 +147,7 @@ class WebLocalizationTest {
         assertEquals("de", de.get("language").getAsString());
         assertEquals("Lade …", de.getAsJsonObject("texts").get("index.loading").getAsString());
         assertFalse(de.getAsJsonObject("texts").has("error.not-found"), "server errors are not part of the UI texts");
-        JsonObject en = json(f.dispatcher.handle(anon("/core/i18n?ns=vystorm_core", "es", null)));
+        JsonObject en = json(f.dispatcher.handle(anon("/core/i18n?ns=vystorm_core", "nl", null)));
         assertEquals("Loading …", en.getAsJsonObject("texts").get("index.loading").getAsString());
         assertEquals(404, f.dispatcher.handle(anon("/core/i18n?ns=unknown_plugin", "de", null)).status());
         assertEquals(400, f.dispatcher.handle(anon("/core/i18n?ns=%3Cx%3E", "de", null)).status());

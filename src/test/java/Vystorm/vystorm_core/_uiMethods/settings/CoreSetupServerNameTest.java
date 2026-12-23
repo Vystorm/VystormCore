@@ -39,7 +39,7 @@ class CoreSetupServerNameTest {
         assertEquals(BRANDING, q.target());
         assertNull(q.recommended(), "a name has no recommendation");
         assertEquals(32, q.maxLength(), "the same limit as Localization keeps");
-        for (String code : List.of("en", "de", "fr", "it", "pt_br", "ru", "zh_cn")) assertTrue(q.text().containsKey(code), code);
+        for (String code : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn")) assertTrue(q.text().containsKey(code), code);
         assertNotEquals(q.text().get("en"), q.text().get("de"));
     }
 

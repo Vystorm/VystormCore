@@ -168,7 +168,7 @@ class PickerChestLayoutTest {
         assertEquals(Set.of(), missing, "keys missing in en.yml");
         Set<String> ours = en.keySet().stream().filter(k -> k.startsWith("pickers.") || k.startsWith("known-players.") || k.startsWith("settings.privacy."))
                 .collect(Collectors.toCollection(TreeSet::new));
-        for (String code : new String[] {"de", "fr", "it", "pt_br", "ru", "zh_cn"}) {
+        for (String code : new String[] {"de", "fr", "es", "it", "pt_br", "ru", "zh_cn"}) {
             Map<String, Object> other = load(code);
             Set<String> lacking = ours.stream().filter(k -> !other.containsKey(k)).collect(Collectors.toCollection(TreeSet::new));
             assertEquals(Set.of(), lacking, code + ".yml");
@@ -180,7 +180,7 @@ class PickerChestLayoutTest {
     /** Defect 5: labels of tiles in mirrored chest screens were cut ("Done (1 chose…", "Use the block…"): 14 characters fit. */
     @Test
     void givenTileLabels_whenShortenedForAMirroredScreen_thenTheyFitInEveryLanguage() throws Exception {
-        for (String code : new String[] {"en", "de", "fr", "it", "pt_br", "ru", "zh_cn"}) {
+        for (String code : new String[] {"en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn"}) {
             Map<String, Object> lang = load(code);
             for (String key : List.of("pickers.world.options.stand-position", "pickers.world.options.stand-block", "pickers.world.options.type",
                     "pickers.world.options.resume", "pickers.world.options.cancel", "pickers.chest.done", "pickers.back", "pickers.tab.search",

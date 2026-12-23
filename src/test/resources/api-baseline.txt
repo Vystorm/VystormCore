@@ -10315,3 +10315,90 @@ Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Preset method instance 
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition$Preset type record final
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method static parse(java.lang.String,java.util.function.Function,java.util.function.Predicate,java.util.function.Consumer)Vystorm.vystorm_core._uiMethods.settings.SetupDefinition
 Vystorm.vystorm_core._uiMethods.settings.SetupDefinition method static prettyName(java.lang.String)java.lang.String
+Vystorm.vystorm_core.CoreApi$Capability field static MENU_ADDONS:java.lang.String
+Vystorm.vystorm_core.screen.Screens method static chestAdapter(org.bukkit.plugin.Plugin,Vystorm.vystorm_core.screen.menus.ChestAdapter)void
+Vystorm.vystorm_core.screen.Screens method static commandMenu(org.bukkit.plugin.Plugin,Vystorm.vystorm_core.screen.menus.CommandMenu,java.util.Map)void
+Vystorm.vystorm_core.screen.Screens method static reloadMenuAddon(org.bukkit.plugin.Plugin)void
+Vystorm.vystorm_core.screen.ScreensInterface interface-method default chestAdapter(org.bukkit.plugin.Plugin,Vystorm.vystorm_core.screen.menus.ChestAdapter)void
+Vystorm.vystorm_core.screen.ScreensInterface interface-method default commandMenu(org.bukkit.plugin.Plugin,Vystorm.vystorm_core.screen.menus.CommandMenu,java.util.Map)void
+Vystorm.vystorm_core.screen.ScreensInterface interface-method default reloadMenuAddon(org.bukkit.plugin.Plugin)void
+Vystorm.vystorm_core.screen.menus.ChestAdapter constructor (java.lang.String,java.util.List)
+Vystorm.vystorm_core.screen.menus.ChestAdapter method instance equals(java.lang.Object)boolean
+Vystorm.vystorm_core.screen.menus.ChestAdapter method instance hashCode()int
+Vystorm.vystorm_core.screen.menus.ChestAdapter method instance holders()java.util.List
+Vystorm.vystorm_core.screen.menus.ChestAdapter method instance plugin()java.lang.String
+Vystorm.vystorm_core.screen.menus.ChestAdapter method instance toString()java.lang.String
+Vystorm.vystorm_core.screen.menus.ChestAdapter method static of(java.lang.String,java.lang.String[])Vystorm.vystorm_core.screen.menus.ChestAdapter
+Vystorm.vystorm_core.screen.menus.ChestAdapter type record final
+Vystorm.vystorm_core.screen.menus.CommandAction constructor (java.lang.String,org.bukkit.Material,boolean,java.util.List,java.util.List,java.util.List,boolean)
+Vystorm.vystorm_core.screen.menus.CommandAction constructor (java.lang.String,org.bukkit.Material,boolean,java.util.List,java.util.List,java.util.List,boolean,java.lang.String)
+Vystorm.vystorm_core.screen.menus.CommandAction constructor (java.lang.String,org.bukkit.Material,boolean,java.util.List,java.util.List,java.util.List,boolean,java.lang.String,boolean)
+Vystorm.vystorm_core.screen.menus.CommandAction field static ANY_BELOW:java.lang.String
+Vystorm.vystorm_core.screen.menus.CommandAction method instance admin()boolean
+Vystorm.vystorm_core.screen.menus.CommandAction method instance confirm()boolean
+Vystorm.vystorm_core.screen.menus.CommandAction method instance equals(java.lang.Object)boolean
+Vystorm.vystorm_core.screen.menus.CommandAction method instance hashCode()int
+Vystorm.vystorm_core.screen.menus.CommandAction method instance icon()org.bukkit.Material
+Vystorm.vystorm_core.screen.menus.CommandAction method instance id()java.lang.String
+Vystorm.vystorm_core.screen.menus.CommandAction method instance lines()java.util.List
+Vystorm.vystorm_core.screen.menus.CommandAction method instance params()java.util.List
+Vystorm.vystorm_core.screen.menus.CommandAction method instance permissions()java.util.List
+Vystorm.vystorm_core.screen.menus.CommandAction method instance plugin()java.lang.String
+Vystorm.vystorm_core.screen.menus.CommandAction method instance toString()java.lang.String
+Vystorm.vystorm_core.screen.menus.CommandAction method instance window()boolean
+Vystorm.vystorm_core.screen.menus.CommandAction method static admin(java.lang.String,org.bukkit.Material,java.util.List,java.lang.String,Vystorm.vystorm_core.screen.menus.CommandAction$Param[])Vystorm.vystorm_core.screen.menus.CommandAction
+Vystorm.vystorm_core.screen.menus.CommandAction method static confirmed(Vystorm.vystorm_core.screen.menus.CommandAction)Vystorm.vystorm_core.screen.menus.CommandAction
+Vystorm.vystorm_core.screen.menus.CommandAction method static free(java.lang.String,org.bukkit.Material,java.lang.String,Vystorm.vystorm_core.screen.menus.CommandAction$Param[])Vystorm.vystorm_core.screen.menus.CommandAction
+Vystorm.vystorm_core.screen.menus.CommandAction method static use(java.lang.String,org.bukkit.Material,java.lang.String,java.lang.String,Vystorm.vystorm_core.screen.menus.CommandAction$Param[])Vystorm.vystorm_core.screen.menus.CommandAction
+Vystorm.vystorm_core.screen.menus.CommandAction method static window(java.lang.String,org.bukkit.Material,boolean,java.util.List,java.lang.String)Vystorm.vystorm_core.screen.menus.CommandAction
+Vystorm.vystorm_core.screen.menus.CommandAction type record final
+Vystorm.vystorm_core.screen.menus.CommandAction$Param constructor (java.lang.String,Vystorm.vystorm_core.screen.menus.CommandAction$Param$Kind,java.util.List,java.lang.String,boolean,java.lang.String)
+Vystorm.vystorm_core.screen.menus.CommandAction$Param method instance entryPermission()java.lang.String
+Vystorm.vystorm_core.screen.menus.CommandAction$Param method instance equals(java.lang.Object)boolean
+Vystorm.vystorm_core.screen.menus.CommandAction$Param method instance hashCode()int
+Vystorm.vystorm_core.screen.menus.CommandAction$Param method instance id()java.lang.String
+Vystorm.vystorm_core.screen.menus.CommandAction$Param method instance kind()Vystorm.vystorm_core.screen.menus.CommandAction$Param$Kind
+Vystorm.vystorm_core.screen.menus.CommandAction$Param method instance optional()boolean
+Vystorm.vystorm_core.screen.menus.CommandAction$Param method instance options()java.util.List
+Vystorm.vystorm_core.screen.menus.CommandAction$Param method instance source()java.lang.String
+Vystorm.vystorm_core.screen.menus.CommandAction$Param method instance toString()java.lang.String
+Vystorm.vystorm_core.screen.menus.CommandAction$Param method static choice(java.lang.String,java.lang.String[])Vystorm.vystorm_core.screen.menus.CommandAction$Param
+Vystorm.vystorm_core.screen.menus.CommandAction$Param method static list(java.lang.String,java.lang.String)Vystorm.vystorm_core.screen.menus.CommandAction$Param
+Vystorm.vystorm_core.screen.menus.CommandAction$Param method static list(java.lang.String,java.lang.String,java.lang.String)Vystorm.vystorm_core.screen.menus.CommandAction$Param
+Vystorm.vystorm_core.screen.menus.CommandAction$Param method static name(java.lang.String)Vystorm.vystorm_core.screen.menus.CommandAction$Param
+Vystorm.vystorm_core.screen.menus.CommandAction$Param method static node(java.lang.String)Vystorm.vystorm_core.screen.menus.CommandAction$Param
+Vystorm.vystorm_core.screen.menus.CommandAction$Param method static optionalPlayer(java.lang.String)Vystorm.vystorm_core.screen.menus.CommandAction$Param
+Vystorm.vystorm_core.screen.menus.CommandAction$Param method static player(java.lang.String)Vystorm.vystorm_core.screen.menus.CommandAction$Param
+Vystorm.vystorm_core.screen.menus.CommandAction$Param type record final
+Vystorm.vystorm_core.screen.menus.CommandAction$Param$Kind field static CHOICE:Vystorm.vystorm_core.screen.menus.CommandAction$Param$Kind
+Vystorm.vystorm_core.screen.menus.CommandAction$Param$Kind field static LIST:Vystorm.vystorm_core.screen.menus.CommandAction$Param$Kind
+Vystorm.vystorm_core.screen.menus.CommandAction$Param$Kind field static NAME:Vystorm.vystorm_core.screen.menus.CommandAction$Param$Kind
+Vystorm.vystorm_core.screen.menus.CommandAction$Param$Kind field static NODE:Vystorm.vystorm_core.screen.menus.CommandAction$Param$Kind
+Vystorm.vystorm_core.screen.menus.CommandAction$Param$Kind field static PLAYER:Vystorm.vystorm_core.screen.menus.CommandAction$Param$Kind
+Vystorm.vystorm_core.screen.menus.CommandAction$Param$Kind method static valueOf(java.lang.String)Vystorm.vystorm_core.screen.menus.CommandAction$Param$Kind
+Vystorm.vystorm_core.screen.menus.CommandAction$Param$Kind method static values()Vystorm.vystorm_core.screen.menus.CommandAction$Param$Kind[]
+Vystorm.vystorm_core.screen.menus.CommandAction$Param$Kind type enum final
+Vystorm.vystorm_core.screen.menus.CommandMenu constructor (java.lang.String,java.lang.String,java.lang.String,java.lang.String,org.bukkit.Material,java.lang.String,java.util.List)
+Vystorm.vystorm_core.screen.menus.CommandMenu method instance actions()java.util.List
+Vystorm.vystorm_core.screen.menus.CommandMenu method instance category()java.lang.String
+Vystorm.vystorm_core.screen.menus.CommandMenu method instance command()java.lang.String
+Vystorm.vystorm_core.screen.menus.CommandMenu method instance equals(java.lang.Object)boolean
+Vystorm.vystorm_core.screen.menus.CommandMenu method instance hashCode()int
+Vystorm.vystorm_core.screen.menus.CommandMenu method instance icon()org.bukkit.Material
+Vystorm.vystorm_core.screen.menus.CommandMenu method instance key()java.lang.String
+Vystorm.vystorm_core.screen.menus.CommandMenu method instance namespace()java.lang.String
+Vystorm.vystorm_core.screen.menus.CommandMenu method instance plugin()java.lang.String
+Vystorm.vystorm_core.screen.menus.CommandMenu method instance toString()java.lang.String
+Vystorm.vystorm_core.screen.menus.CommandMenu type record final
+Vystorm.vystorm_core.screen.menus.MenuSource interface-method abstract values(org.bukkit.entity.Player)java.util.Optional
+Vystorm.vystorm_core.screen.menus.MenuSource interface-method default label(java.lang.String)java.lang.String
+Vystorm.vystorm_core.screen.menus.MenuSource interface-method static of(java.util.List)Vystorm.vystorm_core.screen.menus.MenuSource
+Vystorm.vystorm_core.screen.menus.MenuSource type interface
+Vystorm.vystorm_core.screen.menus.ChestAdapter constructor (java.lang.String,java.util.List,java.util.Map,java.util.List,java.util.List)
+Vystorm.vystorm_core.screen.menus.ChestAdapter field static KINDS:java.util.List
+Vystorm.vystorm_core.screen.menus.ChestAdapter method instance fillers()java.util.List
+Vystorm.vystorm_core.screen.menus.ChestAdapter method instance fillers(java.lang.String[])Vystorm.vystorm_core.screen.menus.ChestAdapter
+Vystorm.vystorm_core.screen.menus.ChestAdapter method instance hiddenNames()java.util.List
+Vystorm.vystorm_core.screen.menus.ChestAdapter method instance hiddenNames(java.lang.String[])Vystorm.vystorm_core.screen.menus.ChestAdapter
+Vystorm.vystorm_core.screen.menus.ChestAdapter method instance navigation()java.util.Map
+Vystorm.vystorm_core.screen.menus.ChestAdapter method instance navigation(java.lang.String,java.lang.String[])Vystorm.vystorm_core.screen.menus.ChestAdapter

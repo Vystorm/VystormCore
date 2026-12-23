@@ -33,6 +33,9 @@ public record CommandsSummary() {
 		  var web = new Vystorm.vystorm_core.commands.WebCommand();
 		  main.getCommand("web").setExecutor(web);
 		  main.getCommand("web").setTabCompleter(web);
+		  var site = new Vystorm.vystorm_core.web.internal.sites.SiteCommand();   // 0.90.0 connected websites
+		  main.getCommand("site").setExecutor(site);
+		  main.getCommand("site").setTabCompleter(site);
           var tradeChat = new Vystorm.vystorm_core.chat.TradeChatCommand();
           tradeChat.registerPreferences(main, main.getApi());
           main.getCommand("vtrade").setExecutor(tradeChat);

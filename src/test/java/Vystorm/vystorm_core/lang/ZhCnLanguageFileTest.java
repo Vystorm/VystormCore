@@ -83,7 +83,8 @@ class ZhCnLanguageFileTest {
                 "worlds.admin.usage", "permissions.usage", "permissions.line", "config.usage", "config-history.usage", "config-history.entry",
                 "news.usage", "news.list-line", "news.post-meta", "loot.usage", "admin.language-usage", "review.link",
                 "menu.directory.group-title", "web.ui.settings.range", "web.ui.settings.rejected", "settings.error",
-                "updates.line-newer", "chat.coordinates", "web.ui.app.page.core", "menu.access.line");
+                "updates.line-newer", "chat.coordinates", "web.ui.app.page.core", "menu.access.line",
+                "menu-addons.usage");
         List<String> notChinese = new ArrayList<>();
         for (String key : en.keySet()) {
             String source = String.valueOf(en.get(key)).replaceAll("<[^>]*>|\\{[^}]*}|/[a-z]+[^ ]*", "");

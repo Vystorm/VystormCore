@@ -49,7 +49,7 @@ public final class RankingInfo {
         public String format(double value) { return format(value, "en"); }
 
         /**
-         * The value for a language code ({@code en}, {@code de}, {@code fr}, {@code it}, {@code pt_br}, {@code ru},
+         * The value for a language code ({@code en}, {@code de}, {@code fr}, {@code it}, {@code es}, {@code pt_br}, {@code ru},
          * {@code zh_cn}; others are written in English style). A value that is not finite is written as {@code -}.
          */
         public String format(double value, String language) {

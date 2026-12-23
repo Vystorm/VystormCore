@@ -61,7 +61,7 @@ class ScreenFirstHintTest {
         var text = Vystorm.vystorm_core.lang.Localization.get().core().raw("en", "screen.first-hint");
         assertTrue(text.contains("<click:run_command:'/screen settings'>"), text);
         assertTrue(text.contains("Vystorm"), "{brand} filled: " + text);
-        for (String code : java.util.List.of("de", "fr", "it", "pt_br", "ru", "zh_cn")) {
+        for (String code : java.util.List.of("de", "fr", "es", "it", "pt_br", "ru", "zh_cn")) {
             var local = Vystorm.vystorm_core.lang.Localization.get().core().translation(code, "screen.first-hint").orElseThrow();
             assertNotEquals(text, local.toString(), code + " is translated");
             assertTrue(local.toString().contains("/screen settings"), code);

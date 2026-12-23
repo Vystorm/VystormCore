@@ -32,7 +32,7 @@ import org.junit.jupiter.api.Test;
  * one-line description in seven languages, and off really stops the feature while on behaves as before.
  */
 class CoreSwitchesTest {
-    private static final List<String> LANGUAGES = List.of("en", "de", "fr", "it", "pt_br", "ru", "zh_cn");
+    private static final List<String> LANGUAGES = List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn");
 
     @AfterEach void allOn() { CoreSwitches.configure(null); }
 

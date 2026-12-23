@@ -1,0 +1,56 @@
+{
+  "format": "vs1",
+  "salt": "vystorm-site-v1",
+  "h": [
+    {
+      "name": "plain",
+      "site": "shop",
+      "secret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "now": 1798027210,
+      "token": "vs1.shop.h.-.MzQ1Njc4OTo7PD0-.bbTM50wjOSUe9_V8d7zG4p9oMLMdU6R0mvLjRoSRhOjoAUKZFy-COKQQ5Ru_Fe-p2SLagDC9Sd4L435XqIX1jIOOHwva2Hhgfmg-8lmL3KZfAttVXaq2DbeeZoL5Q0MfQBYfudjncd1l7XnhqRWWVQUEhVxqmSpy5wK2OPK39k03yleHDjtHa2dBVz0U7hPUVEOPWQFXc5BGijY_2tpWppeViFAFnVUEYF9xhRR6Xo9GhQsIfUmqvHbecqwADjhLo7LNAeS-4q6HUg",
+      "assertion": "{\"v\":1,\"site\":\"shop\",\"server\":\"lobby-1\",\"uuid\":\"11111111-2222-3333-4444-555555555555\",\"name\":\"Esoren_Test\",\"iat\":1798027200,\"exp\":1798027320,\"nonce\":\"AQIDBAUGBwgJCgsMDQ4PEA\",\"claims\":{}}"
+    },
+    {
+      "name": "claims-escaping",
+      "site": "forum-2",
+      "secret": "BwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSY",
+      "now": 1798027210,
+      "token": "vs1.forum-2.h.-.NDU2Nzg5Ojs8PT4_.Usb3UclNUEoQsBtBxqJqSbtmnu4DE-uRbc8wW_u7OqzqqSGxSWw5BN_4HIYy5MeDneX1b72_SjNKidC8RIZiVkShgdERBqL0NMkTJjNZG6DSpL7wg73eyaIu71J3r0A8CDbP5pR5snovbZGdAU7SEq59k14RUSzdZE6sS_5JkBkeyvbUCd2qCs6xr1PPOZMk2rAPj5aCm5EEzvbgxRvKaLJf0kLUpj1PNUrlU9GnxFhkDR2AqZPJ3n9iSAC7uiLHoX882fRbthaYTOA2T9db6zvgoR0-xDl6VoA2l5ccggpMvlH3N3wJL1UrGA3fyeYo9hYOzT8b2KR5PQ0EkB1-dKbyShcsL1x7",
+      "assertion": "{\"v\":1,\"site\":\"forum-2\",\"server\":\"lobby-1\",\"uuid\":\"11111111-2222-3333-4444-555555555555\",\"name\":\"Esoren_Test\",\"iat\":1798027200,\"exp\":1798027320,\"nonce\":\"AgMEBQYHCAkKCwwNDg8QEQ\",\"claims\":{\"note\":\"\\\"quoted\\\" <tag> & #hash. äöü 😀\",\"rank\":\"vip\"}}"
+    }
+  ],
+  "exchange": {
+    "site": "shop",
+    "secret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    "time": 1798027210,
+    "token": "vs1.shop.h.-.MzQ1Njc4OTo7PD0-.bbTM50wjOSUe9_V8d7zG4p9oMLMdU6R0mvLjRoSRhOjoAUKZFy-COKQQ5Ru_Fe-p2SLagDC9Sd4L435XqIX1jIOOHwva2Hhgfmg-8lmL3KZfAttVXaq2DbeeZoL5Q0MfQBYfudjncd1l7XnhqRWWVQUEhVxqmSpy5wK2OPK39k03yleHDjtHa2dBVz0U7hPUVEOPWQFXc5BGijY_2tpWppeViFAFnVUEYF9xhRR6Xo9GhQsIfUmqvHbecqwADjhLo7LNAeS-4q6HUg",
+    "auth": "rs9YuEtWIr3gNzdMEcrUPQXEhWKHdtIRA3E6RvAPk10",
+    "canonical": "{\"v\":1,\"site\":\"shop\",\"server\":\"lobby-1\",\"uuid\":\"11111111-2222-3333-4444-555555555555\",\"name\":\"Esoren_Test\",\"iat\":1798027200,\"exp\":1798027320,\"nonce\":\"AQIDBAUGBwgJCgsMDQ4PEA\",\"claims\":{}}",
+    "responseMac": "swq8gw8I-FE4VFLLlIOKP7AoJtYPWRb_vstkFaxsEQI"
+  },
+  "command": {
+    "site": "shop",
+    "secret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    "time": 1798027210,
+    "id": "order-1",
+    "command": "reward",
+    "player": "Steve",
+    "values": {
+      "item": "diamond",
+      "amount": "5"
+    },
+    "canonicalValues": "amount=5&item=diamond",
+    "auth": "jpAiCbsAmyjfK6wfy9JY0EgrsVt8xtX5RNkJS_IVTAc",
+    "status": "done",
+    "responseMac": "-khRh8Wd6h9yat3_AXHp9mIQqDtvizAxD8WvvyK58Pg"
+  },
+  "q": {
+    "site": "shop",
+    "secret": "KCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QEFCQ0RFRkc",
+    "kemPrivateKeyPkcs8": "MFQCAQAwCwYJYIZIAWUDBAQCBEKAQCwx9gbFpaDk67uitP6Iv2_sC_V_T048e837oO6hWCdwaVnaFACrrcD2UhI9nSs2XE-WjmvC8ikFjhZZwawhyzg",
+    "kemPublicKeyX509": "MIIEsjALBglghkgBZQMEBAIDggShAImnBF00eWz1ol8zfZWAeLH2ztNpIilKCpxTELAphNXFarcbUVbTJvvxIma6QLXHShoCZnJUQa1EShsAXTubrwLrNqXpsk0qfe3Af6DsvogMgE7IgWD0hV3AQfPslOaRGi14uAEme5f6cJFSas3iF2wqeKEKZDViWh3xiS3XdWiDPTUSi0PLVIboOyhsS-iqYwRGkczQIdKxp5DpVshca8hDjYjbJFnGLTzadLSmbyJFSs9bg-XDoSdwMJn3IyeTpnzsc2tZliIIOURUdgQmXjMCJuOMAQb3tnJ8XzCZMFeIj8tKLMWqYV7pS78jFvOyE-kFqI8xzmIQjrrxgWtgHyuyaJFMEKdYgeAaKChVSr5bNYvUbmnmrlkQkuUB0EMJCBxziH-nO3kLT_HYVdwkMnITpuSFALbjf0fVpyYbLzf1QNv1l9-nE5Y0gUIwW6F2G7L1psSVthEKeJu0tG_Epc7bgMkqqPwXHJoyn2CTzNd7sJ_UpvzWxvhSXJooRN5WkzR7seVjPVa4WsFCR0UKxcjQTeWktlgigL1RvkvmyQEGA4IRRp0oPxtLqFPExwHIKivxDx87ThaZbKIXjU3IElHjba7RiBBVf2bRY3xKWVvzVM9WKOZUadv6awBEFCQLCOcEY4V3Uo51sNtMNeKEL_qRMqTFxy_lVMFDwjYHXKDMJwNgV5jEDUiTVx7Fi_0QtxTSVn0yTKeaAosCSDDig46SL6_ByGkrY0W7EX6ZXxjBcvjpFo6nkU72Lt3HmQc8s1hSQy63qxBkPZ0LnltMsmt4lI5VxX6gE5VGOEn6XCdjfqerc4K7hWrSNyArBCgRhjyjm4nHcF6ZxNRiFCObOgfiozEJzao0Y_OLcYW1AAJKqKuBoTuqlslingo8dw_MrhQJic6oE9uCV5NnU7OnqYLnYWNHv7i2aU7KTRugP0O4i1QwIGVrWLeUerLEJpnRy1j2Ga6QjxIZASjwj9TDEEsKqE8gAXxYX_Z2M7bzttEzWPGLdp4js_EZk6GoLNeChHg0cCSRbdYppXw2YTPEsxgDGTX8Qr2bJJ4EJDv0S3czaye2R43ZkGb0cyAAkRK1AT0rTwGkX3_iR1lRnxJWlb73mpCLSSMgk-oBJrJSJFzQK37aljBnM8ZmnK4qtWzRJuLMEPRBe09hp4r8OaASH2Mro1WKu7B2K1m0cfTlc-85pS1otaVwl9QsPxt0Mm-7MxIwuhy7vmhIlv3Cpo8EhCaYL3LEDcIEnXyXQPM5KyK7I0SLWhNpg7Y4oUgMr01iBZ3ZiGvFzNJnBZziZUB0Brp7ZNVKslcLvh-wBtyDipqLMASgHUi7NA2JzlbazrszBH-5mfMmM52ADDRLmI7BKtGRzcNiEkUngTTVtFn8l7X7XTB6leCVrGIUWaK5ARIiF24xVydBgkk5J7LFSXIFPjyiOoRnN-PJsxHAMGtpSNBpEJmHsd_LkCclbHcrreIEEXc4ZgTFxF9LvSVREiVYTVj7lB4zs3y3XJXQmCf4qazrZDu2ME1rZroltGOICXP4PbnWH7ecYY4tRQNdwVGWywOgKj1gLLq8ooaW0bvo4Ngc",
+    "now": 1798027210,
+    "token": "vs1.shop.q.dwZyt5fykySCLwTeKrjqBrxh36lpaXtdh3ND4wYW6WSjlV-zIFt4UhIOJjFshSIqtH8ZBuTvPk4TNdXCuh3-qwTSGWjfcbx93hwiY3An7tcyby1CkpX_i6sjL0ugqZCUyQXA4ekw7f-vIsxez96jHtPlpBsl9HojLllgS-DAwQN76XqPzrty_tMq7tWjr-aihh6chw7mRdGkwnr9jClvKC-Q4KPyRcMhfKhlvLzPrHawL7fzElAelyIAx3A4oR6c7cEdjvS7KHacXTI0_PPEMxb950ob2KkQt32abmVTfB2JmI60yKTkEUlXc6j5E7AQ8jQkqx5hYvdnXBUKjBYFFIeDqAH8VvNKSjjAfJUlz10Pek2LhJS4N7dApos2dkxLGe0iDgSKE7sPo3y9KJH8mMXM6Pawzb9O4rBKX130SuSczYyb7JJjkHPjaCe1Xm6e2vV5mTeW7HUbwhQUlXQP40B9ZQTY4uT-mTL4ZTRVJa9Gz53ULvSZoUIZJ8itOKiEVgHMRSGPiNacVao3GzdY4Cgmg5yevif6JaAzftFt5CTfoaEsGEbv5wl8xwTS4MSQRbu8lLA5ONrMx-0xRyXwFVnSx-UAoPfpVosjVWUBR27CnAthLbeOYWzYxv_RIzsuioGj8oKT2b0t558yhwy_NzQBY1kVRyqcRbqd3RUp13vE2DgVTFLKNs_S8iX9f0Srv-Hxvs8HfCosQOHvPgBmY8BB4HGgjjjVbtT6hFfPw8Y7ZiYtScCoEIs47UxKhNtNw9aaNO6jbLoQxRl7SKakaPQHU014gWUSZ9qdlMQaj5crCvu8tIeJuCCSsK_Z2KtSwkV41JNsw1J_IzDKxYqHsHNbRhyWgH-rtAqxV6qez5Hdym4b6Hnz6r8DKbG_JSf2_QdpUMMj-G8HjTum4zh67wk5KlHoGJn9eeU9ooT0TEGP1u7CoknzE9G89r7fWdltVKi6mEqVzyMlchUxhm3nxxvQx-9NZzdrd8QBSzY7bhd3u4aVwXcqwpzm811AUFKDw088xXn1CS05J2tfcmjGmev52kEwzfBSO7lX8jOosA6oCcT4m7tq6cggTHVW9UBdbWrtXRCjj8sEm8Ng91Ndg7KWKGJtjzn5thG1MZDf_vaa50QYEGRvLe4i_qkkNUBv9wcgvFJAe5cWMbUXE2EF3M-DJMfYdYIepmTVdeEYC39OwU1R73YeCa0mI3i_RBgfkeSwclcseJzN1UGt-jdCOadRFeoRWE44At4JXD1Poj0KID5XLzCTQVhROQvwqDM2y6VflqIfxSRJmpEakbIfCeLqJzwOUrebf1i6_1ApS91YKPBmsUz12l1Iz1yfffhJ2MgZ_tCG5PfTG6pHcyfIa4ittpTht9iqtdLwco3N0J06JI5rrtr4CaJsJtIfkeGvWKDEZ6V4k_6NrUcM0kc-dSzoTQIl38a_nwR6qXZEuus.2R__oX4I4pVeBQdf.PcVd_0FNGdYO-DqqQX9BDbuLFmOTIW0gGipXPOFhKT2LG9OhsVZ1QdoMEv0DkyfUfefzeZ0s0-JUBmi-c-49O5atOzfzWfHdS287n0Kk5XxI5LV-AO0hgSmYIy38Wbpkv7gSIWkZ6HUnjzpt9_3sOoaJ7tbegD_VQaAu5HV0Xpss2IkGmODU5E0cxxc2yMIrBrCeHIouu1aMVlxUijRrWq-Ei2cm8Y8KN84TB1U1uxjLzV2G9yUDG26y3ckGe-j2N8lTrVnGtwhfxQ",
+    "assertion": "{\"v\":1,\"site\":\"shop\",\"server\":\"lobby-1\",\"uuid\":\"11111111-2222-3333-4444-555555555555\",\"name\":\"Esoren_Test\",\"iat\":1798027200,\"exp\":1798027320,\"nonce\":\"AwQFBgcICQoLDA0ODxAREg\",\"claims\":{}}"
+  }
+}

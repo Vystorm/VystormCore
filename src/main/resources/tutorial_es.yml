@@ -1,0 +1,49 @@
+title: Vystorm Core
+permission: ''
+pages:
+  - title: Primeros pasos con /vmenu
+    text: |
+      1. Escribe /vmenu en el chat.
+      2. Elige "Tutoriales".
+      3. Elige "<plugin name> · Guía" y luego un tema.
+      4. "Todos los tutoriales" te devuelve a la lista de plugins; desde ahí, "Volver a /vmenu" lleva al menú principal.
+
+      Core unifica el uso de los plugins de Vystorm. Los inventarios con objetos reales siguen siendo inventarios; las entradas, confirmaciones y guías se abren como diálogos de Minecraft.
+  - title: Menú principal y menú ESC
+    text: |
+      Hay tres formas de abrir el menú principal de Vystorm:
+      1. /vmenu en el chat.
+      2. Pulsa ESC y elige "Menú de Vystorm".
+      3. La tecla de acciones rápidas (asignación de teclas de Minecraft "Acciones rápidas").
+
+      El menú principal ordena todos los plugins por áreas: Personaje, Economía, Comunidad, Mundo y aventura, Construcción y tecnología, Tutoriales y, para administradores, Administración. Un área solo aparece cuando hay algo que tienes permiso para abrir.
+  - title: Ajustes
+    text: |
+      Menú principal → "Ajustes" o /vsettings abre tus ajustes personales de todos los plugins. Cambia los valores y pulsa "Guardar"; solo se aplican los valores modificados.
+
+      Aquí también puedes elegir tu idioma ("Idioma"). "Automático" sigue el idioma de tu Minecraft.
+
+      Los administradores también ven "Ajustes del servidor": la configuración de los plugins. Los cambios se aplican al instante en todo el servidor. /vsettings server los abre directamente.
+  - title: Encontrar guías
+    text: |
+      1. Abre /vmenu y elige "Tutoriales".
+      2. Elige "<plugin name> · Guía".
+      3. Elige un tema. "Siguiente" y "Atrás" pasan las páginas de la guía; "Todos los temas" vuelve al resumen.
+
+      /vmenu tutorials abre directamente la categoría de tutoriales; las claves directas como /vmenu deepinventory:tutorial siguen funcionando.
+
+      /vmenu list muestra las claves de menú disponibles. Puedes poner una clave justo después de /vmenu, p. ej. /vmenu deepinventory:tutorial. La tecla Tab te ayuda a elegir.
+  - title: Usar los diálogos
+    text: |
+      Entradas: rellena los campos con nombre y pulsa "Aplicar" o el botón de acción que aparece.
+      Confirmaciones: lee el objetivo y los costes antes de confirmar. "Cancelar" no ejecuta la acción.
+      Guías: los botones solo pasan páginas; nunca compran, construyen ni cambian nada.
+
+      Los diálogos caducan tras un minuto aproximadamente. Vuelve a abrir el menú si ya no se acepta una respuesta antigua. Los permisos, existencias u objetivos que hayan cambiado mientras tanto también pueden invalidar una acción.
+  - title: Cuando algo no está disponible
+    text: |
+      Si falta una entrada, revisa primero /vmenu list. Puede que un plugin esté desactivado o que te falte el permiso.
+
+      Si se rechaza una acción, lee el mensaje del chat y el tutorial correspondiente: a menudo falta espacio, saldo, una configuración completa o acceso al objetivo.
+
+      Si algo cambió desde que abriste la vista, ábrela de nuevo. Si el error persiste, indica al equipo del servidor el plugin, tu acción y el mensaje exacto.
