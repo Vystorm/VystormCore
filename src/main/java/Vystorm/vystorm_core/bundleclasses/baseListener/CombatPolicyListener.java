@@ -12,15 +12,18 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
 /**
  * Applies registered Core combat policies around the normal Vystorm protection layer.
- * Events already cancelled before NORMAL are never revived by an ALLOW policy.
+ * Events already cancelled before NORMAL are never revived by an ALLOW policy; an ALLOW policy (arena fights, duels)
+ * does revive a hit that a plugin cancelled between NORMAL and HIGHEST. The snapshot map is synchronized because
+ * Folia fires damage events on several region threads at once.
  */
 public final class CombatPolicyListener implements Listener {
-    private final Map<EntityDamageByEntityEvent, Boolean> initiallyCancelled = new IdentityHashMap<>();
+    private final Map<EntityDamageByEntityEvent, Boolean> initiallyCancelled = Collections.synchronizedMap(new IdentityHashMap<>());
 
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = false)
     public void snapshot(EntityDamageByEntityEvent event) {

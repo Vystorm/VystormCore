@@ -1053,7 +1053,8 @@ public final class ScreenRuntime {
     private void close(Player player, ScreenInput.Reason reason, boolean returnPlayer) {
         UUID id = player.getUniqueId();
         Session session = sessions.remove(id);
-        if (reason == ScreenInput.Reason.QUIT) lastRefusalNotice.remove(id);
+        // 0.91.0 review fix: combat time and the off chain end with the quit (they grew for every player before)
+        if (reason == ScreenInput.Reason.QUIT) { lastRefusalNotice.remove(id); lastDamage.remove(id); offUntil.remove(id); }
         if (session == null) {
             if (reason == ScreenInput.Reason.QUIT) { lastLeftClick.remove(id); lastClick.remove(id); guards.remove(id); hiding.release(player); hud.release(player); }
             return;

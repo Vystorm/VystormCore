@@ -143,24 +143,26 @@ public final class SiteCommandRoutes {
 
     /**
      * Runs the commands that waited for this player, with his name now (call on join). Commands of a site that is
-     * switched off keep waiting; a command whose template was removed is dropped.
+     * switched off keep waiting; a command whose template was removed is dropped. The due commands leave the queue
+     * (and the shortened queue is stored) before the first one runs; each runs on its own, so one that fails is logged
+     * and neither stops the others nor runs again at the next join (review fix).
      */
     public void joined(UUID player, String name) {
-        List<SiteCommandStore.Queued> waiting = commands.queued(player);
-        if (waiting.isEmpty()) return;
-        List<SiteCommandStore.Queued> kept = new java.util.ArrayList<>();
-        for (SiteCommandStore.Queued q : waiting) {
-            if (!commands.enabled(q.site())) { kept.add(q); continue; }
+        List<SiteCommandStore.Queued> due = commands.drain(player, q -> commands.enabled(q.site()));
+        Target target = new Target(player, name);
+        for (SiteCommandStore.Queued q : due) {
             var template = commands.get(q.site(), q.command());
-            Target target = new Target(player, name);
             if (template.isEmpty()) { hooks.log(entry(q.site(), q.command(), target, "dropped at join (template removed)")); continue; }
             String line;
             try { line = SiteCommandTemplate.render(template.get().template(), name, player, q.values()); }
             catch (IllegalArgumentException e) { hooks.log(entry(q.site(), q.command(), target, "dropped at join: " + e.getMessage())); continue; }
-            hooks.run(line);
-            hooks.log(entry(q.site(), q.command(), target, "done at join: " + line));
+            try {
+                hooks.run(line);
+                hooks.log(entry(q.site(), q.command(), target, "done at join: " + line));
+            } catch (RuntimeException e) {
+                hooks.log(entry(q.site(), q.command(), target, "failed at join (not run again): " + line + " (" + e + ")"));
+            }
         }
-        commands.keepQueued(player, kept);
     }
 
     private boolean allow(String site, long now) {

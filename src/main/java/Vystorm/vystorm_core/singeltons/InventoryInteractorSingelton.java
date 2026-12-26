@@ -21,7 +21,7 @@ public class InventoryInteractorSingelton {
     }
 
     // Add methods to manage player data here
-    public void override(InteractorInterface newPlayerData) {
+    public void override(InteractorInterface newPlayerData) { if (newPlayerData == null) { Vystorm.vystorm_core._parsersDebuggerEtc.debugger.DebugMessages.high("[InventoryInteractorSingelton] override(null) ignored; the current handler stays"); return; }
 		  this.instance = newPlayerData;
     }
 

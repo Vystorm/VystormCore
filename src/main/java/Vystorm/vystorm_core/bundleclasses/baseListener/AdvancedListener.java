@@ -14,6 +14,7 @@ import org.bukkit.inventory.EquipmentSlot;
 public class AdvancedListener implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void interact(PlayerInteractEntityEvent event) {
+        if (event instanceof Vystorm.vystorm_core._coreMethods.eventRegulator.ProtectionProbe) return; // a protection probe: no real click
         if (event.getHand() == EquipmentSlot.HAND && event.getRightClicked() instanceof Interaction) {
             if (main.getApi().interactionGenerator().handle(event.getRightClicked().getUniqueId(), event.getPlayer(), false)) {
                 event.setCancelled(true);

@@ -1020,6 +1020,11 @@ player-menu:
     description: Actions pour les autres joueurs, e.g. party or city invitations.
     toggle: Ouvrir avec Maj + clic droit
     toggle-hint: Faites un clic droit sur un autre joueur avec une main vide pour voir ce que vous pouvez faire avec eux.
+config-full:
+  written: "<green>✔ config.yml contient maintenant les {count} réglages qui manquaient, avec leurs explications. Tes valeurs ne changent pas. Sauvegarde : {backup}"
+  nothing: "<gray>config.yml contient déjà tous les réglages."
+  refused: "<red>✖ config.yml n'a pas été modifié – {problem}. Corrige d'abord le fichier."
+
 config-history:
   button: Changer l'historique
   button-tooltip: Qui a changé la valeur quand – avec un clic pour annuler (en chat)

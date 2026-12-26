@@ -92,4 +92,7 @@ void saveAll();
 
     /** Players who joined this server: name, last seen, skin address ({@code knownplayers.KnownPlayers}). @since 0.71.0 */
     default Vystorm.vystorm_core.knownplayers.KnownPlayersInterface knownPlayers() { return Vystorm.vystorm_core.knownplayers.KnownPlayersInterface.DEFAULT; }
+
+    /** Strict YAML checks, copies of broken files, safe config reload and save ({@code config.YamlFilesInterface}). @since 0.91.0 */
+    default Vystorm.vystorm_core.config.YamlFilesInterface yaml() { return Vystorm.vystorm_core.config.YamlFilesInterface.DEFAULT; }
 }

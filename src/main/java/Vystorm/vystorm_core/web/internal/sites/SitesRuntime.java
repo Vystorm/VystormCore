@@ -16,6 +16,7 @@ public final class SitesRuntime {
     private static volatile SiteExchangeRoutes exchange;
     private static volatile SiteCommandStore commandStore;
     private static volatile SiteCommandRoutes commands;
+    private static volatile Serial serial;
 
     private SitesRuntime() { }
 
@@ -42,8 +43,10 @@ public final class SitesRuntime {
                 new SigningKey(core.getDataFolder().toPath().resolve("web").resolve("site-signing.key"), PostQuantum::available), Clock.systemUTC());
         // 0.90.0: website commands, only templates the admin released (web/site-commands.yml), logged to web/site-commands.log
         java.nio.file.Path web = core.getDataFolder().toPath().resolve("web");
-        SiteCommandStore cs = new SiteCommandStore(web.resolve("site-commands.yml"));
         Vystorm.vystorm_core.schedule.TaskGroup tasks = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "site-commands");
+        // 0.91.0: queue writes and log lines go to disk one after another off the server thread
+        Serial disk = new Serial(tasks);
+        SiteCommandStore cs = new SiteCommandStore(web.resolve("site-commands.yml"), disk);
         SiteCommandRoutes routes = new SiteCommandRoutes(s, cs, Clock.systemUTC(), () -> core.getConfig().getInt("web.sites.commands-per-minute", 30), new SiteCommandRoutes.Hooks() {
             @Override public java.util.Optional<SiteCommandRoutes.Target> player(String player) {
                 org.bukkit.OfflinePlayer found;
@@ -57,7 +60,7 @@ public final class SitesRuntime {
             }
             @Override public boolean online(java.util.UUID player) { return org.bukkit.Bukkit.getPlayer(player) != null; }
             @Override public void run(String line) { tasks.runGlobal(() -> org.bukkit.Bukkit.dispatchCommand(org.bukkit.Bukkit.getConsoleSender(), line)); }
-            @Override public void log(String line) { appendLog(web.resolve("site-commands.log"), line); }
+            @Override public void log(String line) { disk.execute(() -> appendLog(web.resolve("site-commands.log"), line)); }
         });
         core.getServer().getPluginManager().registerEvents(new org.bukkit.event.Listener() {
             @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
@@ -65,6 +68,48 @@ public final class SitesRuntime {
         }, core);
         commandStore = cs;
         commands = routes;
+        serial = disk;
+    }
+
+    /** On disable: writes what is still waiting for the disk, on the calling thread. */
+    public static void stop() {
+        Serial disk = serial;
+        if (disk != null) disk.runAll();
+        SiteCommandStore cs = commandStore;
+        if (cs != null) cs.flush();
+    }
+
+    /** Runs disk work in order, one task at a time, on the plugin's async threads. */
+    static final class Serial implements java.util.concurrent.Executor {
+        private final Vystorm.vystorm_core.schedule.TaskGroup tasks;
+        private final java.util.concurrent.ConcurrentLinkedQueue<Runnable> queue = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        private final java.util.concurrent.atomic.AtomicBoolean scheduled = new java.util.concurrent.atomic.AtomicBoolean();
+
+        Serial(Vystorm.vystorm_core.schedule.TaskGroup tasks) { this.tasks = tasks; }
+
+        @Override public void execute(Runnable work) {
+            queue.add(work);
+            if (scheduled.compareAndSet(false, true)) {
+                try { tasks.async(this::drainQueue); }
+                catch (RuntimeException disabled) { scheduled.set(false); runAll(); }
+            }
+        }
+
+        private void drainQueue() {
+            runAll();
+            scheduled.set(false);
+            if (!queue.isEmpty() && scheduled.compareAndSet(false, true)) {
+                try { tasks.async(this::drainQueue); }
+                catch (RuntimeException disabled) { scheduled.set(false); runAll(); }
+            }
+        }
+
+        synchronized void runAll() {
+            for (Runnable r; (r = queue.poll()) != null; ) {
+                try { r.run(); }
+                catch (RuntimeException e) { java.util.logging.Logger.getLogger("vystorm_core").warning("Website command disk write failed: " + e); }
+            }
+        }
     }
 
     private static synchronized void appendLog(java.nio.file.Path file, String line) {

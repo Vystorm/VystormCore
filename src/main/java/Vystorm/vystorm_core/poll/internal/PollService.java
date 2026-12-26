@@ -212,7 +212,8 @@ public final class PollService implements Listener, AutoCloseable {
     static void mergeDefaults(Plugin plugin) {
         var path = plugin.getDataFolder().toPath().resolve("config.yml");
         var config = Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFiles.readYaml(path, plugin.getLogger());
-        if (config == null) return;
+        // 0.91.0: a short config.yml without a polls section reads the defaults; nothing is added to the file
+        if (config == null || !config.isConfigurationSection("polls")) return;
         boolean changed = false;
         var defaults = java.util.Map.<String, Object>of("enabled", true, "max-duration-seconds", 600,
                 "max-options", 6, "max-text-length", 120);

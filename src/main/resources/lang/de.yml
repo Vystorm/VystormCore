@@ -1010,6 +1010,11 @@ player-menu:
     description: "Aktionen für andere Spieler, z. B. Einladungen in Party oder Stadt."
     toggle: "Mit Shift + Rechtsklick öffnen"
     toggle-hint: "Schleiche und klicke mit leerer Hand rechts auf einen anderen Spieler, um zu sehen, was du mit ihm machen kannst."
+config-full:
+  written: "<green>✔ config.yml enthält jetzt die {count} fehlenden Einstellungen mit ihren Erklärungen. Deine Werte bleiben, wie sie sind. Sicherung: {backup}"
+  nothing: "<gray>config.yml enthält bereits alle Einstellungen."
+  refused: "<red>✖ config.yml wurde nicht geändert – {problem}. Behebe zuerst den Fehler in der Datei."
+
 config-history:
   button: "📜 Änderungsverlauf"
   button-tooltip: "Wer wann welchen Wert geändert hat – mit Klick zum Rückgängigmachen (im Chat)"

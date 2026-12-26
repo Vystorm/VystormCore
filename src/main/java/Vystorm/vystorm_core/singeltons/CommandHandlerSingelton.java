@@ -23,7 +23,7 @@ public class CommandHandlerSingelton {
 	     *
 	     * @param newCommandHandler The new command handler to set.
 	     */
-	    public void override(CommandInterface newCommandHandler) {
+	    public void override(CommandInterface newCommandHandler) { if (newCommandHandler == null) { Vystorm.vystorm_core._parsersDebuggerEtc.debugger.DebugMessages.high("[CommandHandlerSingelton] override(null) ignored; the current handler stays"); return; }
 			  this.instance = newCommandHandler;
 	    }
 	    public void reset() {

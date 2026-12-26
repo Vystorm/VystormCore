@@ -20,7 +20,7 @@ public LuckpermsInterface getInstance() {
 	    }
 }
 
-public void override(LuckpermsInterface ovverride) { synchronized (LuckpermsSingelton.class) { override0(ovverride); } }
+public void override(LuckpermsInterface ovverride) { if (ovverride == null) { Vystorm.vystorm_core._parsersDebuggerEtc.debugger.DebugMessages.high("[LuckpermsSingelton] override(null) ignored; the current handler stays"); return; } synchronized (LuckpermsSingelton.class) { override0(ovverride); } }
 private void override0(LuckpermsInterface ovverride) {
 	    this.instance = ovverride;
 	    // Add methods to interact with Vault here

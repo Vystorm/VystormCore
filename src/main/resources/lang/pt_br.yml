@@ -1014,6 +1014,11 @@ player-menu:
     toggle: Abra com Shift + botão direito
     toggle-hint: Esgueirar-se e clicar com o botão direito de outro jogador com uma mão vazia para ver o que você pode fazer
       com eles.
+config-full:
+  written: "<green>✔ O config.yml agora tem as {count} configurações que faltavam, com as explicações. Seus valores não mudam. Backup: {backup}"
+  nothing: "<gray>O config.yml já tem todas as configurações."
+  refused: "<red>✖ O config.yml não foi alterado – {problem}. Corrija o arquivo primeiro."
+
 config-history:
   button: Mude a história
   button-tooltip: Quem mudou o valor quando - com um clique para desfazer (na conversa)

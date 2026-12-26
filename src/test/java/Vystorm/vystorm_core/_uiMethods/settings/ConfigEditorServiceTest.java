@@ -234,6 +234,60 @@ class ConfigEditorServiceTest {
         try (var files = Files.list(folder)) { assertEquals(1, files.filter(f -> f.getFileName().toString().contains(".bak-")).count()); }
     }
 
+    // ---------- short config.yml (0.91.0)
+
+    @Test void givenShortConfig_whenFileMissing_thenOnlyTheShortSectionsAreWritten() throws Exception {
+        Vystorm.vystorm_core.config.ShortConfig.declare(owner, List.of("enabled", "fields"), List.of("Short file"));
+        try {
+            assertTrue(editor.register(owner, "config.yml", null));
+            String text = Files.readString(folder.resolve("config.yml"));
+            assertTrue(text.startsWith("# Short file"), text);
+            assertTrue(text.contains("fields:") && text.contains("Seconds between two harvests"), text);
+            assertFalse(text.contains("database:") || text.contains("web:") || text.contains("prefix:"), text);
+        } finally { Vystorm.vystorm_core.config.ShortConfig.forget(owner); }
+    }
+
+    @Test void givenShortFile_whenMergingDefaults_thenOnlyShortAndPresentSectionsGetNewKeys() throws Exception {
+        Vystorm.vystorm_core.config.ShortConfig.declare(owner, List.of("enabled", "fields"), List.of());
+        try {
+            writeConfig("enabled: true\nfields:\n  max-size: 20\nstorage:\n  other: 1\n");
+            editor.mergeDefaults(owner, "config.yml");
+            YamlConfiguration disk = YamlConfiguration.loadConfiguration(folder.resolve("config.yml").toFile());
+            assertEquals(30, disk.getInt("fields.cooldown"), "short section gets its new keys");
+            assertEquals(3306, disk.getInt("storage.mysql.port"), "a section already in the file gets its new keys");
+            assertFalse(disk.contains("database"), "advanced section stays out of the file");
+            assertFalse(disk.contains("web"));
+            assertFalse(disk.contains("prefix"));
+            assertEquals(20, disk.getInt("fields.max-size"));
+        } finally { Vystorm.vystorm_core.config.ShortConfig.forget(owner); }
+    }
+
+    @Test void givenFullFile_whenMergingWithShortConfig_thenNothingIsRemoved() throws Exception {
+        Vystorm.vystorm_core.config.ShortConfig.declare(owner, List.of("enabled"), List.of());
+        try {
+            writeConfig(DEFAULTS.replace("table: example", "table: mine"));
+            String before = Files.readString(folder.resolve("config.yml"));
+            assertEquals(0, editor.mergeDefaults(owner, "config.yml"));
+            assertEquals(before, Files.readString(folder.resolve("config.yml")), "an existing full file stays as it is");
+        } finally { Vystorm.vystorm_core.config.ShortConfig.forget(owner); }
+    }
+
+    @Test void givenShortFile_whenEditorChangesAnAdvancedKey_thenItsWholeSectionIsWritten() throws Exception {
+        Vystorm.vystorm_core.config.ShortConfig.declare(owner, List.of("enabled"), List.of());
+        try {
+            writeConfig("enabled: true\n");
+            editor.register(owner, "config.yml", null);
+            var result = registry.save(player, "example:cfg-fields", Map.of("fields.cooldown", "45"), "test");
+            assertEquals(1, result.changed());
+            String text = Files.readString(folder.resolve("config.yml"));
+            YamlConfiguration disk = YamlConfiguration.loadConfiguration(folder.resolve("config.yml").toFile());
+            assertEquals(45, disk.getInt("fields.cooldown"));
+            assertEquals(16, disk.getInt("fields.max-size"), "the rest of the section comes with it");
+            assertTrue(text.contains("Largest field in blocks"), "with the comments of the defaults");
+            assertFalse(disk.contains("database"), "other advanced sections stay out");
+        } finally { Vystorm.vystorm_core.config.ShortConfig.forget(owner); }
+    }
+
     @Test void givenRegister_whenFileMissing_thenTheDefaultIsWrittenOnce() throws Exception {
         assertTrue(editor.register(owner, "config.yml", null));
         assertTrue(Files.readString(folder.resolve("config.yml")).contains("# Example plugin"));

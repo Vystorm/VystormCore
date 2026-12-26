@@ -13,6 +13,7 @@ public class PlayerInteractListener implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onPlayerInteract(PlayerInteractEvent event) {
+        if (event instanceof Vystorm.vystorm_core._coreMethods.eventRegulator.ProtectionProbe) return; // a protection probe: no real click
         main.getApi().priority().itemUseEvent(event);
     }
 

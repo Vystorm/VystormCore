@@ -13,6 +13,7 @@ public class BlockBreakListener implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onBlockBreak(BlockBreakEvent event) {
+        if (event instanceof Vystorm.vystorm_core._coreMethods.eventRegulator.ProtectionProbe) return; // a protection probe: nothing broke
         main.getApi().priority().blockBreakEvent(event);
     }
 }

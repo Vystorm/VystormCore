@@ -19,7 +19,7 @@ public static synchronized VaultInterface getInstance() {
 	    return instance;
 }
 
-public void override(VaultInterface ovverride) { synchronized (VaultSingelton.class) { override0(ovverride); } }
+public void override(VaultInterface ovverride) { if (ovverride == null) { Vystorm.vystorm_core._parsersDebuggerEtc.debugger.DebugMessages.high("[VaultSingelton] override(null) ignored; the current handler stays"); return; } synchronized (VaultSingelton.class) { override0(ovverride); } }
 private void override0(VaultInterface ovverride) {
 	    this.instance = ovverride;
 	    // Add methods to interact with Vault here

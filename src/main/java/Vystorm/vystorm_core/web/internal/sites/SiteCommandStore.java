@@ -33,9 +33,23 @@ public final class SiteCommandStore {
 
     private final Path file;
     private final YamlConfiguration yaml;
+    /** Runs the writes of {@link #drain}; the server never waits for the disk at join (review fix). */
+    private final java.util.concurrent.Executor writer;
+    private final Object writeLock = new Object();
+    /** Each snapshot gets the next number; an older snapshot never overwrites a newer one on disk. */
+    private long snapshots;
+    private long written;
+    private long pendingSeq;
+    private String pending;
 
     public SiteCommandStore(Path file) {
+        this(file, Runnable::run);
+    }
+
+    /** {@code writer} runs the deferred file writes (Core: one after another, off the server thread). */
+    public SiteCommandStore(Path file, java.util.concurrent.Executor writer) {
         this.file = file;
+        this.writer = writer == null ? Runnable::run : writer;
         this.yaml = Files.isRegularFile(file) ? YamlConfiguration.loadConfiguration(file.toFile()) : new YamlConfiguration();
     }
 
@@ -117,10 +131,34 @@ public final class SiteCommandStore {
         return out;
     }
 
-    /** Replaces what waits for this player (empty = nothing). */
-    public synchronized void keepQueued(UUID player, List<Queued> kept) {
+    /**
+     * Takes the commands of this player that are due out of the queue in one step and stores the shortened queue
+     * before the caller runs them (review fix): a command queued meanwhile stays, and a command that fails while it
+     * runs is never run again. Commands that are not due stay queued. The file is written by the writer, not here.
+     */
+    public synchronized List<Queued> drain(UUID player, java.util.function.Predicate<Queued> due) {
+        List<Queued> all = queued(player);
+        if (all.isEmpty()) return List.of();
+        List<Queued> out = new ArrayList<>(), kept = new ArrayList<>();
+        for (Queued q : all) (due.test(q) ? out : kept).add(q);
+        if (out.isEmpty()) return List.of();
         setQueued(player, kept);
-        save();
+        saveLater();
+        return out;
+    }
+
+    /** Writes a snapshot the writer has not written yet (Core: on disable). */
+    public void flush() {
+        long seq;
+        String text;
+        synchronized (this) {
+            seq = pendingSeq;
+            text = pending;
+        }
+        if (text != null) {
+            try { write(seq, text); }
+            catch (IOException e) { java.util.logging.Logger.getLogger("vystorm_core").warning("Cannot write " + file + ": " + e.getMessage()); }
+        }
     }
 
     private void setQueued(UUID player, List<Queued> list) {
@@ -166,17 +204,39 @@ public final class SiteCommandStore {
 
     private static String key(String s) { return s == null ? "" : s.toLowerCase(Locale.ROOT); }
 
+    /** Writes now (caller holds the lock). */
     private void save() {
+        long seq = ++snapshots;
         try {
+            write(seq, yaml.saveToString());
+        } catch (IOException e) {
+            throw new UncheckedIOException("cannot write " + file, e);
+        }
+    }
+
+    /** Takes the snapshot now (caller holds the lock) and lets the writer put it on disk. */
+    private void saveLater() {
+        long seq = ++snapshots;
+        String text = yaml.saveToString();
+        pendingSeq = seq;
+        pending = text;
+        writer.execute(() -> {
+            try { write(seq, text); }
+            catch (IOException | RuntimeException e) { java.util.logging.Logger.getLogger("vystorm_core").warning("Cannot write " + file + ": " + e.getMessage()); }
+        });
+    }
+
+    private void write(long seq, String text) throws IOException {
+        synchronized (writeLock) {
+            if (seq <= written) return;
             Files.createDirectories(file.getParent());
             Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
             Files.writeString(tmp, "", StandardCharsets.UTF_8);
             ownerOnly(tmp);
-            Files.writeString(tmp, yaml.saveToString(), StandardCharsets.UTF_8);
+            Files.writeString(tmp, text, StandardCharsets.UTF_8);
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             ownerOnly(file);
-        } catch (IOException e) {
-            throw new UncheckedIOException("cannot write " + file, e);
+            written = seq;
         }
     }
 

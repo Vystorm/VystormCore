@@ -17,7 +17,7 @@ public class NBTSingelton {
         return instance;
     }
 
-    public void override(NBTInterface newMethod) {
+    public void override(NBTInterface newMethod) { if (newMethod == null) { Vystorm.vystorm_core._parsersDebuggerEtc.debugger.DebugMessages.high("[NBTSingelton] override(null) ignored; the current handler stays"); return; }
         this.instance = newMethod;
     }
 

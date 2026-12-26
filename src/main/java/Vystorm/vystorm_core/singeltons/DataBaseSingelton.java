@@ -20,7 +20,7 @@ public class DataBaseSingelton {
 	  return instance;
     }
 
-public void override(DataBaseInterface newMethod) {
+public void override(DataBaseInterface newMethod) { if (newMethod == null) { Vystorm.vystorm_core._parsersDebuggerEtc.debugger.DebugMessages.high("[DataBaseSingelton] override(null) ignored; the current handler stays"); return; }
 	    this.instance = newMethod;
 }
 

@@ -1011,6 +1011,11 @@ player-menu:
     description: "Actions for other players, e.g. party or city invitations."
     toggle: "Open with Shift + right-click"
     toggle-hint: "Sneak and right-click another player with an empty hand to see what you can do with them."
+config-full:
+  written: "<green>✔ config.yml now lists the {count} settings that were missing, with their explanations. Your values are unchanged. Backup: {backup}"
+  nothing: "<gray>config.yml already lists every setting."
+  refused: "<red>✖ config.yml was not changed – {problem}. Fix the file first."
+
 config-history:
   button: "📜 Change history"
   button-tooltip: "Who changed which value when – with a click to undo (in chat)"

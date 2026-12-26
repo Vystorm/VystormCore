@@ -40,4 +40,25 @@ class ScreenListenerSneakTest {
         verify(runtime).onSneak(p, true);
         assertFalse(press.isCancelled(), "a cancelled press leaves the client sneaking and the server not");
     }
+
+    @Test void givenStages_whenRegistered_thenScreenDeniesProtectAndCloseReactionsObserve() {
+        var bus = Vystorm.vystorm_core._coreMethods.eventRegulator.EventStageTesting.detached();
+        new ScreenListener().registerStages(Vystorm.vystorm_core._coreMethods.eventRegulator.EventStageTesting.plugin("vystorm_core"), bus.stages());
+        var P = Vystorm.vystorm_core._coreMethods.eventRegulator.EventStage.PROTECT;
+        var O = Vystorm.vystorm_core._coreMethods.eventRegulator.EventStage.OBSERVE;
+        assertEquals(java.util.List.of(P), bus.handlers(org.bukkit.event.player.PlayerInteractEntityEvent.class).stream().map(r -> r.stage()).toList());
+        assertTrue(bus.handlers(org.bukkit.event.player.PlayerInteractEntityEvent.class).getFirst().receivesCancelled());
+        assertEquals(java.util.List.of(P, O), bus.handlers(org.bukkit.event.entity.EntityDamageByEntityEvent.class).stream().map(r -> r.stage()).toList());
+        assertEquals(java.util.List.of(O), bus.handlers(org.bukkit.event.entity.PlayerDeathEvent.class).stream().map(r -> r.stage()).toList());
+        assertEquals(java.util.List.of(O), bus.handlers(org.bukkit.event.player.PlayerTeleportEvent.class).stream().map(r -> r.stage()).toList());
+        ScreenRuntime.install(runtime);
+        Player p = mock(Player.class);
+        when(runtime.hasSession(p)).thenReturn(true);
+        var hit = mock(org.bukkit.event.entity.EntityDamageByEntityEvent.class);
+        when(hit.getDamager()).thenReturn(p);
+        when(hit.isCancelled()).thenReturn(true);
+        bus.fire(hit);
+        verify(hit).setCancelled(true);
+        verify(runtime).onClick(eq(p), any(), eq(false));
+    }
 }

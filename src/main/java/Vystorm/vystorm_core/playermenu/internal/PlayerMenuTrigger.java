@@ -16,7 +16,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -27,7 +26,7 @@ import org.bukkit.plugin.Plugin;
 /**
  * Opens the player menu on sneak + right-click on another real player with an empty main hand. The event is only
  * cancelled when the menu actually opens (at least one visible entry), so vanilla and other plugins keep every other
- * interaction. Runs at {@code HIGH} and ignores events another plugin already cancelled. Not public API.
+ * interaction. Runs in the event stage {@code ACT} (Bukkit {@code HIGH}) and ignores events another plugin already cancelled. Not public API.
  */
 public final class PlayerMenuTrigger implements Listener {
     /** Player preference id ({@code /vsettings}) and section id. */
@@ -66,6 +65,7 @@ public final class PlayerMenuTrigger implements Listener {
         PlayerMenuTrigger trigger = new PlayerMenuTrigger(core, PlayerMenuRegistry.get(),
                 player -> PlayerPrefs.bool(core, player, PREF, true), System::currentTimeMillis, PlayerMenuView::open);
         core.getServer().getPluginManager().registerEvents(trigger, core);
+        trigger.registerStages(core, Vystorm.vystorm_core._coreMethods.eventRegulator.EventStages.shared());
         try {
             var lang = Localization.get().core();
             api.settings().register(core, SettingsSection.player(PREF, lang.ref("player-menu.settings.title"),
@@ -81,7 +81,14 @@ public final class PlayerMenuTrigger implements Listener {
     /** Whether the server switched the menu on ({@code player-menu.enabled}). */
     public static boolean enabled(Plugin core) { return core.getConfig().getBoolean("player-menu.enabled", true); }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    /**
+     * 0.91.0: the click goes through Core's event stages ({@code ACT}: the menu consumes the click, same Bukkit priority
+     * HIGH as before) and is skipped when another plugin cancelled it.
+     */
+    public void registerStages(Plugin owner, Vystorm.vystorm_core._coreMethods.eventRegulator.EventStages stages) {
+        stages.handle(owner, PlayerInteractEntityEvent.class, Vystorm.vystorm_core._coreMethods.eventRegulator.EventStage.ACT, this::onInteract);
+    }
+
     public void onInteract(PlayerInteractEntityEvent event) { handle(event); }
 
     @EventHandler

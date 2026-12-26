@@ -110,6 +110,10 @@ public final class CoreAdminDashboard implements TabExecutor {
             configUndo(sender, args);
             return true;
         }
+        if (args[0].equalsIgnoreCase("config") && args.length > 1 && args[1].equalsIgnoreCase("full")) {
+            configFull(sender);
+            return true;
+        }
         if (args[0].equalsIgnoreCase("config")) {
             config(sender, args.length > 1 ? args[1] : null);
             return true;
@@ -326,6 +330,42 @@ public final class CoreAdminDashboard implements TabExecutor {
         Vystorm.vystorm_core._uiMethods.settings.ConfigEditor.history(sender, plugin, page);
     }
 
+    /**
+     * {@code /vadmin config full} (0.91.0): writes every setting Core's short config.yml leaves out into the file, with its
+     * explanation; values and comments in the file stay. The file work runs off the server thread.
+     */
+    private void configFull(CommandSender sender) {
+        String defaults;
+        try (java.io.InputStream in = core.getResource("config.yml")) {
+            if (in == null) return;
+            defaults = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException failure) {
+            lang().send(sender, "config-full.refused", "problem", String.valueOf(failure.getMessage()));
+            return;
+        }
+        java.nio.file.Path file = core.getDataFolder().toPath().resolve("config.yml");
+        var tasks = configTasks();
+        tasks.async(() -> {
+            var result = Vystorm.vystorm_core.config.ShortConfig.writeFull(file, defaults);
+            tasks.now(() -> {
+                if (result.problem() != null) lang().send(sender, "config-full.refused", "problem", result.problem());
+                else if (result.added() == 0) lang().send(sender, "config-full.nothing");
+                else {
+                    core.reloadConfig();
+                    lang().send(sender, "config-full.written", "count", result.added(),
+                            "backup", result.backup() == null ? "-" : result.backup().getFileName().toString());
+                }
+            });
+        });
+    }
+
+    private Vystorm.vystorm_core.schedule.TaskGroup configTasks;
+
+    private Vystorm.vystorm_core.schedule.TaskGroup configTasks() {
+        if (configTasks == null) configTasks = Vystorm.vystorm_core.schedule.TaskGroup.of(core, "config-full");
+        return configTasks;
+    }
+
     /** {@code /vadmin config undo <id> [force]}. */
     private void configUndo(CommandSender sender, String[] args) {
         if (args.length < 3 || !args[2].matches("#?\\d{1,9}")) {
@@ -434,7 +474,7 @@ public final class CoreAdminDashboard implements TabExecutor {
                 }
                 case "migration" -> out.addAll(Vystorm.vystorm_core.storage.MigrationPreviews.keys());
                 case "config" -> {
-                    out.addAll(List.of("history", "undo"));
+                    out.addAll(List.of("history", "undo", "full"));
                     out.addAll(Vystorm.vystorm_core._uiMethods.settings.ConfigEditor.plugins(s));
                 }
                 case "features" -> out.addAll(Vystorm.vystorm_core._uiMethods.settings.ConfigEditor.plugins(s));

@@ -21,7 +21,7 @@ public Vystorm.vystorm_core._coreMethods.ressourceLoader.RessourceInterface getI
 }
 
 // Add methods to manage player data here
-public void override(Vystorm.vystorm_core._coreMethods.ressourceLoader.RessourceInterface newMessage) {
+public void override(Vystorm.vystorm_core._coreMethods.ressourceLoader.RessourceInterface newMessage) { if (newMessage == null) { Vystorm.vystorm_core._parsersDebuggerEtc.debugger.DebugMessages.high("[RessourceSingelton] override(null) ignored; the current handler stays"); return; }
      this.instance = newMessage;
 }
 

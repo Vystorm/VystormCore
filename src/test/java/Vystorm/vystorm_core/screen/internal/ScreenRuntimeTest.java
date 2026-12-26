@@ -980,6 +980,16 @@ class ScreenRuntimeTest {
         assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened());
     }
 
+    @Test void givenDamageAndOffChain_whenThePlayerQuits_thenNothingIsKeptForHim() {
+        Player p = player(0, 0);
+        runtime.onDamage(p);
+        runtime.blockWhen((owner, keys) -> true);
+        assertEquals(ScreenRuntime.REFUSED_OFF, runtime.open(core, p, spec(new AtomicBoolean())).refusedKey());
+        runtime.blockWhen(null);
+        runtime.close(p, ScreenInput.Reason.QUIT);
+        assertTrue(runtime.open(core, p, spec(new AtomicBoolean())).opened(), "combat time and off chain end with the quit");
+    }
+
     @Test void givenTaggedEntityInLoadedChunk_whenSweep_thenOnlyLeftoversRemoved() {
         Player p = player(0, 0);
         runtime.open(core, p, spec(new AtomicBoolean()));

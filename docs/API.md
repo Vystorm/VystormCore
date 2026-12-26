@@ -141,6 +141,7 @@ player.sendMessage(core.message().chat().button("Open", "Opens the menu", p -> o
 | `api.compat().clientEvents()` | Which chunks a client has received | `compat.ClientEvents` |
 | `api.tasks()` | Task groups of a plugin part | `schedule.TaskGroup` |
 | `api.data().files()` | Atomic file writes, safe YAML reads | `_coreMethods.dataStorage.AtomicFiles` |
+| `api.data().yaml()` | Strict YAML checks, copies of broken files, safe config reload and save (0.91.0) | `config.YamlFilesInterface` |
 | `api.data().versioned()` | Versioned JSON stores with migrations | `storage.VersionedStore` |
 | `api.data().migrationPreviews()` | Previews of data migrations | `storage.MigrationPreviews` |
 | `api.settings().config()` | Plugin YAML files in the admin menu, feature switches, change history | `_uiMethods.settings.ConfigEditor` |
@@ -189,6 +190,7 @@ player.sendMessage(core.message().chat().button("Open", "Opens the menu", p -> o
 | `api.events().services()` | World events provided by other plugins | `worldevent.WorldEventServices` |
 | `api.lang().coreLanguage()` | A player's language choice, native names, reload | `lang.CoreLanguage` |
 | `api.priority().stages()` | The order in which plugins handle a shared event (next section) | new |
+| `api.priority().probe()` | May this player break, place or use this? Asked without doing it (0.91.0, "Protection probe") | own fake break/place/click events |
 | `api.placeholders()` | Placeholders of all plugins, Core's own values, PlaceholderAPI in both directions (0.65.0, section "Placeholders (0.65.0)") | new |
 | `api.survey()` | World survey: surface, rooms and caves, room joins across chunks, live open cells, pre-compute jobs (0.68.0, section "World survey (0.68.0)") | new |
 | `api.loot()` | Shared loot tables | `loot.LootTables` |
@@ -270,6 +272,12 @@ Rules:
   manager and returning another part. All methods have default bodies, so a replacement overrides only what it
   changes. Replacing a manager affects callers that go through the manager; callers of the static class are not
   redirected.
+- **Replacing a manager with an owner (0.91.0, `OWNED_OVERRIDES`).** Every `override...` method also has a form with
+  the replacing plugin first, e.g. `api.overrideLootHandler(this, myLoot)`. When that plugin is disabled, Core puts
+  back the implementation that was active before the first owned override (normally Core's default), unless another
+  plugin replaced the manager since. The forms without a plugin still work but are deprecated: their replacement
+  stays after the plugin is gone. A `null` replacement is refused; the older holders keep the current handler and
+  log a warning instead of building a fresh default one.
 - **Hot paths.** In loops and per-tick code take the part once: `var platform = core.compat().platform();`.
 
 ## Event order between plugins (0.64.0)
@@ -379,6 +387,72 @@ when(core.priority()).thenReturn(stages.priority());
 | `<E extends Event> E fire(E event)` | Calls the handlers like the server (one dispatch per stage in use, LOWEST to MONITOR) and returns the event. An exception in a handler is logged, not thrown. |
 
 Only staged handlers exist in such a test: listeners registered with `@EventHandler` are not called by `fire`.
+
+### Protection probe (0.91.0)
+
+Capability `CoreApi.Capability.PROTECTION_PROBE` (`protection-probe`).
+
+Before a plugin breaks, places or uses something *for* a player (a command, a menu button, a machine, a tool that
+changes many blocks, a painting locked by command), it asks every protection plugin whether the player may do it.
+Plugins used to fire their own fake `BlockBreakEvent`/`BlockPlaceEvent`/`PlayerInteractEvent`; `api.priority().probe()`
+does it once for all, without side effects.
+
+```java
+ProtectionProbeInterface probe = core.priority().probe();
+if (!probe.mayBreak(player, block)) { lang.send(player, "not-yours"); return; }
+breakItMyself(block);
+```
+
+`ProtectionProbeInterface` (package `_coreMethods.eventRegulator`, server thread; on Folia the thread that owns the
+block or entity):
+
+| Method | Asks |
+| --- | --- |
+| `boolean mayBreak(Player player, Block block)` | May the player break the block? |
+| `boolean mayPlace(Player player, Block block, Material material)` | May the player place this material at the block (the block that would be replaced)? |
+| `boolean mayPlace(Player player, Block block, BlockData data)` | The same with block data (its material counts). |
+| `boolean mayInteract(Player player, Block block)` | May the player use the block (right click with an empty hand: doors, chests, buttons)? |
+| `boolean mayInteract(Player player, Entity entity)` | May the player use the entity (item frames, paintings, villagers, armor stands)? |
+| `boolean isProbe(Event event)` | Is the event a probe (same as `event instanceof ProtectionProbe`)? |
+
+A `null` argument answers `false` without an event.
+
+How it works:
+
+- Each call fires one event that subclasses `BlockBreakEvent`, `BlockPlaceEvent`, `PlayerInteractEvent`
+  (`RIGHT_CLICK_BLOCK`, empty hand, face `UP`) or `PlayerInteractEntityEvent` and implements the marker interface
+  `ProtectionProbe` (`Kind probeKind()`: `BREAK`, `PLACE`, `INTERACT_BLOCK`, `INTERACT_ENTITY`; `boolean allowed()`).
+  It goes through plain Bukkit, so WorldGuard, GriefPrevention, Towny, Lands and every other listener see it.
+- Core's staged handlers get it only in `PROTECT`; `PREPARE`, `ADJUST`, `ACT`, `FINISH` and `OBSERVE` never run for a
+  probe, so no Vystorm feature acts on it.
+- The answer is "denied" when a listener cancels it, a place probe gets `setBuild(false)`, or an interact probe gets
+  `setUseInteractedBlock(DENY)`. A break probe drops nothing and gives no experience.
+- After the last `HIGHEST` listener Core seals the probe: it records the answer and cancels the event, so the
+  listeners that skip cancelled events (loggers such as CoreProtect at `MONITOR`, rewards, statistics) never see it.
+  A cancel after the seal still counts as a denial; un-cancelling after it is ignored.
+- Core's own NBT actions and interaction entities ignore probes.
+
+Listeners that act on real breaks, placements or clicks and run before `HIGHEST` outside Core's stages skip probes:
+
+```java
+@EventHandler(ignoreCancelled = true)
+public void onPlace(BlockPlaceEvent event) {
+    if (event instanceof ProtectionProbe) return;   // nothing was placed
+    ...
+}
+```
+
+In unit tests `EventStageTesting.detached().priority().probe()` fires the probes through the detached registry: only
+its `PROTECT` handlers answer, and placement probes hold no item.
+
+```java
+EventStageTesting stages = EventStageTesting.detached();
+myClaims.handleBlockEvents(stages.stages());
+assertFalse(stages.priority().probe().mayBreak(stranger, claimedBlock));
+```
+
+Events that do something on purpose (a tree feller that removes each log, copies of a building tool) keep firing
+their own real `BlockBreakEvent`/`BlockPlaceEvent` subclasses: those are actions that loggers should record, not probes.
 
 ## World survey (0.68.0)
 
@@ -2185,6 +2259,9 @@ Capability names are strings in `CoreApi.Capability` (use the constants, e.g. `C
 | `ROUTINE_MESSAGES` | `routine-messages` | 0.26.5 | `_uiMethods.notifications.RoutineMessages.send` |
 | `SCREEN_BRIDGE` | `screen-bridge` | 0.87.0 | `screen.MenuBridge`, `api.gui().screens().bridge(plugin, bridge)`: chest menus of plugins without Core as Vystorm Screens (see "Menus of other plugins") |
 | `MENU_ADDONS` | `menu-addons` | 0.90.0 | Core's menu bridge (`menu-bridge` in config.yml, `/vadmin menubridge`) and the menu add-ons: `screen.menus.ChestAdapter`, `CommandMenu`, `CommandAction`, `MenuSource` through `api.gui().screens().chestAdapter(..)`, `commandMenu(..)`, `reloadMenuAddon(..)` (see "Menu bridge and menu add-ons") |
+| `OWNED_OVERRIDES` | `owned-overrides` | 0.91.0 | `api.override...(Plugin owner, replacement)` for every manager: the replacement goes back to the default when its plugin is disabled (see "Replacing a manager with an owner") |
+| `YAML_FILES` | `yaml-files` | 0.91.0 | `api.data().yaml()` (`config.YamlFilesInterface`): strict YAML load with `"line L, column C: problem"`, copies of broken files, data files that are copied aside when broken, `safeReload`, `safeSave` (see section 12.4) |
+| `PROTECTION_PROBE` | `protection-probe` | 0.91.0 | `api.priority().probe()` (`ProtectionProbeInterface`, marker `ProtectionProbe`): may a player break, place or use a block or entity, asked through Core's `PROTECT` stage and plain Bukkit without side effects (see "Protection probe") |
 | `PLAYER_HANDOFF` | `player-handoff` | 0.88.0 | `CoreApi.handoff()` / `api.database().handoff()` (`handoff.PlayerHandoff`: sections, lock with fencing epoch, load before join, save on autosave/switch/quit, offline read/edit), `api.database().storageMode(type)` (`database.StorageMode` for `storage.type: auto`), proxy switch signal (see section 11) |
 | `REGION_SCHEDULING` | `region-scheduling` | 0.88.0 | `TaskGroup` region, entity and async kinds, Folia's schedulers on Folia; `console(..)`, `command(..)`; `api.tasks().regionThreaded()`, `owns(..)`, `supports(ServerFeature)`, `unsupported(..)`; `api.compat().platform().teleport(..)`; `api.particle().repeat(owner, at, ..)` (see docs/FOLIA.md) |
 | `ASSISTANT` | `assistant` | 0.88.0 | `api.assistant()`: actions, knowledge and context for an assistant plugin, the permission and confirm gate, the audit log; `ConfigEditor.find/set`, `ResourcePacks.resend` (see "Assistant") |
@@ -2933,6 +3010,15 @@ How it works:
   `vystorm_core.config.<plugin>` applies). Off with `config-history.enabled: false`.
 - All calls on the **server thread**; registrations are released when your plugin is disabled.
 
+**Core's own config.yml is short on new installs (0.91.0).** A new server gets only the sections owners commonly
+change (`language`, `metrics`, `update-check`, `database`, `hub`, `player-menu`, `menu`, `messages`, `branding`,
+`setup`). Every other section works from the jar default, is shown and editable in `/vadmin config vystorm_core`, and
+is written into the file (whole, with its comments) once a value of it changes; `/vadmin config full` writes all of
+them. `plugins/vystorm_core/config-defaults.yml` is a read-only reference with every setting, rewritten on each start.
+Existing files keep every section and still receive new keys. Core's `getConfig()` holds every section with its
+defaults; code that reads Core's `config.yml` file directly sees only what is in the file and must use defaults for
+the rest.
+
 ---
 
 ## 6. Menus and managed inventories (`api.gui()`)
@@ -3444,6 +3530,33 @@ Since 0.44.0: `static Path moveAside(Path)` moves an unreadable data file aside 
 `static YamlConfiguration readYaml(Path, Logger)` returns the loaded file (empty when missing) or `null` when it was
 unreadable – it is then moved aside with a severe log line, and you should use defaults in memory and not save over it
 until the next restart.
+
+#### Strict YAML checks: `api.data().yaml()` (0.91.0)
+
+Capability `CoreApi.Capability.YAML_FILES` (`yaml-files`). Bukkit's `reloadConfig()` and
+`YamlConfiguration.loadConfiguration(..)` only log a YAML error and hand back an EMPTY configuration; a save after that
+replaces the admin's whole file with the few values set since. `config.YamlFilesInterface` reads strictly first:
+
+| Method | Description |
+| --- | --- |
+| `String problem(File file)` | `null` for a missing or valid file, else `"line L, column C: problem"`. Any thread. |
+| `String problemInText(String text)` | The same for a text. |
+| `YamlConfiguration loadStrict(File file) throws IOException, InvalidConfigurationException` | Loads with comments; a missing file is empty; a YAML error throws with `"line L, column C: problem"` as message. |
+| `File backupBroken(File file, Logger log)` | Copies a broken file to `<name>.broken-<yyyyMMdd-HHmmss>` and logs a severe line naming the problem and the copy; an earlier identical copy is reused. `null` when the file is missing or valid (or the copy failed, logged). |
+| `YamlConfiguration loadData(File file, Logger log)` | For a data file the plugin writes again later: a broken one is copied aside first and an empty configuration comes back. Never `null`. |
+| `String safeReload(Plugin plugin)` | `plugin.reloadConfig()` only when `config.yml` is valid. A broken file is left as it is and reported; nothing is read, so on a reload the settings in use stay, at start the jar defaults apply. Returns the problem or `null`. |
+| `String safeReload(Plugin plugin, boolean keepLastGood)` | With `true` each successful read keeps `config.last-good.yml`, and a broken `config.yml` loads that copy instead. |
+| `boolean safeSave(Plugin plugin)` | `plugin.saveConfig()` unless `config.yml` is broken (then nothing is written and a severe line is logged). |
+
+```java
+YamlFilesInterface yaml = core.data().yaml();
+if (yaml.safeReload(this) != null) return;                 // broken config.yml: keep the settings in use
+YamlConfiguration homes = yaml.loadData(new File(getDataFolder(), "homes.yml"), getLogger());
+...
+if (!yaml.safeSave(this)) sender.sendMessage("config.yml has a YAML error, nothing saved");
+```
+
+This replaces the `YamlCheck` class that many Vystorm plugins carried as their own copy.
 
 The legacy `api.data()` loader/creator/saver/`dataEntry(Plugin, String folder, Path, String name)` storage (YAML
 `DataEntry`s kept in memory and saved by Core) still works but has an awkward API; new plugins should use their own
@@ -5229,7 +5342,7 @@ double t = ThreatServices.get().snapshot(ThreatTarget.player(p.getUniqueId())).e
 
 #### CombatRegistry
 
-**Purpose.** Pluggable **player-vs-player** damage policy (bounties, duels, protected zones). Core evaluates it on `EntityDamageByEntityEvent` at priority `HIGHEST`. Projectiles, TNT, area-effect clouds and tamed pets are resolved to the player who owns them; self-damage is ignored.
+**Purpose.** Pluggable **player-vs-player** damage policy (bounties, duels, protected zones). Core evaluates it on `EntityDamageByEntityEvent` in the event stage `FINISH` (Bukkit priority `HIGHEST`; ordered by `event-order` in Core's config.yml). Projectiles, TNT, area-effect clouds and tamed pets are resolved to the player who owns them; self-damage is ignored.
 
 | Type / method | |
 |---|---|
@@ -5986,7 +6099,8 @@ the annotation `@org.jetbrains.annotations.ApiStatus.Internal`. They are exclude
 check, so do not import them. Marked are: every class in `network.core`, `network.paper` and `trace`;
 `metrics.CoreMetrics`; `mythic.MythicItemDrops`; `lifecycle.UpdateChecker` and `lifecycle.ReviewReminder`;
 `chat.TradeChatCommand`; `commands.CommandsAdmin`, `commands.CommandOverview` and (0.65.0) `commands.CommandBatch`;
-`_uiMethods.settings.SettingsDraftDialog`, `FirstRunSetup` and `ConfigHistory`; (0.73.1) `pack.PackAdmin`. The public network API is
+`_uiMethods.settings.SettingsDraftDialog`, `FirstRunSetup` and `ConfigHistory`; (0.73.1) `pack.PackAdmin`; `config.YamlProblems`
+and (0.91.0) `config.ShortConfig`. The public network API is
 `Vystorm.vystorm_core.network` (`Network`, `NetworkListener`, `NetworkServer`, `Subscription`). Packages named
 `internal` stay internal as before.
 
@@ -6069,7 +6183,7 @@ unusable (Core logs it and falls back to English/jar texts).
 
 | Command | Aliases | Purpose | Permission |
 | --- | --- | --- | --- |
-| `/menu [hub [tab]\|list\|search\|settings\|player <player>\|access <player>\|<plugin:key>]` | `/vmenu`, `/vm`, `/m` | Main menu, menu entries (`access` = admin diagnosis, `player` = player menu, 0.43.0) | `vystorm_core.menu` (default: everyone) + entry `access` predicates; `player` also needs `vystorm_core.playermenu` |
+| `/menu [hub [tab]\|list\|search\|settings\|player <player>\|access <player>\|<plugin:key>]` | `/vmenu`, `/vm` | Main menu, menu entries (`access` = admin diagnosis, `player` = player menu, 0.43.0) | `vystorm_core.menu` (default: everyone) + entry `access` predicates; `player` also needs `vystorm_core.playermenu` |
 | `/einstellungen [server\|draft\|profile <export\|import> <name>\|<plugin:section>]` | `/vsettings`, `/vystormsettings` | Settings dialogs | `vystorm_core.settings` (default: everyone) + section permissions |
 | `/web [module\|logout\|status]` | – | Open a web page (directly with the client mod, else a one-time login link), logout, status (admin) | `vystorm.web.use` (default: everyone) |
 | `/language [code\|auto\|list]`, `/language <player> [code\|auto]` | `/lang`, `/sprache`, `/语言` | Language menu (flags, coverage, "Automatic"), set directly, list; admins show/set another player's language, also from the console (0.45.0) | `vystorm_core.language` (default: everyone); other players `vystorm_core.language.others` (op, part of `vystorm_core.admin`) |

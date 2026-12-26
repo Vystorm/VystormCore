@@ -299,6 +299,12 @@ public final class CoreApi {
          * section {@code menu-bridge}, {@code /vadmin menubridge}. @since 0.90.0
          */
         public static final String MENU_ADDONS = "menu-addons";
+        /** {@code api.override...(Plugin owner, replacement)}: manager replacements that go back to the default when their plugin is disabled. @since 0.91.0 */
+        public static final String OWNED_OVERRIDES = "owned-overrides";
+        /** {@code api.data().yaml()}: strict YAML checks, copies of broken files, safe reload and save ({@code config.YamlFilesInterface}). @since 0.91.0 */
+        public static final String YAML_FILES = "yaml-files";
+        /** {@code api.priority().probe()}: may this player break, place or use this, asked without doing it ({@code ProtectionProbeInterface}). @since 0.91.0 */
+        public static final String PROTECTION_PROBE = "protection-probe";
         /** Shared Bukkit/Spigot adapters, native persistence and portable client events. @since 0.51.0 */
         public static final String BUKKIT_COMPAT = "bukkit-compat";
         /** Cross-server network via a Velocity/BungeeCord hub: {@link #network()}, {@code /vnet}, server selector. @since 0.53.0 */
@@ -779,6 +785,9 @@ public final class CoreApi {
         since.put(Capability.WORK_PLACES, "0.88.2");
         since.put(Capability.BRANDING, "0.88.2");
         since.put(Capability.MENU_ADDONS, "0.90.0");
+        since.put(Capability.OWNED_OVERRIDES, "0.91.0");
+        since.put(Capability.YAML_FILES, "0.91.0");
+        since.put(Capability.PROTECTION_PROBE, "0.91.0");
         SINCE = Collections.unmodifiableMap(since);
     }
 

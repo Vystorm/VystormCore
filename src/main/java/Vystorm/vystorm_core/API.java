@@ -216,9 +216,21 @@ public class API {
         return pds.getInstance();
     }
 
+    /** @deprecated use {@link #overridePlayerHandler(org.bukkit.plugin.Plugin, PlayerHandlerInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overridePlayerHandler(PlayerHandlerInterface replacement) {
         pds.override(java.util.Objects.requireNonNull(replacement, "replacement"));
         DebugMessages.mid("[API] Handler override applied: overridePlayerHandler");
+    }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overridePlayerHandler(org.bukkit.plugin.Plugin owner, PlayerHandlerInterface replacement) {
+        ownedOverrides.apply(owner, "player", this::player, this::overridePlayerHandler, replacement);
     }
 
     /**
@@ -286,11 +298,23 @@ public class API {
         return settings;
     }
 
+    /** @deprecated use {@link #overrideSettings(org.bukkit.plugin.Plugin, Vystorm.vystorm_core._uiMethods.settings.SettingsInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overrideSettings(Vystorm.vystorm_core._uiMethods.settings.SettingsInterface replacement) {
         java.util.Objects.requireNonNull(replacement, "replacement");
         if (settings != null && settings != replacement) settings.clear();
         settings = replacement;
         DebugMessages.mid("[API] Handler override applied: overrideSettings");
+    }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideSettings(org.bukkit.plugin.Plugin owner, Vystorm.vystorm_core._uiMethods.settings.SettingsInterface replacement) {
+        ownedOverrides.apply(owner, "settings", this::settings, this::overrideSettings, replacement);
     }
 
     /**
@@ -312,9 +336,21 @@ public class API {
      */
     public InventoryEventInterface inventoryEvents() { return inventoryEvents.getInstance(); }
 
+    /** @deprecated use {@link #overrideInventoryEventHandler(org.bukkit.plugin.Plugin, InventoryEventInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overrideInventoryEventHandler(InventoryEventInterface replacement) {
         inventoryEvents.override(java.util.Objects.requireNonNull(replacement, "replacement"));
         DebugMessages.mid("[API] Handler override applied: overrideInventoryEventHandler");
+    }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideInventoryEventHandler(org.bukkit.plugin.Plugin owner, InventoryEventInterface replacement) {
+        ownedOverrides.apply(owner, "inventoryEvents", this::inventoryEvents, this::overrideInventoryEventHandler, replacement);
     }
 
     /**
@@ -374,9 +410,21 @@ public class API {
         return pry.getInstance();
     }
 
+    /** @deprecated use {@link #overrideNBT(org.bukkit.plugin.Plugin, NBTInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overrideNBT(NBTInterface newMethod) {
         nbt.override(newMethod);
         DebugMessages.mid("[API] Handler override applied: overrideNBT");
+    }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideNBT(org.bukkit.plugin.Plugin owner, NBTInterface replacement) {
+        ownedOverrides.apply(owner, "nbt", this::nbt, this::overrideNBT, replacement);
     }
 
     /**
@@ -386,10 +434,22 @@ public class API {
      * </p>
      *
      * @param newMethod the new {@link DataBaseInterface} implementation
+     * @deprecated use {@link #overrideDatabase(org.bukkit.plugin.Plugin, DataBaseInterface)}, which goes back to the default when your plugin is disabled
      */
+    @Deprecated
     public void overrideDatabase(DataBaseInterface newMethod) {
         dbase.override(newMethod);
         DebugMessages.mid("[API] Handler override applied: overrideDatabase");
+    }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideDatabase(org.bukkit.plugin.Plugin owner, DataBaseInterface replacement) {
+        ownedOverrides.apply(owner, "database", this::database, this::overrideDatabase, replacement);
     }
 
     /**
@@ -399,10 +459,22 @@ public class API {
      * </p>
      *
      * @param newMethod the new {@link DataStorageInterface} implementation
+     * @deprecated use {@link #overrideDataStorage(org.bukkit.plugin.Plugin, DataStorageInterface)}, which goes back to the default when your plugin is disabled
      */
+    @Deprecated
     public void overrideDataStorage(DataStorageInterface newMethod) {
         fss.override(newMethod);
         DebugMessages.mid("[API] Handler override applied: overrideDataStorage");
+    }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideDataStorage(org.bukkit.plugin.Plugin owner, DataStorageInterface replacement) {
+        ownedOverrides.apply(owner, "data", this::data, this::overrideDataStorage, replacement);
     }
 
     /**
@@ -412,10 +484,22 @@ public class API {
      * </p>
      *
      * @param newMethod the new {@link DebugInterface} implementation
+     * @deprecated use {@link #overrideDebugger(org.bukkit.plugin.Plugin, DebugInterface)}, which goes back to the default when your plugin is disabled
      */
+    @Deprecated
     public void overrideDebugger(DebugInterface newMethod) {
         dbs.override(newMethod);
         DebugMessages.mid("[API] Handler override applied: overrideDebugger");
+    }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideDebugger(org.bukkit.plugin.Plugin owner, DebugInterface replacement) {
+        ownedOverrides.apply(owner, "debug", this::debug, this::overrideDebugger, replacement);
     }
 
     /**
@@ -425,10 +509,22 @@ public class API {
      * </p>
      *
      * @param newMethod the new {@link CommandInterface} implementation
+     * @deprecated use {@link #overrideCommandHandler(org.bukkit.plugin.Plugin, CommandInterface)}, which goes back to the default when your plugin is disabled
      */
+    @Deprecated
     public void overrideCommandHandler(CommandInterface newMethod) {
         cmS.override(newMethod);
         DebugMessages.mid("[API] Handler override applied: overrideCommandHandler");
+    }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideCommandHandler(org.bukkit.plugin.Plugin owner, CommandInterface replacement) {
+        ownedOverrides.apply(owner, "command", this::command, this::overrideCommandHandler, replacement);
     }
 
     /**
@@ -438,10 +534,22 @@ public class API {
      * </p>
      *
      * @param newMethod the new {@link LuckpermsInterface} implementation
+     * @deprecated use {@link #overrideLuckpermsHandler(org.bukkit.plugin.Plugin, LuckpermsInterface)}, which goes back to the default when your plugin is disabled
      */
+    @Deprecated
     public void overrideLuckpermsHandler(LuckpermsInterface newMethod) {
         lps.override(newMethod);
         DebugMessages.mid("[API] Handler override applied: overrideLuckpermsHandler");
+    }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideLuckpermsHandler(org.bukkit.plugin.Plugin owner, LuckpermsInterface replacement) {
+        ownedOverrides.apply(owner, "luckperms", this::luckperms, this::overrideLuckpermsHandler, replacement);
     }
 
     /**
@@ -451,10 +559,22 @@ public class API {
      * </p>
      *
      * @param newMethod the new {@link VaultInterface} implementation
+     * @deprecated use {@link #overrideVaultHandler(org.bukkit.plugin.Plugin, VaultInterface)}, which goes back to the default when your plugin is disabled
      */
+    @Deprecated
     public void overrideVaultHandler(VaultInterface newMethod) {
         vas.override(newMethod);
         DebugMessages.mid("[API] Handler override applied: overrideVaultHandler");
+    }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideVaultHandler(org.bukkit.plugin.Plugin owner, VaultInterface replacement) {
+        ownedOverrides.apply(owner, "vault", this::vault, this::overrideVaultHandler, replacement);
     }
 
     /**
@@ -464,10 +584,22 @@ public class API {
      * </p>
      *
      * @param newMethod the new {@link GuiInteface} implementation
+     * @deprecated use {@link #overrideGuiHandler(org.bukkit.plugin.Plugin, GuiInteface)}, which goes back to the default when your plugin is disabled
      */
+    @Deprecated
     public void overrideGuiHandler(GuiInteface newMethod) {
         gui.override(newMethod);
         DebugMessages.mid("[API] Handler override applied: overrideGuiHandler");
+    }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideGuiHandler(org.bukkit.plugin.Plugin owner, GuiInteface replacement) {
+        ownedOverrides.apply(owner, "gui", this::gui, this::overrideGuiHandler, replacement);
     }
 
     /** Registers the owner's bundled tutorial.yml as a read-only native guide in /vmenu. */
@@ -477,9 +609,21 @@ public class API {
 
     public DialogInterface dialogs() { return dialogs.getInstance(); }
 
+    /** @deprecated use {@link #overrideDialogHandler(org.bukkit.plugin.Plugin, DialogInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overrideDialogHandler(DialogInterface replacement) {
         dialogs.override(java.util.Objects.requireNonNull(replacement, "replacement"));
         DebugMessages.mid("[API] Handler override applied: overrideDialogHandler");
+    }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideDialogHandler(org.bukkit.plugin.Plugin owner, DialogInterface replacement) {
+        ownedOverrides.apply(owner, "dialogs", this::dialogs, this::overrideDialogHandler, replacement);
     }
 
     /**
@@ -489,10 +633,22 @@ public class API {
      * </p>
      *
      * @param newMethod the new {@link InteractorInterface} implementation
+     * @deprecated use {@link #overrideInventoryInteractorHandler(org.bukkit.plugin.Plugin, InteractorInterface)}, which goes back to the default when your plugin is disabled
      */
+    @Deprecated
     public void overrideInventoryInteractorHandler(InteractorInterface newMethod) {
         lis.override(newMethod);
         DebugMessages.mid("[API] Handler override applied: overrideInventoryInteractorHandler");
+    }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideInventoryInteractorHandler(org.bukkit.plugin.Plugin owner, InteractorInterface replacement) {
+        ownedOverrides.apply(owner, "inventoryInteractor", this::inventoryInteractor, this::overrideInventoryInteractorHandler, replacement);
     }
 
     /**
@@ -502,10 +658,22 @@ public class API {
      * </p>
      *
      * @param newMethod the new {@link MessageInterface} implementation
+     * @deprecated use {@link #overrideMessageHandler(org.bukkit.plugin.Plugin, MessageInterface)}, which goes back to the default when your plugin is disabled
      */
+    @Deprecated
     public void overrideMessageHandler(MessageInterface newMethod) {
         mss.override(newMethod);
         DebugMessages.mid("[API] Handler override applied: overrideMessageHandler");
+    }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideMessageHandler(org.bukkit.plugin.Plugin owner, MessageInterface replacement) {
+        ownedOverrides.apply(owner, "message", this::message, this::overrideMessageHandler, replacement);
     }
 
     /**
@@ -515,46 +683,130 @@ public class API {
      * </p>
      *
      * @param newMethod the new {@link RessourceInterface} implementation
+     * @deprecated use {@link #overrideRessourceHandler(org.bukkit.plugin.Plugin, RessourceInterface)}, which goes back to the default when your plugin is disabled
      */
+    @Deprecated
     public void overrideRessourceHandler(RessourceInterface newMethod) {
         ressource.override(newMethod);
         DebugMessages.mid("[API] Handler override applied: overrideRessourceHandler");
     }
 
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideRessourceHandler(org.bukkit.plugin.Plugin owner, RessourceInterface replacement) {
+        ownedOverrides.apply(owner, "ressource", this::ressource, this::overrideRessourceHandler, replacement);
+    }
+
     public AreaInterface area() { return areaSystem.getInstance(); }
+    /** @deprecated use {@link #overrideAreaHandler(org.bukkit.plugin.Plugin, AreaInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overrideAreaHandler(AreaInterface replacement) {
         areaSystem.override(replacement);
         DebugMessages.mid("[API] Handler override applied: overrideAreaHandler");
     }
 
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideAreaHandler(org.bukkit.plugin.Plugin owner, AreaInterface replacement) {
+        ownedOverrides.apply(owner, "area", this::area, this::overrideAreaHandler, replacement);
+    }
+
     public WorldGeneratorInterface worldGenerator() { return worldGeneratorSystem.getInstance(); }
+    /** @deprecated use {@link #overrideWorldGeneratorHandler(org.bukkit.plugin.Plugin, WorldGeneratorInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overrideWorldGeneratorHandler(WorldGeneratorInterface replacement) {
         worldGeneratorSystem.override(replacement);
         DebugMessages.mid("[API] Handler override applied: overrideWorldGeneratorHandler");
     }
 
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideWorldGeneratorHandler(org.bukkit.plugin.Plugin owner, WorldGeneratorInterface replacement) {
+        ownedOverrides.apply(owner, "worldGenerator", this::worldGenerator, this::overrideWorldGeneratorHandler, replacement);
+    }
+
     public ParticleInterface particle() { return particleSystem.getInstance(); }
+    /** @deprecated use {@link #overrideParticleHandler(org.bukkit.plugin.Plugin, ParticleInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overrideParticleHandler(ParticleInterface replacement) {
         particleSystem.override(replacement);
         DebugMessages.mid("[API] Handler override applied: overrideParticleHandler");
     }
 
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideParticleHandler(org.bukkit.plugin.Plugin owner, ParticleInterface replacement) {
+        ownedOverrides.apply(owner, "particle", this::particle, this::overrideParticleHandler, replacement);
+    }
+
     public InteractionGeneratorInterface interactionGenerator() { return interactionGeneratorSystem.getInstance(); }
+    /** @deprecated use {@link #overrideInteractionGeneratorHandler(org.bukkit.plugin.Plugin, InteractionGeneratorInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overrideInteractionGeneratorHandler(InteractionGeneratorInterface replacement) {
         interactionGeneratorSystem.override(replacement);
         DebugMessages.mid("[API] Handler override applied: overrideInteractionGeneratorHandler");
     }
 
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideInteractionGeneratorHandler(org.bukkit.plugin.Plugin owner, InteractionGeneratorInterface replacement) {
+        ownedOverrides.apply(owner, "interactionGenerator", this::interactionGenerator, this::overrideInteractionGeneratorHandler, replacement);
+    }
+
     public PackageInterface packages() { return packagesSystem.getInstance(); }
+    /** @deprecated use {@link #overridePackageHandler(org.bukkit.plugin.Plugin, PackageInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overridePackageHandler(PackageInterface replacement) {
         packagesSystem.override(replacement);
         DebugMessages.mid("[API] Handler override applied: overridePackageHandler");
     }
 
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overridePackageHandler(org.bukkit.plugin.Plugin owner, PackageInterface replacement) {
+        ownedOverrides.apply(owner, "packages", this::packages, this::overridePackageHandler, replacement);
+    }
+
     public StructureGeneratorInterface structureGenerator() { return structureGeneratorSystem.getInstance(); }
+    /** @deprecated use {@link #overrideStructureGeneratorHandler(org.bukkit.plugin.Plugin, StructureGeneratorInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overrideStructureGeneratorHandler(StructureGeneratorInterface replacement) {
         structureGeneratorSystem.override(replacement);
         DebugMessages.mid("[API] Handler override applied: overrideStructureGeneratorHandler");
+    }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideStructureGeneratorHandler(org.bukkit.plugin.Plugin owner, StructureGeneratorInterface replacement) {
+        ownedOverrides.apply(owner, "structureGenerator", this::structureGenerator, this::overrideStructureGeneratorHandler, replacement);
     }
 
     // ---- Managers added in 0.64.0. Each one delegates to the static classes that were the only entry before. ----
@@ -585,65 +837,161 @@ public class API {
      */
     public Vystorm.vystorm_core.compat.CompatInterface compat() { return compatSystem.getInstance(); }
 
+    /** @deprecated use {@link #overrideCompatHandler(org.bukkit.plugin.Plugin, Vystorm.vystorm_core.compat.CompatInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overrideCompatHandler(Vystorm.vystorm_core.compat.CompatInterface replacement) {
         compatSystem.override(java.util.Objects.requireNonNull(replacement, "replacement"));
         DebugMessages.mid("[API] Handler override applied: overrideCompatHandler");
     }
 
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideCompatHandler(org.bukkit.plugin.Plugin owner, Vystorm.vystorm_core.compat.CompatInterface replacement) {
+        ownedOverrides.apply(owner, "compat", this::compat, this::overrideCompatHandler, replacement);
+    }
+
     /** Task groups of a plugin part: {@code api.tasks().of(plugin, name)}. @since 0.64.0 */
     public Vystorm.vystorm_core.schedule.TaskGroupInterface tasks() { return taskSystem.getInstance(); }
 
+    /** @deprecated use {@link #overrideTaskHandler(org.bukkit.plugin.Plugin, Vystorm.vystorm_core.schedule.TaskGroupInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overrideTaskHandler(Vystorm.vystorm_core.schedule.TaskGroupInterface replacement) {
         taskSystem.override(java.util.Objects.requireNonNull(replacement, "replacement"));
         DebugMessages.mid("[API] Handler override applied: overrideTaskHandler");
     }
 
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideTaskHandler(org.bukkit.plugin.Plugin owner, Vystorm.vystorm_core.schedule.TaskGroupInterface replacement) {
+        ownedOverrides.apply(owner, "tasks", this::tasks, this::overrideTaskHandler, replacement);
+    }
+
     /** Shared loot tables, rolls, mob drops, luck and reward pouches. @since 0.64.0 */
     public Vystorm.vystorm_core.loot.LootInterface loot() { return lootSystem.getInstance(); }
 
+    /** @deprecated use {@link #overrideLootHandler(org.bukkit.plugin.Plugin, Vystorm.vystorm_core.loot.LootInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overrideLootHandler(Vystorm.vystorm_core.loot.LootInterface replacement) {
         lootSystem.override(java.util.Objects.requireNonNull(replacement, "replacement"));
         DebugMessages.mid("[API] Handler override applied: overrideLootHandler");
     }
 
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideLootHandler(org.bukkit.plugin.Plugin owner, Vystorm.vystorm_core.loot.LootInterface replacement) {
+        ownedOverrides.apply(owner, "loot", this::loot, this::overrideLootHandler, replacement);
+    }
+
     /** Web modules, login links, live events and the optional client mod. @since 0.64.0 */
     public Vystorm.vystorm_core.web.WebInterface web() { return webSystem.getInstance(); }
 
+    /** @deprecated use {@link #overrideWebHandler(org.bukkit.plugin.Plugin, Vystorm.vystorm_core.web.WebInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overrideWebHandler(Vystorm.vystorm_core.web.WebInterface replacement) {
         webSystem.override(java.util.Objects.requireNonNull(replacement, "replacement"));
         DebugMessages.mid("[API] Handler override applied: overrideWebHandler");
     }
 
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideWebHandler(org.bukkit.plugin.Plugin owner, Vystorm.vystorm_core.web.WebInterface replacement) {
+        ownedOverrides.apply(owner, "web", this::web, this::overrideWebHandler, replacement);
+    }
+
     /** Parties of players, whichever plugin provides them. @since 0.64.0 */
     public Vystorm.vystorm_core.party.PartyServicesInterface parties() { return partySystem.getInstance(); }
 
+    /** @deprecated use {@link #overridePartyHandler(org.bukkit.plugin.Plugin, Vystorm.vystorm_core.party.PartyServicesInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overridePartyHandler(Vystorm.vystorm_core.party.PartyServicesInterface replacement) {
         partySystem.override(java.util.Objects.requireNonNull(replacement, "replacement"));
         DebugMessages.mid("[API] Handler override applied: overridePartyHandler");
     }
 
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overridePartyHandler(org.bukkit.plugin.Plugin owner, Vystorm.vystorm_core.party.PartyServicesInterface replacement) {
+        ownedOverrides.apply(owner, "parties", this::parties, this::overridePartyHandler, replacement);
+    }
+
     /** Managed items, item references, item locks and MMOItems. @since 0.64.0 */
     public Vystorm.vystorm_core.item.ItemsInterface items() { return itemSystem.getInstance(); }
 
+    /** @deprecated use {@link #overrideItemHandler(org.bukkit.plugin.Plugin, Vystorm.vystorm_core.item.ItemsInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overrideItemHandler(Vystorm.vystorm_core.item.ItemsInterface replacement) {
         itemSystem.override(java.util.Objects.requireNonNull(replacement, "replacement"));
         DebugMessages.mid("[API] Handler override applied: overrideItemHandler");
     }
 
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideItemHandler(org.bukkit.plugin.Plugin owner, Vystorm.vystorm_core.item.ItemsInterface replacement) {
+        ownedOverrides.apply(owner, "items", this::items, this::overrideItemHandler, replacement);
+    }
+
     /** Mob provider, mob extensions, mob references, relations and MythicMobs. @since 0.64.0 */
     public Vystorm.vystorm_core.mob.MobsInterface mobs() { return mobSystem.getInstance(); }
 
+    /** @deprecated use {@link #overrideMobHandler(org.bukkit.plugin.Plugin, Vystorm.vystorm_core.mob.MobsInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overrideMobHandler(Vystorm.vystorm_core.mob.MobsInterface replacement) {
         mobSystem.override(java.util.Objects.requireNonNull(replacement, "replacement"));
         DebugMessages.mid("[API] Handler override applied: overrideMobHandler");
     }
 
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideMobHandler(org.bukkit.plugin.Plugin owner, Vystorm.vystorm_core.mob.MobsInterface replacement) {
+        ownedOverrides.apply(owner, "mobs", this::mobs, this::overrideMobHandler, replacement);
+    }
+
     /** Cross-plugin hubs: context, actions, combat policies, threat and curves. @since 0.64.0 */
     public Vystorm.vystorm_core.runtime.RuntimeInterface runtime() { return runtimeSystem.getInstance(); }
 
+    /** @deprecated use {@link #overrideRuntimeHandler(org.bukkit.plugin.Plugin, Vystorm.vystorm_core.runtime.RuntimeInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overrideRuntimeHandler(Vystorm.vystorm_core.runtime.RuntimeInterface replacement) {
         runtimeSystem.override(java.util.Objects.requireNonNull(replacement, "replacement"));
         DebugMessages.mid("[API] Handler override applied: overrideRuntimeHandler");
+    }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideRuntimeHandler(org.bukkit.plugin.Plugin owner, Vystorm.vystorm_core.runtime.RuntimeInterface replacement) {
+        ownedOverrides.apply(owner, "runtime", this::runtime, this::overrideRuntimeHandler, replacement);
     }
 
     // ---- Manager added in 0.69.0. ----
@@ -661,9 +1009,21 @@ public class API {
      */
     public Vystorm.vystorm_core.blocks.BlockWritesInterface blocks() { return blocksSystem.getInstance(); }
 
+    /** @deprecated use {@link #overrideBlocksHandler(org.bukkit.plugin.Plugin, Vystorm.vystorm_core.blocks.BlockWritesInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overrideBlocksHandler(Vystorm.vystorm_core.blocks.BlockWritesInterface replacement) {
         blocksSystem.override(java.util.Objects.requireNonNull(replacement, "replacement"));
         DebugMessages.mid("[API] Handler override applied: overrideBlocksHandler");
+    }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideBlocksHandler(org.bukkit.plugin.Plugin owner, Vystorm.vystorm_core.blocks.BlockWritesInterface replacement) {
+        ownedOverrides.apply(owner, "blocks", this::blocks, this::overrideBlocksHandler, replacement);
     }
 
     // ---- Manager added in 0.65.0. ----
@@ -681,9 +1041,21 @@ public class API {
      */
     public Vystorm.vystorm_core._advancedMethods.placeholderHandler.PlaceholderInterface placeholders() { return placeholderSystem.getInstance(); }
 
+    /** @deprecated use {@link #overridePlaceholderHandler(org.bukkit.plugin.Plugin, Vystorm.vystorm_core._advancedMethods.placeholderHandler.PlaceholderInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overridePlaceholderHandler(Vystorm.vystorm_core._advancedMethods.placeholderHandler.PlaceholderInterface replacement) {
         placeholderSystem.override(java.util.Objects.requireNonNull(replacement, "replacement"));
         DebugMessages.mid("[API] Handler override applied: overridePlaceholderHandler");
+    }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overridePlaceholderHandler(org.bukkit.plugin.Plugin owner, Vystorm.vystorm_core._advancedMethods.placeholderHandler.PlaceholderInterface replacement) {
+        ownedOverrides.apply(owner, "placeholders", this::placeholders, this::overridePlaceholderHandler, replacement);
     }
 
     // ---- Manager added in 0.68.0. ----
@@ -700,9 +1072,21 @@ public class API {
      */
     public Vystorm.vystorm_core.survey.WorldSurveyInterface survey() { return surveySystem.getInstance(); }
 
+    /** @deprecated use {@link #overrideSurveyHandler(org.bukkit.plugin.Plugin, Vystorm.vystorm_core.survey.WorldSurveyInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overrideSurveyHandler(Vystorm.vystorm_core.survey.WorldSurveyInterface replacement) {
         surveySystem.override(java.util.Objects.requireNonNull(replacement, "replacement"));
         DebugMessages.mid("[API] Handler override applied: overrideSurveyHandler");
+    }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideSurveyHandler(org.bukkit.plugin.Plugin owner, Vystorm.vystorm_core.survey.WorldSurveyInterface replacement) {
+        ownedOverrides.apply(owner, "survey", this::survey, this::overrideSurveyHandler, replacement);
     }
 
     // ---- Manager added in 0.88.0. ----
@@ -719,9 +1103,21 @@ public class API {
      */
     public Vystorm.vystorm_core.assistant.AssistantInterface assistant() { return assistantSystem.getInstance(); }
 
+    /** @deprecated use {@link #overrideAssistantHandler(org.bukkit.plugin.Plugin, Vystorm.vystorm_core.assistant.AssistantInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overrideAssistantHandler(Vystorm.vystorm_core.assistant.AssistantInterface replacement) {
         assistantSystem.override(java.util.Objects.requireNonNull(replacement, "replacement"));
         DebugMessages.mid("[API] Handler override applied: overrideAssistantHandler");
+    }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideAssistantHandler(org.bukkit.plugin.Plugin owner, Vystorm.vystorm_core.assistant.AssistantInterface replacement) {
+        ownedOverrides.apply(owner, "assistant", this::assistant, this::overrideAssistantHandler, replacement);
     }
 
     // ---- Manager added in 0.88.2 (built as 0.86.0 on branch combo-1, first released with 0.88.2). ----
@@ -740,9 +1136,21 @@ public class API {
      */
     public Vystorm.vystorm_core.offer.OffersInterface offers() { return offerSystem.getInstance(); }
 
+    /** @deprecated use {@link #overrideOffersHandler(org.bukkit.plugin.Plugin, Vystorm.vystorm_core.offer.OffersInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overrideOffersHandler(Vystorm.vystorm_core.offer.OffersInterface replacement) {
         offerSystem.override(java.util.Objects.requireNonNull(replacement, "replacement"));
         DebugMessages.mid("[API] Handler override applied: overrideOffersHandler");
+    }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideOffersHandler(org.bukkit.plugin.Plugin owner, Vystorm.vystorm_core.offer.OffersInterface replacement) {
+        ownedOverrides.apply(owner, "offers", this::offers, this::overrideOffersHandler, replacement);
     }
 
     private ManagerHolder<Vystorm.vystorm_core.quest.QuestInterface> questSystem;
@@ -753,11 +1161,26 @@ public class API {
         return questSystem.getInstance();
     }
 
+    /** @deprecated use {@link #overrideQuestHandler(org.bukkit.plugin.Plugin, Vystorm.vystorm_core.quest.QuestInterface)}, which goes back to the default when your plugin is disabled */
+    @Deprecated
     public void overrideQuestHandler(Vystorm.vystorm_core.quest.QuestInterface replacement) {
         if (questSystem == null) questSystem = new ManagerHolder<>(replacement);
         else questSystem.override(replacement);
         DebugMessages.mid("[API] Handler override applied: overrideQuestHandler");
     }
+
+    /**
+     * Replaces this manager for {@code owner}; when {@code owner} is disabled the manager goes back to the
+     * implementation that was active before (normally Core's default), unless another plugin replaced it since.
+     *
+     * @since 0.91.0
+     */
+    public void overrideQuestHandler(org.bukkit.plugin.Plugin owner, Vystorm.vystorm_core.quest.QuestInterface replacement) {
+        ownedOverrides.apply(owner, "quests", this::quests, this::overrideQuestHandler, replacement);
+    }
+
+    /** Owner-aware manager overrides (0.91.0); see {@code override...(Plugin, ...)}. */
+    private final Vystorm.vystorm_core.singeltons.internal.OwnedOverrides ownedOverrides = new Vystorm.vystorm_core.singeltons.internal.OwnedOverrides();
 
     public void releaseAdvancedResources(Plugin owner) {
         if (questSystem != null) quests().release(owner);
@@ -770,6 +1193,8 @@ public class API {
         structureGeneratorSystem.removeAll(owner);
         interactionGeneratorSystem.removeAll(owner);
         packagesSystem.removeAll(owner);
+        // 0.91.0: managers this plugin replaced with an owner go back to their default
+        ownedOverrides.release(owner);
     }
 
     public void shutdownAdvanced() {

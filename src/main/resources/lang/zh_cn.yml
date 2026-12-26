@@ -1010,6 +1010,11 @@ player-menu:
     description: "针对其他玩家的操作，例如邀请加入队伍或城市。"
     toggle: "使用 Shift + 右键打开"
     toggle-hint: "潜行并空手右击其他玩家，查看你可以对其执行的操作。"
+config-full:
+  written: "<green>✔ config.yml 现已包含之前缺少的 {count} 项设置及其说明。你的数值保持不变。备份：{backup}"
+  nothing: "<gray>config.yml 已包含所有设置。"
+  refused: "<red>✖ config.yml 未被修改 – {problem}。请先修复该文件。"
+
 config-history:
   button: "📜 更改历史"
   button-tooltip: "谁在何时更改了哪个值 – 点击即可撤销（在聊天栏中）"

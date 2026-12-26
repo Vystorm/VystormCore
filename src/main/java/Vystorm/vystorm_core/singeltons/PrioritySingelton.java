@@ -18,7 +18,7 @@ public  PriorityInterface getInstance() {
 	    return instance;
 }
 
-public void override(PriorityInterface ovverride) {
+public void override(PriorityInterface ovverride) { if (ovverride == null) { Vystorm.vystorm_core._parsersDebuggerEtc.debugger.DebugMessages.high("[PrioritySingelton] override(null) ignored; the current handler stays"); return; }
 	    this.instance = ovverride;
 	    // Add methods to interact with Vault here
 }

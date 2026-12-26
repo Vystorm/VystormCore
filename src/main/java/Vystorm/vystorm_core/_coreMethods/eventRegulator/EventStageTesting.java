@@ -50,6 +50,9 @@ import org.bukkit.plugin.Plugin;
  * Owners must answer {@code isEnabled() = true} and {@code getName()}; {@link #plugin(String)} makes one without a
  * mocking library. The plugin order is set with {@link #order(List)} and {@link #order(String, List)} (on a server it
  * comes from Core's {@code config.yml}). Events are fired on the calling thread. Not meant for production code.
+ * <p>
+ * {@code priority().probe()} (0.91.0) fires its protection probes through this registry: only the {@link EventStage#PROTECT}
+ * handlers registered here answer; placement probes hold no item.
  *
  * @since 0.64.0
  */
@@ -58,7 +61,7 @@ public final class EventStageTesting {
 
     private final Map<Slot, Consumer<Event>> dispatchers = new ConcurrentHashMap<>();
     private final EventStages stages = new EventStages((root, priority, dispatcher) -> dispatchers.put(new Slot(root, priority), dispatcher));
-    private final PriorityInterface priority = new DetachedPriority(stages);
+    private final PriorityInterface priority = new DetachedPriority(stages, this::fire);
 
     private EventStageTesting() {}
 
@@ -157,10 +160,23 @@ public final class EventStageTesting {
     /** {@link PriorityInterface} with the detached registry; the legacy NBT actions are empty. */
     private static final class DetachedPriority implements PriorityInterface {
         private final EventStages stages;
+        private final ProtectionProbeInterface probe;
 
-        DetachedPriority(EventStages stages) { this.stages = stages; }
+        DetachedPriority(EventStages stages, java.util.function.Consumer<Event> fire) {
+            this.stages = stages;
+            var probes = new Vystorm.vystorm_core._coreMethods.eventRegulator.internal.ProtectionProbes(fire, material -> null);
+            this.probe = new ProtectionProbeInterface() {
+                @Override public boolean mayBreak(Player player, Block block) { return probes.mayBreak(player, block); }
+                @Override public boolean mayPlace(Player player, Block block, org.bukkit.Material material) { return probes.mayPlace(player, block, material); }
+                @Override public boolean mayPlace(Player player, Block block, org.bukkit.block.data.BlockData data) { return probes.mayPlace(player, block, data == null ? null : data.getMaterial()); }
+                @Override public boolean mayInteract(Player player, Block block) { return probes.mayInteract(player, block); }
+                @Override public boolean mayInteract(Player player, Entity entity) { return probes.mayInteract(player, entity); }
+            };
+        }
 
         @Override public EventStages stages() { return stages; }
+        /** Probes fired through the detached registry (only its {@link EventStage#PROTECT} handlers answer). @since 0.91.0 */
+        @Override public ProtectionProbeInterface probe() { return probe; }
         @Override public void blockBreakEvent(BlockBreakEvent event) {}
         @Override public void blockPlaceEvent(BlockPlaceEvent event) {}
         @Override public void entityDamageListener(EntityDamageEvent event) {}

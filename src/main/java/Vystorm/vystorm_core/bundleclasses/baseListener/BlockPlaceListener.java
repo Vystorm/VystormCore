@@ -13,6 +13,7 @@ public class BlockPlaceListener implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent event) {
+        if (event instanceof Vystorm.vystorm_core._coreMethods.eventRegulator.ProtectionProbe) return; // a protection probe: nothing was placed
         main.getApi().priority().blockPlaceEvent(event);
     }
 }

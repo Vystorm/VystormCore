@@ -29,6 +29,10 @@ public class DefaultPlayerHandler implements PlayerHandlerInterface {
 Map<UUID, PlayerData> playerDataMap = new ConcurrentHashMap<>();
 Map<Plugin, Settings> defaultSettings = new ConcurrentHashMap<>();
 Map<Plugin, SettingsData> defaultDataMaps = new ConcurrentHashMap<>();
+/** Players whose quit save failed: their data stays in memory and is used again at the next join (review fix). */
+private final java.util.Set<UUID> unsaved = ConcurrentHashMap.newKeySet();
+/** Which data entry type is stored in which file of {@code dataEntries/} (the type is not part of the file name). */
+static final String ENTRY_INDEX = ".types.yml";
 
 private PlayerData data(UUID playerUUID) {
      PlayerData data = playerDataMap.get(playerUUID);
@@ -74,6 +78,10 @@ public boolean isLoaded(UUID playerUUID) { return playerDataMap.containsKey(play
 
 @Override
 public void loadPlayer(UUID playerUUID) {
+     if (unsaved.remove(playerUUID) && playerDataMap.containsKey(playerUUID)) {
+          DebugMessages.mid("[DefaultPlayerHandler] Using player data kept after a failed save; uuid=" + playerUUID);
+          return;
+     }
      DebugMessages.low("[DefaultPlayerHandler] Loading player data; uuid=" + playerUUID);
      PlayerData data = new PlayerData();
      Plugin plugin = main.getPlugin();
@@ -93,6 +101,7 @@ public void loadPlayer(UUID playerUUID) {
 	  defaultSettings.values().forEach(settings -> {
 	       settings.autoAddSettings(data.settings);
 	  });
+          loadEntries(playerFolder.resolve("dataEntries"), data);
      } catch (Exception e) {
 	  DebugMessages.high("[DefaultPlayerHandler] Player data IO failed; uuid=" + playerUUID + "; failure=" + e.getClass().getSimpleName());
           throw new RuntimeException(e);
@@ -117,18 +126,70 @@ public void unloadPlayer(UUID playerUUID) throws IOException {
           DebugMessages.high("[DefaultPlayerHandler] Player settings IO failed; uuid=" + playerUUID, e);
           first = e;
      }
-     for (DataEntry dataEntry : data.dataEntries.values()) {
+     org.bukkit.configuration.file.YamlConfiguration types = entryIndex();
+     for (Map.Entry<String, DataEntry> typed : new HashMap<>(data.dataEntries).entrySet()) {
+          DataEntry dataEntry = typed.getValue();
           if (dataEntry == null || dataEntry.getEntry() == null) continue;
           try {
                AtomicFiles.write(folder.resolve("dataEntries").resolve(dataEntry.getName()), dataEntry.getEntry());
+               if (typed.getKey() != null && validEntryName(dataEntry.getName())) types.set(dataEntry.getName(), typed.getKey());
           } catch (IOException | RuntimeException e) {
                DebugMessages.high("[DefaultPlayerHandler] Player data IO failed; uuid=" + playerUUID + "; entry=" + dataEntry.getName(), e);
                if (first == null) first = e instanceof IOException io ? io : new IOException(e);
           }
      }
+     if (!types.getKeys(false).isEmpty()) {
+          try {
+               AtomicFiles.write(folder.resolve("dataEntries").resolve(ENTRY_INDEX), types);
+          } catch (IOException e) {
+               DebugMessages.high("[DefaultPlayerHandler] Player data IO failed; uuid=" + playerUUID + "; entry index", e);
+               if (first == null) first = e;
+          }
+     }
+     if (first != null) {
+          // review fix: a failed write (full disk) keeps the data for the next join or the next save instead of dropping it
+          unsaved.add(playerUUID);
+          throw first;
+     }
      playerDataMap.remove(playerUUID);
-     if (first != null) throw first;
+     unsaved.remove(playerUUID);
      DebugMessages.mid("[DefaultPlayerHandler] Player data saved and unloaded; uuid=" + playerUUID);
+}
+
+/** Loads the data entries written at quit, under the type they were saved with (file name for older saves). */
+private static void loadEntries(Path folder, PlayerData data) throws IOException {
+     if (!Files.isDirectory(folder)) return;
+     Path index = folder.resolve(ENTRY_INDEX);
+     org.bukkit.configuration.file.YamlConfiguration types = entryIndex();
+     if (Files.isRegularFile(index)) {
+          try { types.load(index.toFile()); }
+          catch (org.bukkit.configuration.InvalidConfigurationException e) {
+               DebugMessages.high("[DefaultPlayerHandler] Data entry index unreadable; file names are used as types: " + index);
+          }
+     }
+     try (var files = Files.list(folder)) {
+          for (Path file : (Iterable<Path>) files::iterator) {
+               String name = file.getFileName().toString();
+               if (!Files.isRegularFile(file) || name.equals(ENTRY_INDEX) || name.endsWith(".tmp") || !validEntryName(name)) continue;
+               Vystorm.vystorm_core._coreMethods.dataStorage.dataType.YmlEntry entry =
+                       new Vystorm.vystorm_core._coreMethods.dataStorage.dataType.YmlEntry(name, folder);
+               entry.setEntry(org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file.toFile()));
+               data.dataEntries.put(types.getString(name, name), entry);
+          }
+     }
+}
+
+/** The type index; file names may contain dots, so keys are split at '/' (never part of a file name). */
+private static org.bukkit.configuration.file.YamlConfiguration entryIndex() {
+     org.bukkit.configuration.file.YamlConfiguration types = new org.bukkit.configuration.file.YamlConfiguration();
+     types.options().pathSeparator('/');
+     return types;
+}
+
+/** A plain file name (no folders, not the index). */
+private static boolean validEntryName(String name) {
+     return name != null && !name.isBlank() && !name.equals(ENTRY_INDEX) && !name.contains("/") && !name.contains("\\")
+             && !name.equals(".") && !name.equals("..");
 }
 
 @Override

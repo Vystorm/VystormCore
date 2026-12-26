@@ -136,4 +136,23 @@ class WorldsListenerTest {
         assertTrue(event.isCancelled());
         assertTrue(env.messages.contains("worlds.visit.teleport-blocked"));
     }
+
+    @Test
+    void givenStages_whenRegistered_thenProtectionDeniesRunInTheProtectStageAndStillCancel() {
+        var bus = Vystorm.vystorm_core._coreMethods.eventRegulator.EventStageTesting.detached();
+        var core = Vystorm.vystorm_core._coreMethods.eventRegulator.EventStageTesting.plugin("vystorm_core");
+        listener.registerStages(core, bus.stages());
+        for (Class<? extends org.bukkit.event.Event> type : List.of(org.bukkit.event.block.BlockBreakEvent.class, org.bukkit.event.block.BlockPlaceEvent.class,
+                org.bukkit.event.player.PlayerInteractEvent.class, org.bukkit.event.player.PlayerInteractEntityEvent.class,
+                org.bukkit.event.player.PlayerInteractAtEntityEvent.class, org.bukkit.event.entity.EntityDamageEvent.class)) {
+            var handlers = bus.handlers(type);
+            assertEquals(1, handlers.size(), type.getSimpleName());
+            assertEquals(Vystorm.vystorm_core._coreMethods.eventRegulator.EventStage.PROTECT, handlers.getFirst().stage(), type.getSimpleName());
+            assertTrue(handlers.getFirst().receivesCancelled(), "like the old LOWEST handler: " + type.getSimpleName());
+        }
+        var block = mock(org.bukkit.block.Block.class);
+        when(block.getWorld()).thenReturn(talent);
+        var breaking = new org.bukkit.event.block.BlockBreakEvent(block, esoren.player);
+        assertTrue(bus.fire(breaking).isCancelled(), "a locked visitor still cannot break blocks");
+    }
 }

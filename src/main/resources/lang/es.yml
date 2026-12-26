@@ -1011,6 +1011,11 @@ player-menu:
     description: "Acciones para otros jugadores, p. ej. invitaciones a grupos o ciudades."
     toggle: "Abrir con Mayús + clic derecho"
     toggle-hint: "Agáchate y haz clic derecho en otro jugador con la mano vacía para ver qué puedes hacer con él."
+config-full:
+  written: "<green>✔ config.yml ahora incluye los {count} ajustes que faltaban, con sus explicaciones. Tus valores no cambian. Copia de seguridad: {backup}"
+  nothing: "<gray>config.yml ya incluye todos los ajustes."
+  refused: "<red>✖ config.yml no se modificó – {problem}. Corrige primero el archivo."
+
 config-history:
   button: "📜 Historial de cambios"
   button-tooltip: "Quién cambió qué valor y cuándo – con un clic para deshacer (en el chat)"

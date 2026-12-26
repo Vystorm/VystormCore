@@ -97,6 +97,7 @@ public class BukkitInventoryEventListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void boneMealIntent(PlayerInteractEvent event) {
+        if (event instanceof Vystorm.vystorm_core._coreMethods.eventRegulator.ProtectionProbe) return; // a protection probe: no real click
         main.getApi().inventoryEvents().discardUseIntent(event.getPlayer());
         if (event.getAction() != Action.RIGHT_CLICK_BLOCK || event.getMaterial() != Material.BONE_MEAL
                 || event.getHand() == null || event.useItemInHand() == org.bukkit.event.Event.Result.DENY) return;

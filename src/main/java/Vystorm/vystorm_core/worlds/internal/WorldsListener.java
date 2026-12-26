@@ -141,7 +141,21 @@ final class WorldsListener implements Listener {
 
     private static void cancel(Cancellable event) { event.setCancelled(true); }
 
-    @EventHandler(priority = EventPriority.LOWEST)
+    /**
+     * 0.91.0: the shared events (break, place, interact, damage) go through Core's event stages in {@code PROTECT} and
+     * show up in the {@code event-order} of Core's config.yml; like the old LOWEST handlers they also see events another plugin
+     * cancelled (clicks into the air arrive cancelled).
+     */
+    void registerStages(org.bukkit.plugin.Plugin core, Vystorm.vystorm_core._coreMethods.eventRegulator.EventStages stages) {
+        var protect = Vystorm.vystorm_core._coreMethods.eventRegulator.EventStage.PROTECT;
+        stages.handle(core, PlayerInteractEvent.class, protect, true, this::onInteract);
+        stages.handle(core, BlockBreakEvent.class, protect, true, this::onBreak);
+        stages.handle(core, BlockPlaceEvent.class, protect, true, this::onPlace);
+        stages.handle(core, PlayerInteractEntityEvent.class, protect, true, this::onInteractEntity);
+        stages.handle(core, PlayerInteractAtEntityEvent.class, protect, true, this::onInteractAt);
+        stages.handle(core, EntityDamageEvent.class, protect, true, this::onDamage);
+    }
+
     public void onInteract(PlayerInteractEvent event) {
         Player player = event.getPlayer();
         if (locked(player) || guarded(player, player.getWorld(), Protection.EDITS)) {
@@ -151,10 +165,8 @@ final class WorldsListener implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
     public void onBreak(BlockBreakEvent event) { if (locked(event.getPlayer()) || guarded(event.getPlayer(), event.getBlock().getWorld(), Protection.EDITS)) deny(event, event.getPlayer()); }
 
-    @EventHandler(priority = EventPriority.LOWEST)
     public void onPlace(BlockPlaceEvent event) { if (locked(event.getPlayer()) || guarded(event.getPlayer(), event.getBlock().getWorld(), Protection.EDITS)) deny(event, event.getPlayer()); }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -169,12 +181,10 @@ final class WorldsListener implements Listener {
         if (player != null ? locked(player) || guarded(player, event.getEntity().getWorld(), Protection.EDITS) : protects(event.getEntity().getWorld(), Protection.EDITS)) cancel(event);
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
     public void onInteractEntity(PlayerInteractEntityEvent event) {
         if (locked(event.getPlayer()) || guarded(event.getPlayer(), event.getPlayer().getWorld(), Protection.ENTITY_INTERACT)) cancel(event);
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
     public void onInteractAt(PlayerInteractAtEntityEvent event) {
         if (locked(event.getPlayer()) || guarded(event.getPlayer(), event.getPlayer().getWorld(), Protection.ENTITY_INTERACT)) cancel(event);
     }
@@ -212,7 +222,6 @@ final class WorldsListener implements Listener {
         if (protects(event.getEntity().getWorld(), Protection.PROJECTILES)) cancel(event);
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
     public void onDamage(EntityDamageEvent event) { if (protects(event.getEntity().getWorld(), Protection.DAMAGE)) cancel(event); }
 
     @EventHandler(priority = EventPriority.LOWEST)

@@ -20,7 +20,7 @@ public class MessageSingelton {
     }
 
     // Add methods to manage player data here
-    public void override(MessageInterface newMessage) {
+    public void override(MessageInterface newMessage) { if (newMessage == null) { Vystorm.vystorm_core._parsersDebuggerEtc.debugger.DebugMessages.high("[MessageSingelton] override(null) ignored; the current handler stays"); return; }
 		  this.instance = newMessage;
     }
 public void reset() {

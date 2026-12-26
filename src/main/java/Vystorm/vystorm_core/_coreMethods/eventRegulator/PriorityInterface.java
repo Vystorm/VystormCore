@@ -43,4 +43,11 @@ public interface PriorityInterface {
      * @since 0.64.0
      */
     default EventStages stages() { return EventStages.shared(); }
+
+    /**
+     * Asks every protection plugin whether a player may break, place or use something, without doing it
+     * ({@link ProtectionProbeInterface}).
+     * @since 0.91.0
+     */
+    default ProtectionProbeInterface probe() { return ProtectionProbeInterface.DEFAULT; }
 }

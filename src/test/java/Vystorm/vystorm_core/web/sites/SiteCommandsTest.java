@@ -46,6 +46,7 @@ class SiteCommandsTest {
     final List<String> ran = new ArrayList<>();
     final List<String> log = new ArrayList<>();
     boolean online = true;
+    java.util.function.Consumer<String> runHook;
 
     @BeforeEach
     void setUp() {
@@ -60,7 +61,7 @@ class SiteCommandsTest {
                 return player.equals("Steve") || player.equals(STEVE.toString()) ? Optional.of(new SiteCommandRoutes.Target(STEVE, "Steve")) : Optional.empty();
             }
             @Override public boolean online(UUID player) { return online; }
-            @Override public void run(String line) { ran.add(line); }
+            @Override public void run(String line) { ran.add(line); if (runHook != null) runHook.accept(line); }
             @Override public void log(String line) { log.add(line); }
         });
     }
@@ -269,5 +270,55 @@ class SiteCommandsTest {
             assertThrows(IllegalArgumentException.class, () -> SiteCommandTemplate.render("give {player} diamond {amount:1-64}", "Steve", STEVE, Map.of("amount", bad)), bad);
         for (String bad : List.of("-5", "+5", "-s"))
             assertThrows(IllegalArgumentException.class, () -> SiteCommandTemplate.render("eco give {player} {amount}", "Steve", STEVE, Map.of("amount", bad)), "no leading sign: " + bad);
+    }
+
+    // ---- join drain (0.91.0 review fix) ----------------------------------------------------------------------------
+
+    @Test void givenCommandQueuedWhileJoinRuns_whenJoinFinishes_thenTheNewCommandStillWaits() {
+        commands.add("shop", "reward", "give {player} diamond {amount}");
+        commands.queue("shop", "reward", true);
+        online = false;
+        var routes = routes(30);
+        routes.command(body("g1", "reward", Map.of("amount", "5")));
+        runHook = line -> { runHook = null; routes.command(body("g2", "reward", Map.of("amount", "7"))); };
+        routes.joined(STEVE, "Steve");
+        assertEquals(List.of("give Steve diamond 5"), ran);
+        assertEquals(1, new SiteCommandStore(dir.resolve("web/site-commands.yml")).queued(STEVE).size(), "the command that came in meanwhile is on disk");
+        routes.joined(STEVE, "Steve");
+        assertEquals(List.of("give Steve diamond 5", "give Steve diamond 7"), ran);
+    }
+
+    @Test void givenFailingQueuedCommand_whenJoined_thenOthersRunAndNothingRunsAgain() {
+        commands.add("shop", "reward", "give {player} diamond {amount}");
+        commands.queue("shop", "reward", true);
+        online = false;
+        var routes = routes(30);
+        routes.command(body("f1", "reward", Map.of("amount", "5")));
+        routes.command(body("f2", "reward", Map.of("amount", "6")));
+        runHook = line -> { if (line.endsWith(" 5")) throw new IllegalStateException("boom"); };
+        assertDoesNotThrow(() -> routes.joined(STEVE, "Steve"));
+        assertEquals(List.of("give Steve diamond 5", "give Steve diamond 6"), ran);
+        assertTrue(log.stream().anyMatch(l -> l.contains("failed at join") && l.contains("boom")), log.toString());
+        routes.joined(STEVE, "Steve");
+        assertEquals(2, ran.size(), "a failed command does not bring the others back");
+    }
+
+    @Test void givenDeferredWriter_whenDrained_thenTheFileIsWrittenByTheWriterOnly() {
+        List<Runnable> writes = new ArrayList<>();
+        var store = new SiteCommandStore(dir.resolve("web/q.yml"), writes::add);
+        store.add("shop", "reward", "give {player} diamond {amount}");
+        store.enqueue(STEVE, "shop", "reward", Map.of("amount", "5"));
+        assertEquals(1, store.drain(STEVE, q -> true).size());
+        assertTrue(store.queued(STEVE).isEmpty());
+        assertEquals(1, new SiteCommandStore(dir.resolve("web/q.yml")).queued(STEVE).size(), "nothing written on the calling thread");
+        assertEquals(1, writes.size());
+        writes.getFirst().run();
+        assertTrue(new SiteCommandStore(dir.resolve("web/q.yml")).queued(STEVE).isEmpty());
+        store.enqueue(STEVE, "shop", "reward", Map.of("amount", "6"));
+        store.drain(STEVE, q -> true);
+        store.flush();
+        assertTrue(new SiteCommandStore(dir.resolve("web/q.yml")).queued(STEVE).isEmpty(), "flush writes what still waits");
+        writes.getLast().run();
+        assertTrue(new SiteCommandStore(dir.resolve("web/q.yml")).queued(STEVE).isEmpty(), "the late writer task changes nothing after flush");
     }
 }

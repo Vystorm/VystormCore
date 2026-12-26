@@ -188,8 +188,16 @@ final class ConfigEditorService {
                 boolean exists = Files.exists(target);
                 String text = exists ? Files.readString(target, StandardCharsets.UTF_8) : defaultText(owner, file);
                 YamlConfiguration disk = parse(text, file);
+                if (main() && "vystorm_core".equals(owner.getName())) Vystorm.vystorm_core.config.ShortConfig.repairBooleanKeys(disk);
                 if (hasDottedKeys(text)) throw new UnsafeFileException("config.reason-dotted-keys", file + " contains keys with a dot");
                 FileConfiguration live = live();
+                // 0.91.0: a short config.yml gets the whole section of a changed advanced key (with its comments)
+                java.util.Set<String> shortSections = main() ? Vystorm.vystorm_core.config.ShortConfig.sections(owner) : null;
+                if (shortSections != null)
+                    for (String path : pending.keySet()) {
+                        String top = Vystorm.vystorm_core.config.ShortConfig.top(path);
+                        if (!disk.contains(top, true)) Vystorm.vystorm_core.config.ShortConfig.copy(schema, disk, top, p -> true);
+                    }
                 for (String path : pending.keySet()) {
                     boolean had = disk.contains(path, true);
                     disk.set(path, live.get(path));
@@ -1135,9 +1143,17 @@ final class ConfigEditorService {
         if (defaults == null) return 0;
         Path target = owner.getDataFolder().toPath().resolve(name);
         try {
+            // 0.91.0: a plugin with a short config.yml gets new keys only for its short sections and for the sections
+            // already in the file; the other sections stay out of the file and are read from the jar defaults.
+            Set<String> shortSections = MAIN_FILE.equals(name) ? Vystorm.vystorm_core.config.ShortConfig.sections(owner) : null;
             if (!Files.exists(target)) {
                 byte[] bytes;
                 try (InputStream in = owner.getResource(name)) { bytes = in == null ? new byte[0] : in.readAllBytes(); }
+                if (shortSections != null) {
+                    writeKeepingPermissions(target, Vystorm.vystorm_core.config.ShortConfig.shortText(new String(bytes, StandardCharsets.UTF_8),
+                            shortSections, Vystorm.vystorm_core.config.ShortConfig.header(owner)).getBytes(StandardCharsets.UTF_8));
+                    return 0;
+                }
                 writeKeepingPermissions(target, bytes);
                 return (int) defaults.getKeys(true).stream().filter(p -> !defaults.isConfigurationSection(p)).count();
             }
@@ -1148,14 +1164,19 @@ final class ConfigEditorService {
                 DebugMessages.high("[ConfigEditor] " + owner.getName() + "/" + name + " is not valid YAML; missing defaults not added: " + invalid.getMessage());
                 return 0;
             }
+            // an unquoted off: in an older Core config.yml loads as the key false; move it back before merging
+            boolean repaired = MAIN_FILE.equals(name) && "vystorm_core".equals(owner.getName())
+                    && Vystorm.vystorm_core.config.ShortConfig.repairBooleanKeys(current);
             List<String> added = new ArrayList<>();
             int values = 0;
+            Set<String> presentTop = Set.copyOf(current.getKeys(false));
             for (String path : defaults.getKeys(true)) {
+                if (shortSections != null && !Vystorm.vystorm_core.config.ShortConfig.mergeable(shortSections, presentTop, path)) continue;
                 if (!addMissing(current, defaults, path)) continue;
                 added.add(path);
                 if (!defaults.isConfigurationSection(path)) values++;
             }
-            if (added.isEmpty()) return 0;
+            if (added.isEmpty() && !repaired) return 0;
             if (hasDottedKeys(text)) {
                 DebugMessages.high("[ConfigEditor] " + owner.getName() + "/" + name + " contains keys with a dot; " + values
                         + " missing default value(s) not added (writing would nest those keys)");

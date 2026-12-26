@@ -20,7 +20,7 @@ public class DataSystemSingelton {
 	  return instance;
     }
 
-public void override(DataStorageInterface newMethod) {
+public void override(DataStorageInterface newMethod) { if (newMethod == null) { Vystorm.vystorm_core._parsersDebuggerEtc.debugger.DebugMessages.high("[DataSystemSingelton] override(null) ignored; the current handler stays"); return; }
 	    this.instance = newMethod;
 }
 public void reset() {

@@ -162,4 +162,21 @@ class PlayerMenuTriggerTest {
         when(stack.isEmpty()).thenReturn(type == Material.AIR);
         return stack;
     }
+
+    @Test void givenStages_whenRegistered_thenTheTriggerRunsInTheActStageAndSkipsCancelledClicks() {
+        var bus = Vystorm.vystorm_core._coreMethods.eventRegulator.EventStageTesting.detached();
+        trigger.registerStages(Vystorm.vystorm_core._coreMethods.eventRegulator.EventStageTesting.plugin("vystorm_core"), bus.stages());
+        var handlers = bus.handlers(PlayerInteractEntityEvent.class);
+        assertEquals(1, handlers.size());
+        assertEquals(Vystorm.vystorm_core._coreMethods.eventRegulator.EventStage.ACT, handlers.getFirst().stage());
+        assertFalse(handlers.getFirst().receivesCancelled());
+        PlayerInteractEntityEvent event = click(target, EquipmentSlot.HAND);
+        assertTrue(bus.fire(event).isCancelled());
+        assertEquals(List.of(target), opened);
+        PlayerInteractEntityEvent cancelled = click(target, EquipmentSlot.HAND);
+        cancelled.setCancelled(true);
+        now.addAndGet(10_000);
+        bus.fire(cancelled);
+        assertEquals(1, opened.size(), "a click another plugin cancelled opens nothing");
+    }
 }

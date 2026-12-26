@@ -54,6 +54,9 @@ import org.bukkit.plugin.Plugin;
  * {@code EntityDamageByEntityEvent} for {@code EntityDamageEvent}). Event classes that share a Bukkit handler list are
  * ordered together. Abstract event classes without a handler list (such as {@code PlayerEvent}) are rejected.
  * <p>
+ * A {@link ProtectionProbe} (a test event of {@code api.priority().probe()}, since 0.91.0) reaches only the handlers of
+ * {@link EventStage#PROTECT}.
+ * <p>
  * Nothing changes for an event until a plugin registers a handler for it here. The NBT actions of
  * {@link PriorityInterface} keep running from Core's own listeners at Bukkit priority NORMAL, before the handlers
  * of {@link EventStage#ADJUST}.
@@ -279,8 +282,11 @@ public final class EventStages {
         List<Entry> list = sorted.get(root);
         if (list == null) return;
         Cancellable cancellable = event instanceof Cancellable c ? c : null;
+        // 0.91.0: a protection probe only asks; the handlers that prepare, change or act on the event never see it
+        boolean probe = event instanceof ProtectionProbe;
         for (Entry entry : list) {
             if (entry.stage.bukkit() != priority || !entry.type.isInstance(event) || !entry.owner.isEnabled()) continue;
+            if (probe && entry.stage != EventStage.PROTECT) continue;
             boolean cancelled = cancellable != null && cancellable.isCancelled();
             if (cancelled && !entry.receivesCancelled) continue;
             try {

@@ -43,7 +43,7 @@ cannot promise persistence of newly created/renamed directory entries after powe
 
 | Command | What it does | Permission |
 | --- | --- | --- |
-| `/vmenu` (also `/menu`, `/vm`, `/m`) | open the main menu | `vystorm_core.menu` |
+| `/vmenu` (also `/menu`, `/vm`) | open the main menu | `vystorm_core.menu` |
 | `/vmenu help` | show clickable commands and menus available to you | `vystorm_core.menu` |
 | `/vmenu search`, `/vmenu list`, `/vmenu <plugin:key>` | search menus, list menu keys, open one directly | `vystorm_core.menu` |
 | `/vmenu settings` | open the settings overview | `vystorm_core.menu` |

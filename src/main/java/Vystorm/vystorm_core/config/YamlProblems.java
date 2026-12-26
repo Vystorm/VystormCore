@@ -2,6 +2,7 @@ package Vystorm.vystorm_core.config;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.bukkit.configuration.InvalidConfigurationException;
@@ -43,6 +44,113 @@ public final class YamlProblems {
         try { Vystorm.vystorm_core.lang.Localization.get().core().send(sender, "config-broken-not-saved", "file", "config.yml", "problem", broken); }
         catch (RuntimeException | LinkageError noLang) { if (sender != null) sender.sendMessage("config.yml could not be read (" + broken + "); nothing was saved."); }
         return true;
+    }
+
+    // ------------------------------------------------------------------ api.data().yaml() (0.91.0)
+
+    /** Null when the text is valid YAML, else "line L, column C: problem". */
+    public static String problemInText(String text) {
+        try {
+            new YamlConfiguration().loadFromString(text == null ? "" : text);
+            return null;
+        } catch (InvalidConfigurationException invalid) {
+            return describe(invalid.getMessage());
+        }
+    }
+
+    /** Strict load with comments; a missing file is empty; a YAML error throws with "line L, column C: problem". */
+    public static YamlConfiguration loadStrict(File file) throws IOException, InvalidConfigurationException {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.options().parseComments(true);
+        if (file == null || !file.isFile()) return yaml;
+        String text = java.nio.file.Files.readString(file.toPath(), java.nio.charset.StandardCharsets.UTF_8);
+        try { yaml.loadFromString(text); }
+        catch (InvalidConfigurationException invalid) { throw new InvalidConfigurationException(describe(invalid.getMessage()), invalid); }
+        return yaml;
+    }
+
+    /** Copies a broken file aside (an identical earlier copy is reused) and logs it; null when missing, valid or failed. */
+    public static File backupBroken(File file, Logger log) {
+        String problem = problem(file);
+        if (problem == null) return null;
+        java.nio.file.Path source = file.toPath();
+        try {
+            byte[] content = java.nio.file.Files.readAllBytes(source);
+            File[] siblings = file.getAbsoluteFile().getParentFile().listFiles((dir, name) -> name.startsWith(file.getName() + ".broken-"));
+            if (siblings != null) {
+                java.util.Arrays.sort(siblings);
+                for (File old : siblings)
+                    if (old.isFile() && java.util.Arrays.equals(content, java.nio.file.Files.readAllBytes(old.toPath()))) return old;
+            }
+            String stamp = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
+            java.nio.file.Path copy = source.resolveSibling(file.getName() + ".broken-" + stamp);
+            for (int n = 2; java.nio.file.Files.exists(copy); n++) copy = source.resolveSibling(file.getName() + ".broken-" + stamp + "-" + n);
+            java.nio.file.Files.copy(source, copy, java.nio.file.StandardCopyOption.COPY_ATTRIBUTES);
+            if (log != null) log.severe(file.getName() + " has a YAML error at " + problem + "; it was copied to " + copy.getFileName()
+                    + " before it is written again.");
+            return copy.toFile();
+        } catch (IOException | RuntimeException failure) {
+            if (log != null) log.severe(file.getName() + " has a YAML error at " + problem + " and could not be copied (" + failure.getMessage() + ").");
+            return null;
+        }
+    }
+
+    /** A data file: a broken one is copied aside first and an empty configuration comes back; never null. */
+    public static YamlConfiguration loadData(File file, Logger log) {
+        YamlConfiguration yaml = new YamlConfiguration();
+        if (file == null || !file.isFile()) return yaml;
+        if (problem(file) != null) { backupBroken(file, log); return yaml; }
+        try { return loadStrict(file); }
+        catch (IOException | InvalidConfigurationException | RuntimeException unreadable) {
+            if (log != null) log.severe(file.getName() + " could not be read (" + unreadable.getMessage() + ").");
+            return yaml;
+        }
+    }
+
+    /** reloadConfig() only for a valid config.yml; returns the problem or null. */
+    public static String safeReload(org.bukkit.plugin.Plugin plugin, boolean keepLastGood) {
+        File file = new File(plugin.getDataFolder(), "config.yml");
+        java.nio.file.Path lastGood = file.toPath().resolveSibling("config.last-good.yml");
+        String problem = problem(file);
+        if (problem == null) {
+            plugin.reloadConfig();
+            if (keepLastGood && file.isFile()) {
+                try {
+                    java.nio.file.Path temp = java.nio.file.Files.createTempFile(lastGood.getParent(), "config-last-good-", ".tmp");
+                    try {
+                        java.nio.file.Files.copy(file.toPath(), temp, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        if (problem(temp.toFile()) == null)
+                            java.nio.file.Files.move(temp, lastGood, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    } finally {
+                        java.nio.file.Files.deleteIfExists(temp);
+                    }
+                } catch (IOException failure) {
+                    plugin.getLogger().warning("Cannot update config.last-good.yml: " + failure.getMessage());
+                }
+            }
+            return null;
+        }
+        if (keepLastGood && java.nio.file.Files.isRegularFile(lastGood)) {
+            try {
+                plugin.getConfig().load(lastGood.toFile());
+                plugin.getLogger().severe("config.yml has a YAML error at " + problem + ". The file was not changed; the settings of "
+                        + "config.last-good.yml are used. Fix config.yml and reload.");
+                return problem;
+            } catch (IOException | InvalidConfigurationException | RuntimeException failure) {
+                plugin.getLogger().severe("Cannot use config.last-good.yml: " + failure.getMessage());
+            }
+        }
+        plugin.getLogger().severe("config.yml has a YAML error at " + problem + ". The file was not changed; the settings in use "
+                + "stay active (at start: the defaults). Fix the file and reload.");
+        return problem;
+    }
+
+    /** saveConfig() unless config.yml has a YAML error. */
+    public static boolean safeSave(org.bukkit.plugin.Plugin plugin) {
+        String problem = problem(new File(plugin.getDataFolder(), "config.yml"));
+        if (problem == null) { plugin.saveConfig(); return true; }
+        plugin.getLogger().severe("config.yml has a YAML error at " + problem + "; the change was not saved to the file. Fix the file and reload.");
+        return false;
     }
 
     /** SnakeYAML's message reduced to the position of the problem (its last mark) and the first line of the problem. */

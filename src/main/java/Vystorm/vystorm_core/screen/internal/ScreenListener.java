@@ -1,5 +1,7 @@
 package Vystorm.vystorm_core.screen.internal;
 
+import Vystorm.vystorm_core._coreMethods.eventRegulator.EventStage;
+import Vystorm.vystorm_core._coreMethods.eventRegulator.EventStages;
 import Vystorm.vystorm_core.screen.ScreenInput;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -33,13 +35,24 @@ public final class ScreenListener implements Listener {
         runtime().onRotate(e.getPlayer(), e.getTo().getYaw(), e.getTo().getPitch());
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
+    /**
+     * 0.91.0: the shared events go through Core's event stages and show up in the {@code event-order} of Core's config.yml: a player
+     * with an open screen cannot touch the world ({@code PROTECT}, also for clicks another plugin cancelled, as the old
+     * LOWEST handlers); damage, death and teleports only close the screen ({@code OBSERVE}, as MONITOR before).
+     */
+    public void registerStages(org.bukkit.plugin.Plugin core, EventStages stages) {
+        stages.handle(core, PlayerInteractEntityEvent.class, EventStage.PROTECT, true, this::interact);
+        stages.handle(core, EntityDamageByEntityEvent.class, EventStage.PROTECT, true, this::attack);
+        stages.handle(core, EntityDamageEvent.class, EventStage.OBSERVE, this::damage);
+        stages.handle(core, PlayerDeathEvent.class, EventStage.OBSERVE, true, this::death);
+        stages.handle(core, PlayerTeleportEvent.class, EventStage.OBSERVE, this::teleport);
+    }
+
     public void interact(PlayerInteractEntityEvent e) {
         if (e.getHand() != EquipmentSlot.HAND) { if (runtime().hasSession(e.getPlayer())) e.setCancelled(true); return; }
         if (runtime().onClick(e.getPlayer(), e.getRightClicked(), true)) e.setCancelled(true);
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
     public void attack(EntityDamageByEntityEvent e) {
         if (e.getDamager() instanceof Player p && runtime().hasSession(p)) {
             e.setCancelled(true);
@@ -80,15 +93,12 @@ public final class ScreenListener implements Listener {
         if (e.getEntity() instanceof Player p && runtime().holdsMount(p, e.getDismounted())) e.setCancelled(true);
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void damage(EntityDamageEvent e) {
         if (e.getEntity() instanceof Player p) runtime().onDamage(p);
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
     public void death(PlayerDeathEvent e) { runtime().close(e.getEntity(), ScreenInput.Reason.DEATH); }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void teleport(PlayerTeleportEvent e) {
         if (runtime().hasSession(e.getPlayer()) && e.getCause() != PlayerTeleportEvent.TeleportCause.DISMOUNT)
             runtime().close(e.getPlayer(), ScreenInput.Reason.TELEPORT);

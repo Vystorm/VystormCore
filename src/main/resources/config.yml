@@ -424,7 +424,7 @@ screens:
   # Single menus or whole plugins that keep their fallback while the rest stays a screen. Names: a plugin
   # (VystormWorlds), a group (panel, inventory), one menu (panel:mobs-spawn, inventory:VystormWorlds,
   # vystorm_core:menu, vystorm_core:tutorial, "dialog:XP banks"). /vadmin screens lists the names seen and edits this list.
-  off: []
+  "off": []
   panels: true
   inventories: true
   # Show player storage and hotbar below mirrored menus. False restores the menu-only screen.

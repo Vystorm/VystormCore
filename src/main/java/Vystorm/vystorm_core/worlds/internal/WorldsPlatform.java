@@ -38,7 +38,9 @@ public final class WorldsPlatform {
         ManagedWorldRegistry registry = new ManagedWorldRegistry(new BukkitWorldHost(), data.resolve("worlds"));
         VisitEngine visits = new VisitEngine(env, registry, new VisitSnapshotStore(data.resolve("visits")));
         registry.endVisitsWith(visits::endAll);
-        core.getServer().getPluginManager().registerEvents(new WorldsListener(visits, registry, env), core);
+        WorldsListener listener = new WorldsListener(visits, registry, env);
+        core.getServer().getPluginManager().registerEvents(listener, core);
+        listener.registerStages(core, Vystorm.vystorm_core._coreMethods.eventRegulator.EventStages.shared());
         var spawnListener = VisitSpawnListeners.create(visits);
         if (spawnListener != null) core.getServer().getPluginManager().registerEvents(spawnListener, core);
         PluginCommand command = core.getCommand("vworlds");

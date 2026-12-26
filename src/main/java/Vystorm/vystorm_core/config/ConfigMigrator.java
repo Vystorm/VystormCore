@@ -63,7 +63,14 @@ public final class ConfigMigrator {
         FileConfiguration config = plugin.getConfig();
         String before = config.saveToString();
         int from = migrate(config);
-        config.options().copyDefaults(true);
+        java.util.Set<String> shortSections = ShortConfig.sections(plugin);
+        if (shortSections == null) config.options().copyDefaults(true);
+        else if (config.getDefaults() != null) {
+            // 0.91.0: a short config.yml gets missing keys only for its short sections and the sections it already has
+            java.util.Set<String> present = java.util.Set.copyOf(config.getKeys(false));
+            for (String top : config.getDefaults().getKeys(false))
+                if (shortSections.contains(top) || present.contains(top)) ShortConfig.copy(config.getDefaults(), config, top, path -> true);
+        }
         if (!config.saveToString().equals(before)) {
             File file = new File(plugin.getDataFolder(), "config.yml");
             if (file.exists()) Files.copy(file.toPath(), new File(plugin.getDataFolder(), "config.yml.v" + from + ".bak").toPath(), StandardCopyOption.REPLACE_EXISTING);

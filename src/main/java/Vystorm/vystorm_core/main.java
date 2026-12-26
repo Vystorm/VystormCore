@@ -90,6 +90,86 @@ private Vystorm.vystorm_core.schedule.TaskGroup coreTasks() {
         return coreTasks;
 }
 
+// ------------------------------------------------------------------ short config.yml (0.91.0)
+
+/** Top-level keys missing from config.yml that {@link #reloadConfig()} filled in memory from the jar defaults. */
+private volatile java.util.Set<String> defaultedConfigKeys = java.util.Set.of();
+
+/**
+ * A new install gets the short config.yml (the sections in {@link Vystorm.vystorm_core.config.ShortConfig#CORE_SECTIONS});
+ * an existing file is never touched here.
+ */
+@Override
+public void saveDefaultConfig() {
+        java.io.File file = new java.io.File(getDataFolder(), "config.yml");
+        if (file.exists()) return;
+        try (java.io.InputStream in = getResource("config.yml")) {
+                if (in == null) return;
+                String full = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFiles.write(file.toPath(), Vystorm.vystorm_core.config.ShortConfig.shortText(
+                        full, Vystorm.vystorm_core.config.ShortConfig.CORE_SECTIONS, Vystorm.vystorm_core.config.ShortConfig.CORE_HEADER)
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                getLogger().info("Wrote a short config.yml with the common settings; all others are in /vadmin config and in "
+                        + Vystorm.vystorm_core.config.ShortConfig.REFERENCE_FILE + ".");
+        } catch (java.io.IOException failure) {
+                getLogger().warning("config.yml could not be written (" + failure.getMessage() + "); the defaults apply.");
+        }
+}
+
+/** Bukkit's reload, then every top-level section missing from the file is filled in memory from the jar defaults. */
+@Override
+public void reloadConfig() {
+        super.reloadConfig();
+        try {
+                org.bukkit.configuration.file.FileConfiguration config = super.getConfig();
+                Vystorm.vystorm_core.config.ShortConfig.repairBooleanKeys(config);
+                defaultedConfigKeys = Vystorm.vystorm_core.config.ShortConfig.fill(config, config.getDefaults());
+        } catch (RuntimeException | LinkageError failure) {
+                defaultedConfigKeys = java.util.Set.of();
+                getLogger().warning("Missing config.yml sections not filled from the defaults: " + failure);
+        }
+}
+
+/**
+ * Saves config.yml without the sections that are only filled from the defaults (unless a value in them changed, then
+ * that section is written whole). A config.yml with a YAML error is never saved over.
+ */
+@Override
+public void saveConfig() {
+        java.io.File file = new java.io.File(getDataFolder(), "config.yml");
+        String broken = Vystorm.vystorm_core.config.YamlProblems.problem(file);
+        if (broken != null) {
+                getLogger().severe("config.yml could not be read (" + broken + "); nothing was saved, the file is left unchanged.");
+                return;
+        }
+        org.bukkit.configuration.file.FileConfiguration config = getConfig();
+        try {
+                Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFiles.write(file.toPath(), Vystorm.vystorm_core.config.ShortConfig
+                        .saveText(config, config.getDefaults(), defaultedConfigKeys).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (java.io.IOException failure) {
+                getLogger().log(java.util.logging.Level.SEVERE, "Could not save config.yml", failure);
+        }
+}
+
+/** {@value Vystorm.vystorm_core.config.ShortConfig#REFERENCE_FILE}: every default with its comment, rewritten off the server thread. */
+private void writeConfigReference() {
+        String full;
+        try (java.io.InputStream in = getResource("config.yml")) {
+                if (in == null) return;
+                full = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException failure) { return; }
+        java.nio.file.Path target = getDataFolder().toPath().resolve(Vystorm.vystorm_core.config.ShortConfig.REFERENCE_FILE);
+        byte[] bytes = Vystorm.vystorm_core.config.ShortConfig.referenceText(full).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        coreTasks().async(() -> {
+                try {
+                        if (java.nio.file.Files.isRegularFile(target) && java.util.Arrays.equals(java.nio.file.Files.readAllBytes(target), bytes)) return;
+                        Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFiles.write(target, bytes);
+                } catch (java.io.IOException failure) {
+                        getLogger().warning(Vystorm.vystorm_core.config.ShortConfig.REFERENCE_FILE + " not written: " + failure.getMessage());
+                }
+        });
+}
+
 @Override
 public void onEnable() {
         PlatformCompat.initialize(this);
@@ -101,7 +181,10 @@ public void onEnable() {
         catch (RuntimeException | LinkageError failure) { getLogger().warning("First-run setup state not read: " + failure); }
         this.api = new API("default");
         DebugMessages.mid("[main] Enabling Vystorm Core");
+        Vystorm.vystorm_core.config.ShortConfig.declare(this, Vystorm.vystorm_core.config.ShortConfig.CORE_SECTIONS, Vystorm.vystorm_core.config.ShortConfig.CORE_HEADER);
         saveDefaultConfig();
+        reloadConfig();
+        writeConfigReference();
         try { LootTableConfig.reloadCore(this); }
         catch (Exception failure) { getLogger().severe("Shared loot tables not loaded: " + failure.getMessage()); }
         Vystorm.vystorm_core.lifecycle.CoreSwitches.configure(getConfig());
@@ -312,7 +395,9 @@ private void startScreens() {
         p.addPotionEffect(running);
     });
     ScreenRuntime.install(runtime);
-    getServer().getPluginManager().registerEvents(new ScreenListener(), this);
+    ScreenListener screenListener = new ScreenListener();
+    getServer().getPluginManager().registerEvents(screenListener, this);
+    screenListener.registerStages(this, Vystorm.vystorm_core._coreMethods.eventRegulator.EventStages.shared());
     // a reload: players online now joined before this listener existed
     for (org.bukkit.entity.Player online : getServer().getOnlinePlayers()) {
         try { runtime.onJoin(online); } catch (RuntimeException | LinkageError failure) { getLogger().log(Level.WARNING, "Invisible check of " + online.getName() + " failed", failure); }
@@ -330,9 +415,11 @@ private void startScreens() {
     HudRuntime.install(this, main::packApplied);
     Vystorm.vystorm_core.screen.internal.DockRuntime.install(this, main::packApplied);   // 0.82.0 HUD dock
     Vystorm.vystorm_core.screen.internal.DockRuntime.get().hideWhile(p -> ScreenRuntime.get().session(p).isPresent());
-    getServer().getPluginManager().registerEvents(new MenuShortcut(System::currentTimeMillis,
+    MenuShortcut shortcut = new MenuShortcut(System::currentTimeMillis,
             () -> getConfig().getBoolean("menu.sneak-click-shortcut", false),
-            p -> ScreenRuntime.get().session(p).isPresent() || Vystorm.vystorm_core.picker.internal.WorldPickRuntime.picking(p)), this);
+            p -> ScreenRuntime.get().session(p).isPresent() || Vystorm.vystorm_core.picker.internal.WorldPickRuntime.picking(p));
+    getServer().getPluginManager().registerEvents(shortcut, this);
+    shortcut.registerStages(this, Vystorm.vystorm_core._coreMethods.eventRegulator.EventStages.shared());
 }
 
 @Override
@@ -384,6 +471,8 @@ public void onDisable() {
      catch (RuntimeException | LinkageError failure) { DebugMessages.high("[main] Stopping localization failed", failure); }
      try { if (api != null) ClientPlatform.stop(this, api.packages()); }
      catch (RuntimeException | LinkageError failure) { DebugMessages.high("[main] Stopping the client channel failed", failure); }
+     try { Vystorm.vystorm_core.web.internal.sites.SitesRuntime.stop(); }
+     catch (RuntimeException | LinkageError failure) { DebugMessages.high("[main] Saving website commands failed", failure); }
      try { WebPlatform.stop(); }
      catch (RuntimeException | LinkageError failure) { DebugMessages.high("[main] Stopping the web platform failed", failure); }
      ResourcePacks.shutdown();

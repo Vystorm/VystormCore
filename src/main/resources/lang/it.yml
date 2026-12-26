@@ -1016,6 +1016,11 @@ player-menu:
     toggle: Aperto con Shift + click destro
     toggle-hint: Sneak e fai clic con il pulsante destro del mouse su un altro giocatore con una mano vuota per vedere cosa
       puoi fare con loro.
+config-full:
+  written: "<green>✔ config.yml ora contiene le {count} impostazioni che mancavano, con le loro spiegazioni. I tuoi valori restano invariati. Backup: {backup}"
+  nothing: "<gray>config.yml contiene già tutte le impostazioni."
+  refused: "<red>✖ config.yml non è stato modificato – {problem}. Correggi prima il file."
+
 config-history:
   button: Cambia la storia
   button-tooltip: Chi ha cambiato quale valore quando – con un clic per annullare (in chat)
