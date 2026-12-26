@@ -1,3 +1,7 @@
+## 0.91.1 - 2026-12-26
+
+- Minecraft 26.4.1: snow is visible again. Winter Is Coming showed rain instead of snow on 26.4.1 servers, because Core only accepted 26.4 itself. Later patch releases of 26.2, 26.3 and 26.4 are now accepted as well.
+
 ## 0.91.0 - 2026-12-26
 
 - `screens.off` in config.yml now works: the list of menus and plugins that keep their chest was read as a different key and ignored. Existing files are repaired when Core loads them.

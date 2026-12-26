@@ -301,4 +301,13 @@ class ClientBiomesTest {
         assertTrue(ClientBiomes.sentKeys(player).isEmpty());
         assertFalse(ClientBiomes.sent(player, 5L));
     }
+
+    /** Patch releases keep the wire format of their line; 26.4.1 servers showed rain instead of snow without this. */
+    @Test
+    void patchReleasesOfAVerifiedLineKeepTheSnowView() {
+        for (String version : List.of("26.2", "26.3", "26.4", "26.2.1", "26.3.1", "26.4.1", "26.4.12"))
+            assertTrue(ClientBiomes.verified(version), version);
+        for (String version : List.of("1.20.6", "1.21.4", "26.1", "26.1.2", "26.5", "26.5.1", "26.40", "26.40.1", "27.2", "26.4-rc-2", "26.4.", "26", ""))
+            assertFalse(ClientBiomes.verified(version), version);
+    }
 }

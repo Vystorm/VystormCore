@@ -14,7 +14,7 @@ import org.bukkit.scheduler.BukkitTask;
 /**
  * Owner-bound client-only snowy biome views. All methods require the server thread.
  * Uses vanilla snowy_plains (including its colours); never edits saved biomes or blocks.
- * Does not enable precipitation. Only Paper/Purpur 26.2, 26.3 and 26.4 are supported. @since 0.33.0
+ * Does not enable precipitation. Only Paper/Purpur 26.2, 26.3 and 26.4 (with their patch releases) are supported. @since 0.33.0
  * <p>Preferred access: {@code api.packages().clientBiomes()}.
  */
 public final class ClientBiomes {
@@ -31,7 +31,17 @@ public final class ClientBiomes {
     private static volatile Plugin core;
     private static int cursor;
     private ClientBiomes() {}
-    public static boolean supported() { return VERIFIED_VERSIONS.contains(Vystorm.vystorm_core.compat.PlatformCompat.getMinecraftVersion()) && BiomePackets.available(); }
+    /**
+     * True for a verified line and its patch releases (26.4 and 26.4.1): Mojang's patches keep the protocol, and
+     * {@link BiomePackets#available()} still checks the server's packet classes and biome layout. New lines stay off.
+     */
+    static boolean verified(String version) {
+        if (VERIFIED_VERSIONS.contains(version)) return true;
+        int patch = version.lastIndexOf('.');
+        return patch > 0 && VERIFIED_VERSIONS.contains(version.substring(0, patch))
+                && version.substring(patch + 1).matches("\\d+");
+    }
+    public static boolean supported() { return verified(Vystorm.vystorm_core.compat.PlatformCompat.getMinecraftVersion()) && BiomePackets.available(); }
     /** Start a view, or retain the identical existing view. One owner per player. Returns false on unsupported runtime. */
     public static synchronized boolean snow(Plugin owner, Player viewer, Set<String> excludedBiomes) {
         thread(); Objects.requireNonNull(owner); Objects.requireNonNull(viewer);
