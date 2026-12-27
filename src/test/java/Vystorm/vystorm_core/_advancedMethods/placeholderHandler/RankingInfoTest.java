@@ -46,6 +46,14 @@ class RankingInfoTest {
         assertEquals("1.234.567", Format.NUMBER.format(1234567, "pt_br"));
         assertEquals("1.234.567", Format.NUMBER.format(1234567, "es"));
         assertEquals("1.234.567", Format.NUMBER.format(1234567, "it"));
+        assertEquals("1.234.567", Format.NUMBER.format(1234567, "nl"));
+        assertEquals("1.234.567", Format.NUMBER.format(1234567, "id"));
+        assertEquals("1.234.567", Format.NUMBER.format(1234567, "tr"));
+        assertEquals("1.234.567", Format.NUMBER.format(1234567, "vi"));
+        assertEquals("1.234.567", Format.NUMBER.format(1234567, "el"));
+        assertEquals("1 234 567", Format.NUMBER.format(1234567, "pl"));
+        assertEquals("1,234,567", Format.NUMBER.format(1234567, "ja"));
+        assertEquals("1,234,567", Format.NUMBER.format(1234567, "ko"));
         assertEquals("1 234 567", Format.NUMBER.format(1234567, "fr"));
         assertEquals("1 234 567", Format.NUMBER.format(1234567, "ru"));
         assertEquals("1,234,567", Format.NUMBER.format(1234567, "zh_cn"));

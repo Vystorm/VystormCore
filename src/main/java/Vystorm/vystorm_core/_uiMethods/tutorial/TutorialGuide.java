@@ -114,7 +114,7 @@ public final class TutorialGuide {
     }
     /** Probed {@code tutorial_<code>.yml} resources. */
     static final List<String> TRANSLATION_CODES = List.of("en", "de", "fr", "es", "it", "nl", "pl", "pt", "pt_br", "ru", "tr",
-            "cs", "sv", "da", "fi", "no", "hu", "uk", "ja", "ko", "zh_cn", "zh_tw");
+            "cs", "sv", "da", "fi", "no", "hu", "uk", "ja", "ko", "id", "vi", "el", "zh_cn", "zh_tw");
 
     private String contentTitle(Player player, Content content) { return lang().plain(player, "tutorial.menu-title", "title", content.title()); }
     private boolean allowed(Player player) {

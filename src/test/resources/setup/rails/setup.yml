@@ -8,7 +8,15 @@
     "it": "Alcune scelte rapide per Vystorm Rails. Il resto resta predefinito.",
     "pt_br": "Algumas escolhas rápidas para Vystorm Rails. O resto fica no padrão.",
     "ru": "Несколько быстрых решений для Vystorm Rails. Остальное останется по умолчанию.",
-    "zh_cn": "Vystorm Rails 的几个快速选项，其余保持默认。"
+    "zh_cn": "Vystorm Rails 的几个快速选项，其余保持默认。",
+    "nl": "Een paar snelle keuzes voor Vystorm Rails. De rest blijft op de standaardwaarden.",
+    "pl": "Kilka szybkich wyborów dla Vystorm Rails. Reszta zostaje na wartościach domyślnych.",
+    "id": "Beberapa pilihan cepat untuk Vystorm Rails. Sisanya tetap memakai nilai bawaan.",
+    "ja": "Vystorm Rails の簡単な設定です。それ以外は初期値のままです。",
+    "ko": "Vystorm Rails의 간단한 설정이에요. 나머지는 기본값 그대로예요.",
+    "tr": "Vystorm Rails için birkaç hızlı seçim. Geri kalan her şey varsayılan kalır.",
+    "vi": "Vài lựa chọn nhanh cho Vystorm Rails. Mọi thứ khác giữ nguyên mặc định.",
+    "el": "Μερικές γρήγορες επιλογές για το Vystorm Rails. Τα υπόλοιπα μένουν στις προεπιλογές."
   },
   "gameplay": {
     "groups": [
@@ -22,7 +30,15 @@
           "it": "Blocchi di velocità",
           "pt_br": "Blocos de velocidade",
           "ru": "Блоки скорости",
-          "zh_cn": "速度方块"
+          "zh_cn": "速度方块",
+          "nl": "Snelheidsblokken",
+          "pl": "Bloki prędkości",
+          "id": "Blok kecepatan",
+          "ja": "速度ブロック",
+          "ko": "속도 블록",
+          "tr": "Hız blokları",
+          "vi": "Khối tốc độ",
+          "el": "Μπλοκ ταχύτητας"
         },
         "description": {
           "en": "The block under the rail sets a cart's top speed (copper, gold, diamond faster, soul sand slower), and carts brake before curves.",
@@ -32,7 +48,15 @@
           "it": "Il blocco sotto il binario fissa la velocità massima del carrello (rame, oro, diamante più veloci, sabbia delle anime più lenta) e i carrelli frenano prima delle curve.",
           "pt_br": "O bloco sob o trilho define a velocidade máxima do carrinho (cobre, ouro, diamante mais rápido, areia das almas mais lento) e os carrinhos freiam antes das curvas.",
           "ru": "Блок под рельсом задаёт предельную скорость вагонетки (медь, золото, алмаз быстрее, песок душ медленнее), а перед поворотами вагонетки тормозят.",
-          "zh_cn": "铁轨下方的方块决定矿车的最高速度（铜、金、钻石更快，灵魂沙更慢），矿车在弯道前会减速。"
+          "zh_cn": "铁轨下方的方块决定矿车的最高速度（铜、金、钻石更快，灵魂沙更慢），矿车在弯道前会减速。",
+          "nl": "Het blok onder de rails bepaalt de topsnelheid van een kar (koper, goud, diamant sneller, zielenzand langzamer) en karren remmen voor bochten.",
+          "pl": "Blok pod torami określa maksymalną prędkość wagonika (miedź, złoto, diament szybciej, piasek dusz wolniej), a wagoniki hamują przed zakrętami.",
+          "id": "Blok di bawah rel menentukan kecepatan maksimum kereta tambang (tembaga, emas, berlian lebih cepat, pasir jiwa lebih lambat), dan kereta mengerem sebelum tikungan.",
+          "ja": "レールの下のブロックでトロッコの最高速度が決まり（銅・金・ダイヤは速く、ソウルサンドは遅い）、カーブの手前では減速します。",
+          "ko": "레일 아래 블록이 광물 수레의 최고 속도를 정하고(구리·금·다이아몬드는 빠르게, 영혼 모래는 느리게) 수레는 커브 앞에서 감속해요.",
+          "tr": "Rayın altındaki blok vagonun en yüksek hızını belirler (bakır, altın, elmas daha hızlı, ruh kumu daha yavaş) ve vagonlar virajlardan önce yavaşlar.",
+          "vi": "Khối dưới đường ray quyết định tốc độ tối đa của xe goòng (đồng, vàng, kim cương nhanh hơn, cát linh hồn chậm hơn) và xe goòng phanh trước khi vào khúc cua.",
+          "el": "Το μπλοκ κάτω από τη ράγα καθορίζει τη μέγιστη ταχύτητα του βαγονιού (χαλκός, χρυσός, διαμάντι πιο γρήγορα, άμμος ψυχών πιο αργά) και τα βαγόνια φρενάρουν πριν από τις στροφές."
         },
         "recommended": true,
         "switches": ["speed-blocks.enabled", "speed.slow-before-curves"]
@@ -47,7 +71,15 @@
           "it": "Blocchi per carrelli",
           "pt_br": "Blocos para carrinhos",
           "ru": "Блоки для вагонеток",
-          "zh_cn": "矿车方块"
+          "zh_cn": "矿车方块",
+          "nl": "Karblokken",
+          "pl": "Bloki wagoników",
+          "id": "Blok kereta",
+          "ja": "トロッコ用ブロック",
+          "ko": "수레 블록",
+          "tr": "Vagon blokları",
+          "vi": "Khối cho xe goòng",
+          "el": "Μπλοκ βαγονιών"
         },
         "description": {
           "en": "Blocks that do things to carts: ice slides, steering, slime jumps, bounces and track shifts, magma spins, scaffolding elevators, lava boats and redstone lamp signals.",
@@ -57,7 +89,15 @@
           "it": "Blocchi che agiscono sui carrelli: scivolate sul ghiaccio, sterzo, salti, rimbalzi e cambi di binario con lo slime, giri sul magma, ascensori di impalcatura, barche sulla lava e segnali con lampade di redstone.",
           "pt_br": "Blocos que agem nos carrinhos: deslizar no gelo, dirigir, saltos, ricochetes e troca de trilho com slime, giros no magma, elevadores de andaime, barcos na lava e sinais com lâmpada de redstone.",
           "ru": "Блоки, влияющие на вагонетки: скольжение по льду, руление, прыжки, отскоки и смена пути на слизи, вращение на магме, лифты из строительных лесов, плавание по лаве и сигналы на лампах из красного камня.",
-          "zh_cn": "影响矿车的方块：冰面滑行、转向、黏液块跳跃、反弹与换轨、岩浆块旋转、脚手架电梯、岩浆船以及红石灯信号。"
+          "zh_cn": "影响矿车的方块：冰面滑行、转向、黏液块跳跃、反弹与换轨、岩浆块旋转、脚手架电梯、岩浆船以及红石灯信号。",
+          "nl": "Blokken die iets met karren doen: ijsglijbanen, sturen, slijmsprongen, stuiteren en spoorwissels, magmadraaien, steigerliften, lavaboten en redstonelampsignalen.",
+          "pl": "Bloki, które coś robią z wagonikami: ślizgi na lodzie, sterowanie, skoki ze szlamu, odbicia i zmiany toru, obroty na magmie, windy z rusztowań, łodzie po lawie i sygnały lamp z czerwonego kamienia.",
+          "id": "Blok yang memengaruhi kereta: seluncur es, kemudi, lompatan slime, pantulan dan perpindahan rel, putaran magma, lift perancah, perahu lava, dan sinyal lampu redstone.",
+          "ja": "トロッコに作用するブロック：氷での滑走、操舵、スライムのジャンプ・バウンド・線路移動、マグマでの回転、足場のエレベーター、溶岩ボート、レッドストーンランプの信号。",
+          "ko": "수레에 작용하는 블록: 얼음 미끄러짐, 조향, 슬라임 점프·튕김·선로 이동, 마그마 회전, 비계 엘리베이터, 용암 보트, 레드스톤 조명 신호.",
+          "tr": "Vagonlara etki eden bloklar: buz kaymaları, yönlendirme, balçık zıplamaları, sekmeler ve ray değişimleri, magma dönüşleri, iskele asansörleri, lav tekneleri ve redstone lambası sinyalleri.",
+          "vi": "Các khối tác động lên xe goòng: trượt trên băng, lái, nhảy trên slime, nảy và chuyển đường ray, xoay trên magma, thang máy giàn giáo, thuyền dung nham và tín hiệu đèn đá đỏ.",
+          "el": "Μπλοκ που επηρεάζουν τα βαγόνια: ολισθήσεις στον πάγο, διεύθυνση, άλματα και αναπηδήσεις στο slime και αλλαγές ράγας, περιστροφές στο μάγμα, ανελκυστήρες από σκαλωσιές, βάρκες λάβας και σήματα λάμπας redstone."
         },
         "recommended": true,
         "switches": ["cart-blocks.slide.enabled", "cart-blocks.steer.enabled", "cart-blocks.jump.enabled", "cart-blocks.bounce.enabled",
@@ -74,7 +114,15 @@
           "it": "Viaggi senza intoppi",
           "pt_br": "Viagens sem obstáculos",
           "ru": "Спокойная езда",
-          "zh_cn": "顺畅行驶"
+          "zh_cn": "顺畅行驶",
+          "nl": "Soepelere ritten",
+          "pl": "Płynniejsze przejazdy",
+          "id": "Perjalanan lebih mulus",
+          "ja": "スムーズな乗車",
+          "ko": "더 부드러운 탑승",
+          "tr": "Daha akıcı yolculuklar",
+          "vi": "Chuyến đi êm hơn",
+          "el": "Πιο ομαλές διαδρομές"
         },
         "description": {
           "en": "Ridden carts push mobs off the track and pass through players, and empty carts no longer pick up mobs. Off: carts collide as in vanilla.",
@@ -84,7 +132,15 @@
           "it": "I carrelli occupati spingono i mob fuori dal binario e attraversano i giocatori, quelli vuoti non raccolgono più mob. Disattivo: collisioni come in vanilla.",
           "pt_br": "Carrinhos ocupados empurram mobs para fora do trilho e atravessam jogadores, carrinhos vazios não pegam mais mobs. Desligado: colisões como no vanilla.",
           "ru": "Вагонетки с седоком сталкивают мобов с пути и проезжают сквозь игроков, пустые больше не подбирают мобов. Выкл.: столкновения как в ванилле.",
-          "zh_cn": "载人矿车会把生物推离轨道并穿过玩家，空矿车不再装载生物。关闭：碰撞与原版相同。"
+          "zh_cn": "载人矿车会把生物推离轨道并穿过玩家，空矿车不再装载生物。关闭：碰撞与原版相同。",
+          "nl": "Bereden karren duwen mobs van het spoor en gaan door spelers heen; lege karren pakken geen mobs meer op. Uit: karren botsen zoals in vanilla.",
+          "pl": "Zajęte wagoniki spychają moby z toru i przechodzą przez graczy, a puste wagoniki nie zbierają już mobów. Wyłączone: wagoniki zderzają się jak w vanilla.",
+          "id": "Kereta yang dinaiki mendorong mob dari rel dan menembus pemain, dan kereta kosong tidak lagi mengangkut mob. Nonaktif: kereta bertabrakan seperti di vanilla.",
+          "ja": "乗車中のトロッコはモブを線路から押しのけ、プレイヤーをすり抜けます。空のトロッコはモブを拾わなくなります。オフ：バニラと同じく衝突します。",
+          "ko": "탑승 중인 수레는 몹을 선로에서 밀어내고 플레이어를 통과하며, 빈 수레는 더 이상 몹을 태우지 않아요. 꺼짐: 바닐라처럼 충돌해요.",
+          "tr": "Binilen vagonlar yaratıkları raydan iter ve oyuncuların içinden geçer; boş vagonlar artık yaratık almaz. Kapalı: vagonlar vanilla’daki gibi çarpışır.",
+          "vi": "Xe goòng có người ngồi đẩy sinh vật khỏi đường ray và xuyên qua người chơi, xe trống không còn nhặt sinh vật. Tắt: xe goòng va chạm như vanilla.",
+          "el": "Τα βαγόνια με επιβάτη σπρώχνουν τα mobs εκτός ράγας και περνούν μέσα από τους παίκτες, ενώ τα άδεια δεν παίρνουν πια mobs. Ανενεργό: τα βαγόνια συγκρούονται όπως στο vanilla."
         },
         "recommended": true,
         "switches": ["collisions.push-mobs", "collisions.pass-through-players"],
@@ -100,7 +156,15 @@
           "it": "Treni",
           "pt_br": "Trens",
           "ru": "Поезда",
-          "zh_cn": "列车"
+          "zh_cn": "列车",
+          "nl": "Treinen",
+          "pl": "Pociągi",
+          "id": "Kereta api",
+          "ja": "列車",
+          "ko": "열차",
+          "tr": "Trenler",
+          "vi": "Tàu hỏa",
+          "el": "Τρένα"
         },
         "description": {
           "en": "Players couple carts with a chain; the front cart drives and the others follow.",
@@ -110,7 +174,15 @@
           "it": "I giocatori agganciano i carrelli con una catena; quello in testa guida, gli altri seguono.",
           "pt_br": "Jogadores engatam carrinhos com uma corrente; o da frente conduz e os outros seguem.",
           "ru": "Игроки сцепляют вагонетки цепью; передняя ведёт, остальные следуют за ней.",
-          "zh_cn": "玩家用锁链连接矿车；前车驾驶，其余跟随。"
+          "zh_cn": "玩家用锁链连接矿车；前车驾驶，其余跟随。",
+          "nl": "Spelers koppelen karren met een ketting; de voorste kar rijdt en de rest volgt.",
+          "pl": "Gracze łączą wagoniki łańcuchem; pierwszy wagonik jedzie, a pozostałe za nim.",
+          "id": "Pemain menyambung kereta dengan rantai; kereta terdepan melaju dan yang lain mengikuti.",
+          "ja": "プレイヤーは鎖でトロッコを連結します。先頭のトロッコが走り、残りが続きます。",
+          "ko": "플레이어가 사슬로 수레를 연결해요. 맨 앞 수레가 달리고 나머지는 따라가요.",
+          "tr": "Oyuncular vagonları zincirle birbirine bağlar; öndeki vagon sürer, diğerleri onu izler.",
+          "vi": "Người chơi nối các xe goòng bằng xích; xe đầu kéo và các xe còn lại đi theo.",
+          "el": "Οι παίκτες συνδέουν βαγόνια με αλυσίδα· το μπροστινό οδηγεί και τα υπόλοιπα ακολουθούν."
         },
         "recommended": true,
         "switches": ["trains.enabled"]
@@ -125,7 +197,15 @@
           "it": "Cartelli dei binari e percorso automatico",
           "pt_br": "Placas de trilho e rota automática",
           "ru": "Рельсовые таблички и автомаршрут",
-          "zh_cn": "铁轨告示牌与自动寻路"
+          "zh_cn": "铁轨告示牌与自动寻路",
+          "nl": "Spoorborden en automatische routering",
+          "pl": "Tabliczki torów i automatyczne trasowanie",
+          "id": "Papan rel dan rute otomatis",
+          "ja": "レールの看板と自動ルート",
+          "ko": "레일 표지판과 자동 경로",
+          "tr": "Ray tabelaları ve otomatik yönlendirme",
+          "vi": "Biển đường ray và định tuyến tự động",
+          "el": "Πινακίδες ραγών και αυτόματη δρομολόγηση"
         },
         "description": {
           "en": "[rails] signs act on carts (stations, speed, destination, switches, collect) and carts with a destination set junctions themselves.",
@@ -135,7 +215,15 @@
           "it": "I cartelli [rails] agiscono sui carrelli (stazioni, velocità, destinazione, scambi, raccolta) e i carrelli con una destinazione impostano da soli gli scambi.",
           "pt_br": "Placas [rails] agem nos carrinhos (estações, velocidade, destino, desvios, coleta) e carrinhos com destino ajustam os desvios sozinhos.",
           "ru": "Таблички [rails] действуют на вагонетки (станции, скорость, цель, стрелки, сбор), а вагонетки с целью сами переводят стрелки.",
-          "zh_cn": "[rails] 告示牌会作用于矿车（车站、速度、目的地、道岔、收取），设有目的地的矿车会自行切换道岔。"
+          "zh_cn": "[rails] 告示牌会作用于矿车（车站、速度、目的地、道岔、收取），设有目的地的矿车会自行切换道岔。",
+          "nl": "[rails]-borden werken op karren (stations, snelheid, bestemming, wissels, ophalen) en karren met een bestemming stellen kruispunten zelf in.",
+          "pl": "Tabliczki [rails] działają na wagoniki (stacje, prędkość, cel, zwrotnice, zbieranie), a wagoniki z celem same ustawiają rozjazdy.",
+          "id": "Papan [rails] memengaruhi kereta (stasiun, kecepatan, tujuan, pengalih, pengambilan) dan kereta yang punya tujuan mengatur persimpangan sendiri.",
+          "ja": "[rails] の看板がトロッコに作用し（駅、速度、行き先、分岐、回収）、行き先を持つトロッコは分岐を自分で切り替えます。",
+          "ko": "[rails] 표지판이 수레에 작용하고(역, 속도, 목적지, 분기, 수집) 목적지가 있는 수레는 갈림길을 스스로 전환해요.",
+          "tr": "[rails] tabelaları vagonlara etki eder (istasyonlar, hız, varış noktası, makaslar, toplama) ve varış noktası olan vagonlar kavşakları kendileri ayarlar.",
+          "vi": "Biển [rails] tác động lên xe goòng (ga, tốc độ, đích đến, ghi chuyển, thu gom) và xe có đích đến tự chỉnh các ngã rẽ.",
+          "el": "Οι πινακίδες [rails] επηρεάζουν τα βαγόνια (σταθμοί, ταχύτητα, προορισμός, διακλαδώσεις, συλλογή) και τα βαγόνια με προορισμό ρυθμίζουν μόνα τους τους κόμβους."
         },
         "recommended": true,
         "switches": ["signs.enabled", "routing.enabled"]
@@ -150,7 +238,15 @@
           "it": "Merci",
           "pt_br": "Carga",
           "ru": "Грузы",
-          "zh_cn": "货运"
+          "zh_cn": "货运",
+          "nl": "Vracht",
+          "pl": "Ładunki",
+          "id": "Muatan",
+          "ja": "貨物",
+          "ko": "화물",
+          "tr": "Yük",
+          "vi": "Hàng hóa",
+          "el": "Φορτίο"
         },
         "description": {
           "en": "Freight signs make chest and hopper minecarts stop and load or unload the container next to the rail.",
@@ -160,7 +256,15 @@
           "it": "I cartelli merci fermano i carrelli con baule e tramoggia per caricare o scaricare il contenitore accanto al binario.",
           "pt_br": "Placas de carga fazem carrinhos com baú e funil pararem e carregarem ou descarregarem o recipiente ao lado do trilho.",
           "ru": "Грузовые таблички останавливают вагонетки с сундуком и воронкой для загрузки или разгрузки контейнера рядом с рельсом.",
-          "zh_cn": "货运告示牌让运输矿车和漏斗矿车停下，与铁轨旁的容器装卸物品。"
+          "zh_cn": "货运告示牌让运输矿车和漏斗矿车停下，与铁轨旁的容器装卸物品。",
+          "nl": "Vrachtborden laten kist- en trechterkarren stoppen en de container naast het spoor laden of lossen.",
+          "pl": "Tabliczki ładunku zatrzymują wagoniki ze skrzynią i lejem oraz ładują lub rozładowują pojemnik obok toru.",
+          "id": "Papan muatan membuat kereta tambang peti dan hopper berhenti serta memuat atau membongkar wadah di samping rel.",
+          "ja": "貨物の看板で、チェスト付き・ホッパー付きトロッコが停車し、線路脇のコンテナに積み下ろしします。",
+          "ko": "화물 표지판은 상자·호퍼 광물 수레를 멈추게 하고 선로 옆 보관함에 싣거나 내려요.",
+          "tr": "Yük tabelaları sandıklı ve huni vagonların durmasını ve rayın yanındaki kapta yük almasını ya da boşaltmasını sağlar.",
+          "vi": "Biển hàng hóa khiến xe goòng rương và phễu dừng lại, rồi chất hoặc dỡ hàng vào thùng chứa cạnh đường ray.",
+          "el": "Οι πινακίδες φορτίου κάνουν τα βαγόνια με σεντούκι και χοάνη να σταματούν και να φορτώνουν ή να ξεφορτώνουν το δοχείο δίπλα στη ράγα."
         },
         "recommended": true,
         "switches": ["freight.enabled"]
@@ -175,7 +279,15 @@
           "it": "Tariffe e biglietti",
           "pt_br": "Tarifas e bilhetes",
           "ru": "Плата за проезд и билеты",
-          "zh_cn": "车费与车票"
+          "zh_cn": "车费与车票",
+          "nl": "Tarieven en kaartjes",
+          "pl": "Opłaty i bilety",
+          "id": "Tarif dan tiket",
+          "ja": "運賃とチケット",
+          "ko": "요금과 티켓",
+          "tr": "Ücretler ve biletler",
+          "vi": "Giá vé và vé",
+          "el": "Ναύλα και εισιτήρια"
         },
         "description": {
           "en": "Riders pay a fare when their cart leaves a station that has one (needs a Vault economy); day tickets make rides free.",
@@ -185,7 +297,15 @@
           "it": "I passeggeri pagano una tariffa quando il carrello lascia una stazione a pagamento (serve un'economia Vault); i biglietti giornalieri rendono i viaggi gratuiti.",
           "pt_br": "Passageiros pagam uma tarifa quando o carrinho sai de uma estação com preço (precisa de uma economia Vault); bilhetes diários tornam as viagens grátis.",
           "ru": "Пассажиры платят, когда вагонетка покидает платную станцию (нужна экономика Vault); дневной билет делает поездки бесплатными.",
-          "zh_cn": "矿车离开收费车站时乘客需付车费（需要 Vault 经济）；日票可免费乘车。"
+          "zh_cn": "矿车离开收费车站时乘客需付车费（需要 Vault 经济）；日票可免费乘车。",
+          "nl": "Passagiers betalen een tarief wanneer hun kar een station met tarief verlaat (vereist een Vault-economie); dagkaartjes maken ritten gratis.",
+          "pl": "Pasażerowie płacą opłatę, gdy ich wagonik opuszcza stację z opłatą (wymaga ekonomii Vault); bilety dzienne czynią przejazdy darmowymi.",
+          "id": "Penumpang membayar tarif saat kereta mereka meninggalkan stasiun yang memiliki tarif (butuh ekonomi Vault); tiket harian membuat perjalanan gratis.",
+          "ja": "運賃が設定された駅をトロッコが出発するとき、乗客は運賃を支払います（Vault の経済が必要）。1日券があれば無料です。",
+          "ko": "요금이 설정된 역에서 수레가 출발하면 탑승자가 요금을 내요(Vault 경제 필요). 일일 티켓이 있으면 무료예요.",
+          "tr": "Vagon ücretli bir istasyondan ayrılırken yolcular ücret öder (Vault ekonomisi gerekir); günlük biletler yolculuğu ücretsiz yapar.",
+          "vi": "Hành khách trả giá vé khi xe goòng rời ga có thu phí (cần kinh tế Vault); vé ngày giúp đi miễn phí.",
+          "el": "Οι επιβάτες πληρώνουν ναύλο όταν το βαγόνι τους φεύγει από σταθμό με ναύλο (απαιτεί οικονομία Vault)· τα ημερήσια εισιτήρια κάνουν τις διαδρομές δωρεάν."
         },
         "switches": ["fares.enabled"]
       }
@@ -201,7 +321,15 @@
           "it": "Solo binari più veloci e viaggi senza intoppi",
           "pt_br": "Só trilhos mais rápidos e viagens sem obstáculos",
           "ru": "Только быстрые пути и спокойная езда",
-          "zh_cn": "仅更快的轨道与顺畅行驶"
+          "zh_cn": "仅更快的轨道与顺畅行驶",
+          "nl": "Alleen snellere sporen en soepelere ritten",
+          "pl": "Tylko szybsze tory i płynniejsze przejazdy",
+          "id": "Hanya rel lebih cepat dan perjalanan lebih mulus",
+          "ja": "高速な線路とスムーズな乗車のみ",
+          "ko": "더 빠른 선로와 부드러운 탑승만",
+          "tr": "Yalnızca daha hızlı raylar ve akıcı yolculuklar",
+          "vi": "Chỉ đường ray nhanh hơn và chuyến đi êm hơn",
+          "el": "Μόνο ταχύτερες ράγες και πιο ομαλές διαδρομές"
         },
         "groups": ["speed", "collisions"]
       }
@@ -218,7 +346,15 @@
         "it": "Velocità massima dei carrelli?",
         "pt_br": "Velocidade máxima dos carrinhos?",
         "ru": "Максимальная скорость вагонеток?",
-        "zh_cn": "矿车最高速度？"
+        "zh_cn": "矿车最高速度？",
+        "nl": "Hoe snel mogen mijnkarren maximaal gaan?",
+        "pl": "Jak szybko mogą jeździć wagoniki maksymalnie?",
+        "id": "Seberapa cepat kereta tambang boleh melaju?",
+        "ja": "トロッコの最高速度はどれくらいにしますか？",
+        "ko": "광물 수레의 최고 속도는 어느 정도로 할까요?",
+        "tr": "Madenci vagonları en fazla ne kadar hızlı gidebilsin?",
+        "vi": "Xe goòng được chạy nhanh tối đa bao nhiêu?",
+        "el": "Πόσο γρήγορα μπορούν να πηγαίνουν το πολύ τα βαγόνια;"
       },
       "type": "choice",
       "recommended": "fast",
@@ -233,7 +369,15 @@
             "it": "Moderata (72 km/h · binario normale ≈29 km/h)",
             "pt_br": "Moderada (72 km/h · trilho comum ≈29 km/h)",
             "ru": "Умеренная (72 km/h · обычный путь ≈29 km/h)",
-            "zh_cn": "适中 (72 km/h · 普通轨道 ≈29 km/h)"
+            "zh_cn": "适中 (72 km/h · 普通轨道 ≈29 km/h)",
+            "nl": "Gematigd (72 km/u · gewoon spoor ≈29 km/u)",
+            "pl": "Umiarkowana (72 km/h · zwykły tor ≈29 km/h)",
+            "id": "Sedang (72 km/jam · rel biasa ≈29 km/jam)",
+            "ja": "標準（72 km/h・通常の線路 約29 km/h）",
+            "ko": "보통 (72 km/h · 일반 선로 약 29 km/h)",
+            "tr": "Orta (72 km/sa · normal ray ≈29 km/sa)",
+            "vi": "Vừa (72 km/h · đường ray thường ≈29 km/h)",
+            "el": "Μέτρια (72 km/h · κανονική ράγα ≈29 km/h)"
           },
           "set": {
             "config.yml:speed.cap": 1
@@ -249,7 +393,15 @@
             "it": "Alta (108 km/h · binario normale ≈29 km/h)",
             "pt_br": "Rápida (108 km/h · trilho comum ≈29 km/h)",
             "ru": "Высокая (108 km/h · обычный путь ≈29 km/h)",
-            "zh_cn": "快速 (108 km/h · 普通轨道 ≈29 km/h)"
+            "zh_cn": "快速 (108 km/h · 普通轨道 ≈29 km/h)",
+            "nl": "Snel (108 km/u · gewoon spoor ≈29 km/u)",
+            "pl": "Szybka (108 km/h · zwykły tor ≈29 km/h)",
+            "id": "Cepat (108 km/jam · rel biasa ≈29 km/jam)",
+            "ja": "高速（108 km/h・通常の線路 約29 km/h）",
+            "ko": "빠름 (108 km/h · 일반 선로 약 29 km/h)",
+            "tr": "Hızlı (108 km/sa · normal ray ≈29 km/sa)",
+            "vi": "Nhanh (108 km/h · đường ray thường ≈29 km/h)",
+            "el": "Γρήγορη (108 km/h · κανονική ράγα ≈29 km/h)"
           },
           "set": {
             "config.yml:speed.cap": 1.5
@@ -267,7 +419,15 @@
         "it": "Consentire treni agganciati?",
         "pt_br": "Permitir trens acoplados?",
         "ru": "Разрешить сцепленные поезда?",
-        "zh_cn": "允许连接列车？"
+        "zh_cn": "允许连接列车？",
+        "nl": "Gekoppelde treinen toestaan?",
+        "pl": "Zezwolić na połączone pociągi?",
+        "id": "Izinkan kereta api rangkaian?",
+        "ja": "連結列車を許可しますか？",
+        "ko": "연결 열차를 허용할까요?",
+        "tr": "Bağlı trenlere izin verilsin mi?",
+        "vi": "Cho phép tàu nối toa?",
+        "el": "Να επιτρέπονται συνδεδεμένα τρένα;"
       },
       "type": "choice",
       "recommended": "on",
@@ -282,7 +442,15 @@
             "it": "Attivo",
             "pt_br": "Ligado",
             "ru": "Вкл.",
-            "zh_cn": "开启"
+            "zh_cn": "开启",
+            "nl": "Aan",
+            "pl": "Wł.",
+            "id": "Aktif",
+            "ja": "オン",
+            "ko": "켜짐",
+            "tr": "Açık",
+            "vi": "Bật",
+            "el": "Ενεργό"
           },
           "set": {
             "config.yml:trains.enabled": true
@@ -298,7 +466,15 @@
             "it": "Disattivo",
             "pt_br": "Desligado",
             "ru": "Выкл.",
-            "zh_cn": "关闭"
+            "zh_cn": "关闭",
+            "nl": "Uit",
+            "pl": "Wył.",
+            "id": "Nonaktif",
+            "ja": "オフ",
+            "ko": "꺼짐",
+            "tr": "Kapalı",
+            "vi": "Tắt",
+            "el": "Ανενεργό"
           },
           "set": {
             "config.yml:trains.enabled": false
@@ -316,7 +492,15 @@
         "it": "Attivare il percorso automatico?",
         "pt_br": "Ativar rotas automáticas?",
         "ru": "Включить автомаршруты?",
-        "zh_cn": "启用自动寻路？"
+        "zh_cn": "启用自动寻路？",
+        "nl": "Automatische routering naar bestemmingen inschakelen?",
+        "pl": "Włączyć automatyczne trasowanie do celów?",
+        "id": "Aktifkan rute otomatis ke tujuan?",
+        "ja": "行き先への自動ルートを有効にしますか？",
+        "ko": "목적지까지 자동 경로를 켤까요?",
+        "tr": "Varış noktalarına otomatik yönlendirme etkinleştirilsin mi?",
+        "vi": "Bật định tuyến tự động đến đích?",
+        "el": "Να ενεργοποιηθεί η αυτόματη δρομολόγηση προς προορισμούς;"
       },
       "type": "choice",
       "recommended": "on",
@@ -331,7 +515,15 @@
             "it": "Attivo",
             "pt_br": "Ligado",
             "ru": "Вкл.",
-            "zh_cn": "开启"
+            "zh_cn": "开启",
+            "nl": "Aan",
+            "pl": "Wł.",
+            "id": "Aktif",
+            "ja": "オン",
+            "ko": "켜짐",
+            "tr": "Açık",
+            "vi": "Bật",
+            "el": "Ενεργό"
           },
           "set": {
             "config.yml:routing.enabled": true
@@ -347,7 +539,15 @@
             "it": "Disattivo",
             "pt_br": "Desligado",
             "ru": "Выкл.",
-            "zh_cn": "关闭"
+            "zh_cn": "关闭",
+            "nl": "Uit",
+            "pl": "Wył.",
+            "id": "Nonaktif",
+            "ja": "オフ",
+            "ko": "꺼짐",
+            "tr": "Kapalı",
+            "vi": "Tắt",
+            "el": "Ανενεργό"
           },
           "set": {
             "config.yml:routing.enabled": false
@@ -365,7 +565,15 @@
         "it": "I carrelli spingono via i mob?",
         "pt_br": "Carrinhos empurram criaturas?",
         "ru": "Должны ли вагонетки отталкивать мобов?",
-        "zh_cn": "矿车是否推开生物？"
+        "zh_cn": "矿车是否推开生物？",
+        "nl": "Moeten karren mobs opzij duwen?",
+        "pl": "Czy wagoniki mają spychać moby z drogi?",
+        "id": "Haruskah kereta mendorong mob dari jalurnya?",
+        "ja": "トロッコがモブを押しのけるようにしますか？",
+        "ko": "수레가 몹을 길에서 밀어낼까요?",
+        "tr": "Vagonlar yaratıkları yoldan itsin mi?",
+        "vi": "Xe goòng có nên đẩy sinh vật ra khỏi đường?",
+        "el": "Να σπρώχνουν τα βαγόνια τα mobs από τον δρόμο;"
       },
       "type": "choice",
       "recommended": "on",
@@ -380,7 +588,15 @@
             "it": "Attivo",
             "pt_br": "Ligado",
             "ru": "Вкл.",
-            "zh_cn": "开启"
+            "zh_cn": "开启",
+            "nl": "Aan",
+            "pl": "Wł.",
+            "id": "Aktif",
+            "ja": "オン",
+            "ko": "켜짐",
+            "tr": "Açık",
+            "vi": "Bật",
+            "el": "Ενεργό"
           },
           "set": {
             "config.yml:collisions.push-mobs": true
@@ -396,7 +612,15 @@
             "it": "Disattivo",
             "pt_br": "Desligado",
             "ru": "Выкл.",
-            "zh_cn": "关闭"
+            "zh_cn": "关闭",
+            "nl": "Uit",
+            "pl": "Wył.",
+            "id": "Nonaktif",
+            "ja": "オフ",
+            "ko": "꺼짐",
+            "tr": "Kapalı",
+            "vi": "Tắt",
+            "el": "Ανενεργό"
           },
           "set": {
             "config.yml:collisions.push-mobs": false
@@ -414,7 +638,15 @@
         "it": "I carrelli vuoti possono raccogliere le creature?",
         "pt_br": "Carrinhos vazios podem recolher criaturas?",
         "ru": "Могут ли пустые вагонетки подбирать мобов?",
-        "zh_cn": "空矿车可以载入生物吗？"
+        "zh_cn": "空矿车可以载入生物吗？",
+        "nl": "Mogen lege karren mobs oppakken?",
+        "pl": "Czy puste wagoniki mogą zbierać moby?",
+        "id": "Bolehkah kereta kosong mengangkut mob?",
+        "ja": "空のトロッコがモブを拾えるようにしますか？",
+        "ko": "빈 수레가 몹을 태울 수 있게 할까요?",
+        "tr": "Boş vagonlar yaratık alabilsin mi?",
+        "vi": "Xe goòng trống có được nhặt sinh vật?",
+        "el": "Μπορούν τα άδεια βαγόνια να παίρνουν mobs;"
       },
       "type": "choice",
       "recommended": "off",
@@ -429,7 +661,15 @@
             "it": "Attivo",
             "pt_br": "Ligado",
             "ru": "Вкл.",
-            "zh_cn": "开启"
+            "zh_cn": "开启",
+            "nl": "Aan",
+            "pl": "Wł.",
+            "id": "Aktif",
+            "ja": "オン",
+            "ko": "켜짐",
+            "tr": "Açık",
+            "vi": "Bật",
+            "el": "Ενεργό"
           },
           "set": {
             "config.yml:collisions.empty-carts-pick-up-mobs": true
@@ -445,7 +685,15 @@
             "it": "Disattivo",
             "pt_br": "Desligado",
             "ru": "Выкл.",
-            "zh_cn": "关闭"
+            "zh_cn": "关闭",
+            "nl": "Uit",
+            "pl": "Wył.",
+            "id": "Nonaktif",
+            "ja": "オフ",
+            "ko": "꺼짐",
+            "tr": "Kapalı",
+            "vi": "Tắt",
+            "el": "Ανενεργό"
           },
           "set": {
             "config.yml:collisions.empty-carts-pick-up-mobs": false
@@ -463,7 +711,15 @@
         "it": "Infliggere 4 danni alle creature spinte, inclusi animali e villici?",
         "pt_br": "Causar 4 de dano às criaturas empurradas, incluindo animais e aldeões?",
         "ru": "Наносить 4 урона при толчке, в том числе питомцам и жителям?",
-        "zh_cn": "推开生物时造成4点伤害（包括宠物和村民）？"
+        "zh_cn": "推开生物时造成4点伤害（包括宠物和村民）？",
+        "nl": "4 schade toebrengen bij het wegduwen van mobs (ook huisdieren en dorpelingen)?",
+        "pl": "Zadawać 4 obrażenia przy spychaniu mobów (także zwierząt domowych i wieśniaków)?",
+        "id": "Beri 4 kerusakan saat mendorong mob (termasuk hewan peliharaan dan penduduk desa)?",
+        "ja": "モブ（ペットや村人を含む）を押しのけるとき4ダメージを与えますか？",
+        "ko": "몹(반려동물과 주민 포함)을 밀어낼 때 피해를 4 줄까요?",
+        "tr": "Yaratıkları (evcil hayvanlar ve köylüler dahil) iterken 4 hasar verilsin mi?",
+        "vi": "Gây 4 sát thương khi đẩy sinh vật (kể cả thú cưng và dân làng)?",
+        "el": "Να προκαλούνται 4 ζημιά όταν σπρώχνονται mobs (συμπεριλαμβανομένων κατοικιδίων και χωρικών);"
       },
       "type": "choice",
       "recommended": "off",
@@ -478,7 +734,15 @@
             "it": "Attivo",
             "pt_br": "Ligado",
             "ru": "Вкл.",
-            "zh_cn": "开启"
+            "zh_cn": "开启",
+            "nl": "Aan",
+            "pl": "Wł.",
+            "id": "Aktif",
+            "ja": "オン",
+            "ko": "켜짐",
+            "tr": "Açık",
+            "vi": "Bật",
+            "el": "Ενεργό"
           },
           "set": {
             "config.yml:collisions.mob-damage": 4
@@ -494,7 +758,15 @@
             "it": "Disattivo",
             "pt_br": "Desligado",
             "ru": "Выкл.",
-            "zh_cn": "关闭"
+            "zh_cn": "关闭",
+            "nl": "Uit",
+            "pl": "Wył.",
+            "id": "Nonaktif",
+            "ja": "オフ",
+            "ko": "꺼짐",
+            "tr": "Kapalı",
+            "vi": "Tắt",
+            "el": "Ανενεργό"
           },
           "set": {
             "config.yml:collisions.mob-damage": 0
@@ -512,7 +784,15 @@
         "it": "Consentire fermate merci dove i carrelli con baule e tramoggia caricano e scaricano?",
         "pt_br": "Permitir paradas de carga onde carrinhos com baú e funil carregam e descarregam?",
         "ru": "Разрешить грузовые остановки, где вагонетки с сундуком и воронкой грузятся и разгружаются?",
-        "zh_cn": "允许运输矿车（箱子/漏斗）在货运站装卸物品？"
+        "zh_cn": "允许运输矿车（箱子/漏斗）在货运站装卸物品？",
+        "nl": "Vrachthaltes toestaan waar kist- en trechterkarren items laden en lossen?",
+        "pl": "Zezwolić na przystanki ładunkowe, gdzie wagoniki ze skrzynią i lejem ładują i rozładowują przedmioty?",
+        "id": "Izinkan perhentian muatan tempat kereta tambang peti dan hopper memuat dan membongkar item?",
+        "ja": "チェスト付き・ホッパー付きトロッコがアイテムを積み下ろしする貨物停車場を許可しますか？",
+        "ko": "상자·호퍼 광물 수레가 아이템을 싣고 내리는 화물 정류장을 허용할까요?",
+        "tr": "Sandıklı ve huni vagonların eşya yükleyip boşalttığı yük duraklarına izin verilsin mi?",
+        "vi": "Cho phép trạm hàng hóa, nơi xe goòng rương và phễu chất và dỡ vật phẩm?",
+        "el": "Να επιτρέπονται στάσεις φορτίου όπου τα βαγόνια με σεντούκι και χοάνη φορτώνουν και ξεφορτώνουν αντικείμενα;"
       },
       "type": "choice",
       "recommended": "on",
@@ -527,7 +807,15 @@
             "it": "Attivo",
             "pt_br": "Ligado",
             "ru": "Вкл.",
-            "zh_cn": "开启"
+            "zh_cn": "开启",
+            "nl": "Aan",
+            "pl": "Wł.",
+            "id": "Aktif",
+            "ja": "オン",
+            "ko": "켜짐",
+            "tr": "Açık",
+            "vi": "Bật",
+            "el": "Ενεργό"
           },
           "set": {
             "config.yml:freight.enabled": true
@@ -543,7 +831,15 @@
             "it": "Disattivo",
             "pt_br": "Desligado",
             "ru": "Выкл.",
-            "zh_cn": "关闭"
+            "zh_cn": "关闭",
+            "nl": "Uit",
+            "pl": "Wył.",
+            "id": "Nonaktif",
+            "ja": "オフ",
+            "ko": "꺼짐",
+            "tr": "Kapalı",
+            "vi": "Tắt",
+            "el": "Ανενεργό"
           },
           "set": {
             "config.yml:freight.enabled": false
@@ -561,7 +857,15 @@
         "it": "Consentire tariffe e biglietti giornalieri (serve Vault)?",
         "pt_br": "Permitir tarifas e bilhetes diários (precisa de Vault)?",
         "ru": "Разрешить тарифы и дневные билеты (нужна экономика Vault)?",
-        "zh_cn": "允许车站票价和日票（需要 Vault 经济）？"
+        "zh_cn": "允许车站票价和日票（需要 Vault 经济）？",
+        "nl": "Stationstarieven en dagkaartjes toestaan (vereist een Vault-economie)?",
+        "pl": "Zezwolić na opłaty stacyjne i bilety dzienne (wymaga ekonomii Vault)?",
+        "id": "Izinkan tarif stasiun dan tiket harian (butuh ekonomi Vault)?",
+        "ja": "駅の運賃と1日券を許可しますか？（Vault の経済が必要）",
+        "ko": "역 요금과 일일 티켓을 허용할까요? (Vault 경제 필요)",
+        "tr": "İstasyon ücretlerine ve günlük biletlere izin verilsin mi? (Vault ekonomisi gerekir)",
+        "vi": "Cho phép giá vé ga và vé ngày (cần kinh tế Vault)?",
+        "el": "Να επιτρέπονται ναύλα σταθμών και ημερήσια εισιτήρια (απαιτεί οικονομία Vault);"
       },
       "type": "choice",
       "recommended": "on",
@@ -576,7 +880,15 @@
             "it": "Attivo",
             "pt_br": "Ligado",
             "ru": "Вкл.",
-            "zh_cn": "开启"
+            "zh_cn": "开启",
+            "nl": "Aan",
+            "pl": "Wł.",
+            "id": "Aktif",
+            "ja": "オン",
+            "ko": "켜짐",
+            "tr": "Açık",
+            "vi": "Bật",
+            "el": "Ενεργό"
           },
           "set": {
             "config.yml:fares.enabled": true
@@ -592,7 +904,15 @@
             "it": "Disattivo",
             "pt_br": "Desligado",
             "ru": "Выкл.",
-            "zh_cn": "关闭"
+            "zh_cn": "关闭",
+            "nl": "Uit",
+            "pl": "Wył.",
+            "id": "Nonaktif",
+            "ja": "オフ",
+            "ko": "꺼짐",
+            "tr": "Kapalı",
+            "vi": "Tắt",
+            "el": "Ανενεργό"
           },
           "set": {
             "config.yml:fares.enabled": false

@@ -8,7 +8,15 @@
     "it": "Alcune scelte rapide per Vystorm Core. Il resto resta predefinito.",
     "pt_br": "Algumas escolhas rápidas para Vystorm Core. O resto fica no padrão.",
     "ru": "Несколько быстрых решений для Vystorm Core. Остальное останется по умолчанию.",
-    "zh_cn": "Vystorm Core 的几个快速选项，其余保持默认。"
+    "zh_cn": "Vystorm Core 的几个快速选项，其余保持默认。",
+    "nl": "Een paar snelle keuzes voor Vystorm Core. De rest blijft op de standaardwaarden.",
+    "pl": "Kilka szybkich wyborów dla Vystorm Core. Reszta zostaje na wartościach domyślnych.",
+    "id": "Beberapa pilihan cepat untuk Vystorm Core. Sisanya tetap memakai nilai bawaan.",
+    "ja": "Vystorm Core の簡単な設定です。それ以外は初期値のままです。",
+    "ko": "Vystorm Core의 간단한 설정이에요. 나머지는 기본값 그대로예요.",
+    "tr": "Vystorm Core için birkaç hızlı seçim. Geri kalan her şey varsayılan kalır.",
+    "vi": "Vài lựa chọn nhanh cho Vystorm Core. Mọi thứ khác giữ nguyên mặc định.",
+    "el": "Μερικές γρήγορες επιλογές για το Vystorm Core. Τα υπόλοιπα μένουν στις προεπιλογές."
   },
   "questions": [
     {
@@ -21,7 +29,15 @@
         "it": "Come si chiama il tuo server? I giocatori vedono questo nome al posto di “Vystorm” nei prefissi della chat e nei titoli dei menu. Solo testo, al massimo 32 caratteri; lascia vuoto per mantenere il nome attuale.",
         "pt_br": "Qual é o nome do seu servidor? Os jogadores veem este nome no lugar de “Vystorm” nos prefixos do chat e nos títulos dos menus. Só texto, no máximo 32 caracteres; deixe vazio para manter o nome atual.",
         "ru": "Как называется ваш сервер? Игроки увидят это имя вместо «Vystorm» в префиксах чата и заголовках меню. Только текст, не больше 32 символов; оставьте пустым, чтобы сохранить текущее имя.",
-        "zh_cn": "你的服务器叫什么名字？玩家会在聊天前缀和菜单标题中看到这个名字，而不是“Vystorm”。仅限纯文本，最多 32 个字符；留空则保留当前名称。"
+        "zh_cn": "你的服务器叫什么名字？玩家会在聊天前缀和菜单标题中看到这个名字，而不是“Vystorm”。仅限纯文本，最多 32 个字符；留空则保留当前名称。",
+        "nl": "Hoe heet je server? Spelers zien deze naam in plaats van “Vystorm” in chatvoorvoegsels en menutitels. Gewone tekst, maximaal 32 tekens; laat leeg om de huidige naam te houden.",
+        "pl": "Jak nazywa się twój serwer? Gracze widzą tę nazwę zamiast „Vystorm” w prefiksach czatu i tytułach menu. Zwykły tekst, maksymalnie 32 znaki; zostaw puste, aby zachować obecną nazwę.",
+        "id": "Apa nama servermu? Pemain melihat nama ini sebagai pengganti “Vystorm” di awalan chat dan judul menu. Teks biasa, maksimal 32 karakter; kosongkan untuk mempertahankan nama saat ini.",
+        "ja": "サーバー名を入力してください。チャットの接頭辞やメニューの題名で「Vystorm」の代わりに表示されます。通常のテキストで32文字まで。空欄なら今の名前のままです。",
+        "ko": "서버 이름이 뭔가요? 채팅 접두사와 메뉴 제목에서 “Vystorm” 대신 이 이름이 표시돼요. 일반 텍스트, 최대 32자이며 비워 두면 현재 이름을 유지해요.",
+        "tr": "Sunucunun adı ne? Oyuncular bu adı sohbet öneklerinde ve menü başlıklarında “Vystorm” yerine görür. Düz metin, en fazla 32 karakter; mevcut adı korumak için boş bırak.",
+        "vi": "Máy chủ của bạn tên là gì? Người chơi sẽ thấy tên này thay cho “Vystorm” trong tiền tố chat và tiêu đề menu. Văn bản thuần, tối đa 32 ký tự; để trống để giữ tên hiện tại.",
+        "el": "Πώς λέγεται ο διακομιστής σου; Οι παίκτες βλέπουν αυτό το όνομα αντί για «Vystorm» στα προθέματα της συνομιλίας και στους τίτλους των μενού. Απλό κείμενο, έως 32 χαρακτήρες· άφησέ το κενό για να κρατήσεις το τρέχον όνομα."
       },
       "type": "text",
       "target": "config.yml:branding.name",
@@ -37,7 +53,15 @@
         "it": "Cercare nuove versioni dei plugin Vystorm su SpigotMC?",
         "pt_br": "Procurar novas versões dos plugins Vystorm no SpigotMC?",
         "ru": "Проверять новые версии плагинов Vystorm на SpigotMC?",
-        "zh_cn": "在 SpigotMC 上检查 Vystorm 插件更新？"
+        "zh_cn": "在 SpigotMC 上检查 Vystorm 插件更新？",
+        "nl": "SpigotMC controleren op nieuwe versies van Vystorm-plugins?",
+        "pl": "Sprawdzać SpigotMC pod kątem nowych wersji wtyczek Vystorm?",
+        "id": "Periksa versi baru plugin Vystorm di SpigotMC?",
+        "ja": "SpigotMC で Vystorm プラグインの新バージョンを確認しますか？",
+        "ko": "SpigotMC에서 Vystorm 플러그인 새 버전을 확인할까요?",
+        "tr": "Vystorm eklentilerinin yeni sürümleri için SpigotMC kontrol edilsin mi?",
+        "vi": "Kiểm tra phiên bản mới của plugin Vystorm trên SpigotMC?",
+        "el": "Έλεγχος του SpigotMC για νέες εκδόσεις των plugins Vystorm;"
       },
       "type": "choice",
       "recommended": "on",
@@ -52,7 +76,15 @@
             "it": "Attivo",
             "pt_br": "Ligado",
             "ru": "Вкл.",
-            "zh_cn": "开启"
+            "zh_cn": "开启",
+            "nl": "Aan",
+            "pl": "Wł.",
+            "id": "Aktif",
+            "ja": "オン",
+            "ko": "켜짐",
+            "tr": "Açık",
+            "vi": "Bật",
+            "el": "Ενεργό"
           },
           "set": {
             "config.yml:update-check.enabled": true
@@ -68,7 +100,15 @@
             "it": "Disattivo",
             "pt_br": "Desligado",
             "ru": "Выкл.",
-            "zh_cn": "关闭"
+            "zh_cn": "关闭",
+            "nl": "Uit",
+            "pl": "Wył.",
+            "id": "Nonaktif",
+            "ja": "オフ",
+            "ko": "꺼짐",
+            "tr": "Kapalı",
+            "vi": "Tắt",
+            "el": "Ανενεργό"
           },
           "set": {
             "config.yml:update-check.enabled": false
@@ -86,7 +126,15 @@
         "it": "Avvisare gli admin degli aggiornamenti all’accesso?",
         "pt_br": "Avisar admins sobre atualizações ao entrar?",
         "ru": "Сообщать админам об обновлениях при входе?",
-        "zh_cn": "管理员加入时提示更新？"
+        "zh_cn": "管理员加入时提示更新？",
+        "nl": "Admins bij het inloggen over updates informeren?",
+        "pl": "Informować adminów o aktualizacjach po wejściu na serwer?",
+        "id": "Beri tahu admin tentang pembaruan saat mereka masuk?",
+        "ja": "管理者の参加時に更新を通知しますか？",
+        "ko": "관리자가 접속할 때 업데이트를 알릴까요?",
+        "tr": "Yöneticilere girişte güncellemeler bildirilsin mi?",
+        "vi": "Thông báo cập nhật cho quản trị viên khi họ vào?",
+        "el": "Ενημέρωση των διαχειριστών για ενημερώσεις όταν συνδέονται;"
       },
       "type": "choice",
       "recommended": "on",
@@ -101,7 +149,15 @@
             "it": "Attivo",
             "pt_br": "Ligado",
             "ru": "Вкл.",
-            "zh_cn": "开启"
+            "zh_cn": "开启",
+            "nl": "Aan",
+            "pl": "Wł.",
+            "id": "Aktif",
+            "ja": "オン",
+            "ko": "켜짐",
+            "tr": "Açık",
+            "vi": "Bật",
+            "el": "Ενεργό"
           },
           "set": {
             "config.yml:update-check.notify-on-join": true
@@ -117,7 +173,15 @@
             "it": "Disattivo",
             "pt_br": "Desligado",
             "ru": "Выкл.",
-            "zh_cn": "关闭"
+            "zh_cn": "关闭",
+            "nl": "Uit",
+            "pl": "Wył.",
+            "id": "Nonaktif",
+            "ja": "オフ",
+            "ko": "꺼짐",
+            "tr": "Kapalı",
+            "vi": "Tắt",
+            "el": "Ανενεργό"
           },
           "set": {
             "config.yml:update-check.notify-on-join": false
@@ -135,7 +199,15 @@
         "it": "Quali menu devono vedere i giocatori?",
         "pt_br": "Quais menus os jogadores devem ver?",
         "ru": "Какие меню должны видеть игроки?",
-        "zh_cn": "玩家应看到哪种菜单？"
+        "zh_cn": "玩家应看到哪种菜单？",
+        "nl": "Welke menu’s moeten spelers zien?",
+        "pl": "Jakie menu mają widzieć gracze?",
+        "id": "Menu mana yang harus dilihat pemain?",
+        "ja": "プレイヤーにどのメニューを表示しますか？",
+        "ko": "플레이어에게 어떤 메뉴를 보여 줄까요?",
+        "tr": "Oyuncular hangi menüleri görsün?",
+        "vi": "Người chơi nên thấy menu nào?",
+        "el": "Ποια μενού να βλέπουν οι παίκτες;"
       },
       "type": "choice",
       "recommended": "shader",
@@ -150,7 +222,15 @@
             "it": "Menu shader",
             "pt_br": "Menus shader",
             "ru": "Шейдерные меню",
-            "zh_cn": "着色器菜单"
+            "zh_cn": "着色器菜单",
+            "nl": "Shader-menu’s",
+            "pl": "Menu shaderowe",
+            "id": "Menu shader",
+            "ja": "シェーダーメニュー",
+            "ko": "셰이더 메뉴",
+            "tr": "Shader menüleri",
+            "vi": "Menu shader",
+            "el": "Μενού shader"
           },
           "set": {
             "config.yml:screens.enabled": true
@@ -166,7 +246,15 @@
             "it": "Menu baule",
             "pt_br": "Menus de baú",
             "ru": "Меню-сундуки",
-            "zh_cn": "箱子菜单"
+            "zh_cn": "箱子菜单",
+            "nl": "Kistmenu’s",
+            "pl": "Menu skrzyń",
+            "id": "Menu peti",
+            "ja": "チェストメニュー",
+            "ko": "상자 메뉴",
+            "tr": "Sandık menüleri",
+            "vi": "Menu rương",
+            "el": "Μενού σεντουκιού"
           },
           "set": {
             "config.yml:screens.enabled": false
@@ -184,7 +272,15 @@
         "it": "Dare ai giocatori l’oggetto del menu nella barra?",
         "pt_br": "Dar aos jogadores o item do menu na barra?",
         "ru": "Выдавать игрокам предмет меню на панель?",
-        "zh_cn": "在快捷栏给玩家菜单物品？"
+        "zh_cn": "在快捷栏给玩家菜单物品？",
+        "nl": "Spelers het menu-item in de hotbar geven?",
+        "pl": "Dawać graczom przedmiot menu na pasku szybkiego dostępu?",
+        "id": "Beri pemain item menu di hotbar?",
+        "ja": "ホットバーにメニューアイテムを渡しますか？",
+        "ko": "단축 바에 메뉴 아이템을 지급할까요?",
+        "tr": "Oyunculara hızlı çubukta menü eşyası verilsin mi?",
+        "vi": "Đưa vật phẩm menu vào thanh nhanh cho người chơi?",
+        "el": "Να δίνεται στους παίκτες το αντικείμενο μενού στη γραμμή συντομεύσεων;"
       },
       "type": "choice",
       "recommended": "on",
@@ -199,7 +295,15 @@
             "it": "Attivo",
             "pt_br": "Ligado",
             "ru": "Вкл.",
-            "zh_cn": "开启"
+            "zh_cn": "开启",
+            "nl": "Aan",
+            "pl": "Wł.",
+            "id": "Aktif",
+            "ja": "オン",
+            "ko": "켜짐",
+            "tr": "Açık",
+            "vi": "Bật",
+            "el": "Ενεργό"
           },
           "set": {
             "config.yml:hub.item.enabled": true
@@ -215,7 +319,15 @@
             "it": "Disattivo",
             "pt_br": "Desligado",
             "ru": "Выкл.",
-            "zh_cn": "关闭"
+            "zh_cn": "关闭",
+            "nl": "Uit",
+            "pl": "Wył.",
+            "id": "Nonaktif",
+            "ja": "オフ",
+            "ko": "꺼짐",
+            "tr": "Kapalı",
+            "vi": "Tắt",
+            "el": "Ανενεργό"
           },
           "set": {
             "config.yml:hub.item.enabled": false
@@ -233,7 +345,15 @@
         "it": "Ricordare una volta di lasciare una recensione dopo una settimana?",
         "pt_br": "Lembrar uma vez de avaliar após uma semana?",
         "ru": "Один раз напомнить об отзыве через неделю?",
-        "zh_cn": "一周后提醒一次留下评价？"
+        "zh_cn": "一周后提醒一次留下评价？",
+        "nl": "Na een week één keer herinneren aan een beoordeling?",
+        "pl": "Przypomnieć raz po tygodniu o wystawieniu opinii?",
+        "id": "Tampilkan satu pengingat untuk memberi ulasan setelah seminggu?",
+        "ja": "1週間後に、レビューのお願いを1回表示しますか？",
+        "ko": "일주일 뒤에 후기를 남겨 달라는 알림을 한 번 보여 줄까요?",
+        "tr": "Bir hafta sonra yorum bırakmak için bir kez hatırlatma gösterilsin mi?",
+        "vi": "Hiện một lời nhắc để lại đánh giá sau một tuần?",
+        "el": "Να εμφανιστεί μία υπενθύμιση για αξιολόγηση μετά από μία εβδομάδα;"
       },
       "type": "choice",
       "recommended": "off",
@@ -248,7 +368,15 @@
             "it": "Attivo",
             "pt_br": "Ligado",
             "ru": "Вкл.",
-            "zh_cn": "开启"
+            "zh_cn": "开启",
+            "nl": "Aan",
+            "pl": "Wł.",
+            "id": "Aktif",
+            "ja": "オン",
+            "ko": "켜짐",
+            "tr": "Açık",
+            "vi": "Bật",
+            "el": "Ενεργό"
           },
           "set": {
             "config.yml:review-reminder.enabled": true
@@ -264,7 +392,15 @@
             "it": "Disattivo",
             "pt_br": "Desligado",
             "ru": "Выкл.",
-            "zh_cn": "关闭"
+            "zh_cn": "关闭",
+            "nl": "Uit",
+            "pl": "Wył.",
+            "id": "Nonaktif",
+            "ja": "オフ",
+            "ko": "꺼짐",
+            "tr": "Kapalı",
+            "vi": "Tắt",
+            "el": "Ανενεργό"
           },
           "set": {
             "config.yml:review-reminder.enabled": false
@@ -282,7 +418,15 @@
         "it": "Qual è il nome host pubblico del server dei pacchetti? Lascia vuoto per uso locale.",
         "pt_br": "Qual o nome público do servidor de pacotes? Deixe vazio para uso local.",
         "ru": "Какое публичное имя у сервера наборов ресурсов? Для локальной игры оставьте пустым.",
-        "zh_cn": "玩家应使用哪个公网主机名连接资源包服务器？仅本地使用时可留空。"
+        "zh_cn": "玩家应使用哪个公网主机名连接资源包服务器？仅本地使用时可留空。",
+        "nl": "Welke openbare hostnaam moeten spelers gebruiken voor de packserver van Core? Laat leeg voor lokaal gebruik.",
+        "pl": "Jakiej publicznej nazwy hosta mają używać gracze dla serwera paczek Core? Zostaw puste przy użyciu lokalnym.",
+        "id": "Nama host publik mana yang harus dipakai pemain untuk server pack Core? Kosongkan untuk penggunaan lokal.",
+        "ja": "プレイヤーが Core のパックサーバーに使う公開ホスト名は何ですか？ ローカル用なら空欄にしてください。",
+        "ko": "플레이어가 Core의 팩 서버에 접속할 때 쓸 공개 호스트 이름은 무엇인가요? 로컬에서만 쓰면 비워 두세요.",
+        "tr": "Oyuncular Core’un paket sunucusu için hangi herkese açık ana bilgisayar adını kullanmalı? Yerel kullanım için boş bırak.",
+        "vi": "Người chơi nên dùng tên máy chủ công khai nào cho máy chủ pack của Core? Để trống nếu chỉ dùng cục bộ.",
+        "el": "Ποιο δημόσιο όνομα κεντρικού υπολογιστή να χρησιμοποιούν οι παίκτες για τον διακομιστή πακέτων του Core; Άφησέ το κενό για τοπική χρήση."
       },
       "type": "text",
       "target": "config.yml:pack-public-address"

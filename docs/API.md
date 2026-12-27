@@ -926,7 +926,7 @@ language references such as `lang.ref("rankings.mined.label")`), `.order(Order.D
 | `DURATION_TICKS` | `0:01.000` for 20 ticks | Ticks as a time, like `DURATION_MILLIS` |
 | `DISTANCE_BLOCKS` | `850 m`, `1.25 km` / `1,25 km` | Kilometres from 1000 blocks |
 
-Separators follow the viewer's language: `de`, `es`, `it`, `pt_br` write `1.234,50`, `fr` and `ru` `1 234,50`, `en` and
+Separators follow the viewer's language: `de`, `es`, `nl`, `id`, `tr`, `vi`, `el`, `it`, `pt_br` write `1.234,50`, `fr`, `pl` and `ru` `1 234,50`, `en`, `ja`, `ko` and
 `zh_cn` `1,234.50`. `Format.format(value, language)` writes a value the same way for consumers that format themselves.
 
 **`RankingSource`**: `List<Row> top(int n)` (required; usually a lambda), optional `OptionalDouble value(UUID)` and
@@ -2615,6 +2615,8 @@ Since **0.50.0**, Core and the active Vystorm plugins also bundle French (`fr`),
 Select them with `/language fr`, `/language pt_br`, `/language it`, `/language ru`, or use `/language auto`
 to follow the Minecraft client. Regional locales use the existing fallback chain, including `pt_pt → pt_br`.
 Spanish (`es`, `/language es`) is bundled the same way; `es_es`, `es_mx` and other regional Spanish clients get it.
+Dutch (`nl`), Polish (`pl`), Indonesian (`id`), Japanese (`ja`), Korean (`ko`), Turkish (`tr`), Vietnamese (`vi`) and Greek (`el`)
+are bundled the same way (`/language nl`, `/language ja`, ...; `nl_be`, `ja_jp`, `el_gr` and other regional clients get them).
 
 **Files.** `src/main/resources/lang/en.yml` (required, final fallback), `lang/de.yml`, `lang/zh_cn.yml`, any
 `lang/<code>.yml`. Codes are Minecraft locale codes in lower case (`de`, `fr`, `zh_cn`, `zh_tw`, `pt_br`): a client

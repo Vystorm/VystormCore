@@ -20,7 +20,7 @@ import java.util.zip.ZipFile;
 interface LangResources {
     /** Probed when the jar cannot be listed. */
     List<String> COMMON = List.of("en", "de", "fr", "es", "it", "nl", "pl", "pt", "pt_br", "ru", "tr", "cs", "sv",
-            "da", "fi", "no", "hu", "uk", "ja", "ko", "zh_cn", "zh_tw");
+            "da", "fi", "no", "hu", "uk", "ja", "ko", "id", "vi", "el", "zh_cn", "zh_tw");
 
     Map<String, String> load();
 

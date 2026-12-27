@@ -1,0 +1,49 @@
+title: Vystorm Core
+permission: ''
+pages:
+  - title: Pierwsze kroki z /vmenu
+    text: |
+      1. Wpisz /vmenu na czacie.
+      2. Wybierz „Poradniki”.
+      3. Wybierz „<plugin name> · Przewodnik”, a potem temat.
+      4. „Wszystkie poradniki” wraca do listy wtyczek; stamtąd „Wróć do /vmenu” prowadzi do menu głównego.
+
+      Core ujednolica obsługę wtyczek Vystorm. Ekwipunki z prawdziwymi przedmiotami pozostają ekwipunkami; pola wprowadzania, potwierdzenia i przewodniki otwierają się jako okna dialogowe Minecrafta.
+  - title: Menu główne i menu ESC
+    text: |
+      Menu główne Vystorm można otworzyć na trzy sposoby:
+      1. /vmenu na czacie.
+      2. Naciśnij ESC i wybierz „Menu Vystorm”.
+      3. Klawisz szybkich akcji (przypisanie klawisza Minecrafta „Szybkie akcje”).
+
+      Menu główne układa wszystkie wtyczki w działy: Postać, Ekonomia, Społeczność, Świat i przygoda, Budowanie i technika, Poradniki oraz – dla adminów – Administracja. Dział pojawia się tylko wtedy, gdy jest coś, co możesz otworzyć.
+  - title: Ustawienia
+    text: |
+      Menu główne → „Ustawienia” lub /vsettings otwiera twoje osobiste ustawienia wszystkich wtyczek. Zmień wartości i naciśnij „Zapisz”; stosowane są tylko zmienione wartości.
+
+      Tu wybierzesz też język („Język”). „Automatycznie” podąża za językiem Minecrafta.
+
+      Admini widzą też „Ustawienia serwera”: konfigurację wtyczek. Zmiany obowiązują od razu na całym serwerze. /vsettings server otwiera je bezpośrednio.
+  - title: Jak znaleźć przewodniki
+    text: |
+      1. Otwórz /vmenu i wybierz „Poradniki”.
+      2. Wybierz „<plugin name> · Przewodnik”.
+      3. Wybierz temat. „Dalej” i „Wstecz” przewijają przewodnik; „Wszystkie tematy” wraca do przeglądu.
+
+      /vmenu tutorials otwiera kategorię poradników bezpośrednio; bezpośrednie klucze, takie jak /vmenu deepinventory:tutorial, nadal działają.
+
+      /vmenu list pokazuje dostępne klucze menu. Klucz można wpisać zaraz po /vmenu, np. /vmenu deepinventory:tutorial. Klawisz Tab pomaga wybrać.
+  - title: Korzystanie z okien dialogowych
+    text: |
+      Pola wprowadzania: wypełnij opisane pola i naciśnij „Zastosuj” lub pokazany przycisk akcji.
+      Potwierdzenia: przeczytaj cel i koszty, zanim potwierdzisz. „Anuluj” nie wykonuje akcji.
+      Przewodniki: przyciski tylko przewracają strony; nigdy niczego nie kupują, nie budują ani nie zmieniają.
+
+      Okna dialogowe wygasają po około minucie. Otwórz menu ponownie, jeśli stara odpowiedź nie jest już przyjmowana. Uprawnienia, zapasy lub cele, które w międzyczasie się zmieniły, też mogą unieważnić akcję.
+  - title: Gdy coś jest niedostępne
+    text: |
+      Jeśli brakuje pozycji, najpierw sprawdź /vmenu list. Wtyczka może być wyłączona albo brakuje ci uprawnienia.
+
+      Jeśli akcja zostanie odrzucona, przeczytaj komunikat na czacie i odpowiedni poradnik: często brakuje miejsca, salda, pełnej konfiguracji lub dostępu do celu.
+
+      Jeśli coś zmieniło się od otwarcia widoku, otwórz go ponownie. Jeśli błąd pozostaje, podaj zespołowi serwera wtyczkę, swoją akcję i dokładny komunikat.

@@ -201,7 +201,7 @@ class MenuBridgeCoreTest {
         Set<String> keys = en.getConfigurationSection("menu-addons").getKeys(true);
         for (String must : List.of("cmd.run", "cmd.option.global", "nav.next", "status.header", "switch.adapter", "addon.reloaded", "cmd.windows-switch", "usage-core", "toggle.title", "toggle.intro", "toggle.switched-on", "toggle.addon-badge"))
             assertTrue(keys.contains(must), must);
-        for (String language : List.of("de", "fr", "it", "pt_br", "ru", "zh_cn")) {
+        for (String language : List.of("de", "fr", "it", "pt_br", "ru", "zh_cn", "nl", "pl", "id", "ja", "ko", "tr", "vi", "el")) {
             YamlConfiguration other = bundle(language);
             assertEquals(keys, other.getConfigurationSection("menu-addons").getKeys(true), language);
             assertFalse(other.contains("switches.menu-bridge") || other.contains("switch-names.menu-bridge"), language + ": no global switch");

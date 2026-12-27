@@ -1,0 +1,49 @@
+title: Vystorm Core
+permission: ''
+pages:
+  - title: Bắt đầu với /vmenu
+    text: |
+      1. Gõ /vmenu trong chat.
+      2. Chọn "Hướng dẫn".
+      3. Chọn "<plugin name> · Hướng dẫn" rồi chọn một chủ đề.
+      4. "Tất cả hướng dẫn" đưa bạn về danh sách plugin; từ đó "Về /vmenu" dẫn tới menu chính.
+
+      Core thống nhất cách dùng các plugin Vystorm. Túi đồ chứa vật phẩm thật vẫn là túi đồ; ô nhập, xác nhận và hướng dẫn mở dưới dạng hộp thoại Minecraft.
+  - title: Menu chính và menu ESC
+    text: |
+      Có ba cách mở menu chính của Vystorm:
+      1. /vmenu trong chat.
+      2. Nhấn ESC và chọn "Menu Vystorm".
+      3. Phím thao tác nhanh (phím Minecraft "Thao tác nhanh").
+
+      Menu chính xếp mọi plugin vào các khu vực: Nhân vật, Kinh tế, Cộng đồng, Thế giới & phiêu lưu, Xây dựng & kỹ thuật, Hướng dẫn và – cho quản trị viên – Quản trị. Một khu vực chỉ hiện khi có thứ bạn được phép mở.
+  - title: Cài đặt
+    text: |
+      Menu chính → "Cài đặt" hoặc /vsettings mở cài đặt cá nhân của bạn cho mọi plugin. Đổi giá trị rồi nhấn "Lưu"; chỉ các giá trị đã đổi được áp dụng.
+
+      Ở đây bạn cũng chọn ngôn ngữ ("Ngôn ngữ"). "Tự động" theo ngôn ngữ Minecraft của bạn.
+
+      Quản trị viên còn thấy "Cài đặt máy chủ": cấu hình của các plugin. Thay đổi có hiệu lực ngay cho cả máy chủ. /vsettings server mở trực tiếp.
+  - title: Tìm hướng dẫn
+    text: |
+      1. Mở /vmenu và chọn "Hướng dẫn".
+      2. Chọn "<plugin name> · Hướng dẫn".
+      3. Chọn một chủ đề. "Tiếp" và "Quay lại" lật các trang hướng dẫn; "Tất cả chủ đề" trở về tổng quan.
+
+      /vmenu tutorials mở thẳng danh mục hướng dẫn; các khóa trực tiếp như /vmenu deepinventory:tutorial vẫn dùng được.
+
+      /vmenu list hiện các khóa menu có sẵn. Bạn có thể đặt một khóa ngay sau /vmenu, ví dụ /vmenu deepinventory:tutorial. Phím Tab giúp bạn chọn.
+  - title: Dùng hộp thoại
+    text: |
+      Ô nhập: điền các ô có nhãn rồi nhấn "Áp dụng" hoặc nút hành động được hiện.
+      Xác nhận: đọc đích và chi phí trước khi xác nhận. "Hủy" không chạy hành động.
+      Hướng dẫn: các nút chỉ lật trang; chúng không bao giờ mua, xây hay thay đổi gì.
+
+      Hộp thoại hết hạn sau khoảng một phút. Hãy mở lại menu nếu câu trả lời cũ không còn được chấp nhận. Quyền, hàng tồn hoặc đích đã thay đổi trong lúc đó cũng có thể làm hành động không hợp lệ.
+  - title: Khi có gì đó không khả dụng
+    text: |
+      Nếu thiếu một mục, hãy kiểm tra /vmenu list trước. Plugin có thể bị tắt hoặc bạn thiếu quyền.
+
+      Nếu một hành động bị từ chối, hãy đọc tin nhắn trong chat và hướng dẫn tương ứng: thường là thiếu chỗ, số dư, thiết lập đầy đủ hoặc quyền truy cập vào đích.
+
+      Nếu có gì thay đổi kể từ khi bạn mở chế độ xem, hãy mở lại. Nếu lỗi vẫn còn, hãy báo cho đội máy chủ plugin, hành động của bạn và tin nhắn chính xác.

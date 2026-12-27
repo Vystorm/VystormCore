@@ -1,0 +1,49 @@
+title: Vystorm Core
+permission: ''
+pages:
+  - title: Memulai dengan /vmenu
+    text: |
+      1. Ketik /vmenu di chat.
+      2. Pilih "Tutorial".
+      3. Pilih "<plugin name> · Panduan" lalu sebuah topik.
+      4. "Semua tutorial" membawamu kembali ke daftar plugin; dari sana "Kembali ke /vmenu" menuju menu utama.
+
+      Core menyatukan cara memakai plugin Vystorm. Inventaris berisi item asli tetap berupa inventaris; input, konfirmasi, dan panduan terbuka sebagai dialog Minecraft.
+  - title: Menu utama dan menu ESC
+    text: |
+      Ada tiga cara membuka menu utama Vystorm:
+      1. /vmenu di chat.
+      2. Tekan ESC dan pilih "Menu Vystorm".
+      3. Tombol aksi cepat (pengaturan tombol Minecraft "Aksi Cepat").
+
+      Menu utama mengelompokkan semua plugin ke dalam area: Karakter, Ekonomi, Komunitas, Dunia & petualangan, Bangunan & teknologi, Tutorial, dan – untuk admin – Administrasi. Sebuah area hanya muncul jika ada sesuatu yang boleh kamu buka.
+  - title: Pengaturan
+    text: |
+      Menu utama → "Pengaturan" atau /vsettings membuka pengaturan pribadimu untuk semua plugin. Ubah nilai lalu tekan "Simpan"; hanya nilai yang diubah yang diterapkan.
+
+      Di sini kamu juga memilih bahasamu ("Bahasa"). "Otomatis" mengikuti bahasa Minecraft-mu.
+
+      Admin juga melihat "Pengaturan server": konfigurasi plugin. Perubahan langsung berlaku untuk seluruh server. /vsettings server membukanya langsung.
+  - title: Menemukan panduan
+    text: |
+      1. Buka /vmenu dan pilih "Tutorial".
+      2. Pilih "<plugin name> · Panduan".
+      3. Pilih sebuah topik. "Berikutnya" dan "Kembali" membalik halaman panduan; "Semua topik" kembali ke ringkasan.
+
+      /vmenu tutorials membuka kategori tutorial langsung; kunci langsung seperti /vmenu deepinventory:tutorial tetap berfungsi.
+
+      /vmenu list menampilkan kunci menu yang tersedia. Kamu bisa menaruh kunci tepat setelah /vmenu, mis. /vmenu deepinventory:tutorial. Tombol Tab membantumu memilih.
+  - title: Memakai dialog
+    text: |
+      Input: isi kolom berlabel lalu tekan "Terapkan" atau tombol aksi yang ditampilkan.
+      Konfirmasi: baca target dan biayanya sebelum mengonfirmasi. "Batal" tidak menjalankan aksi.
+      Panduan: tombolnya hanya membalik halaman; tidak pernah membeli, membangun, atau mengubah apa pun.
+
+      Dialog kedaluwarsa setelah sekitar satu menit. Buka menu lagi jika jawaban lama tidak diterima lagi. Izin, stok, atau target yang berubah sementara itu juga dapat membuat aksi tidak valid.
+  - title: Saat sesuatu tidak tersedia
+    text: |
+      Jika sebuah entri hilang, periksa /vmenu list dulu. Plugin mungkin dinonaktifkan atau kamu tidak punya izinnya.
+
+      Jika sebuah aksi ditolak, baca pesan di chat dan tutorial yang sesuai: sering kali ruang, saldo, penyiapan lengkap, atau akses ke target kurang.
+
+      Jika sesuatu berubah sejak kamu membuka tampilannya, buka lagi. Jika kesalahan berlanjut, beri tahu tim server plugin, aksimu, dan pesan persisnya.

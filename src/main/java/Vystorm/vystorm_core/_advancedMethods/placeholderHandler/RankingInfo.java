@@ -75,7 +75,7 @@ public final class RankingInfo {
             int cut = code.indexOf('_');
             String base = cut < 0 ? code : code.substring(0, cut);
             return switch (base) {
-                case "de", "it", "pt", "es", "nl", "tr", "id" -> DOT_COMMA;
+                case "de", "it", "pt", "es", "nl", "tr", "id", "vi", "el" -> DOT_COMMA;
                 case "fr", "ru", "pl", "cs", "sk", "uk", "sv", "fi", "nb", "no" -> SPACE_COMMA;
                 default -> ENGLISH;
             };

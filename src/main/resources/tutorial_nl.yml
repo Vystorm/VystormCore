@@ -1,0 +1,49 @@
+title: Vystorm Core
+permission: ''
+pages:
+  - title: Aan de slag met /vmenu
+    text: |
+      1. Typ /vmenu in de chat.
+      2. Kies "Handleidingen".
+      3. Kies "<plugin name> · Gids" en dan een onderwerp.
+      4. "Alle handleidingen" brengt je terug naar de pluginlijst; vandaar leidt "Terug naar /vmenu" naar het hoofdmenu.
+
+      Core maakt het gebruik van de Vystorm-plugins eenduidig. Inventarissen met echte items blijven inventarissen; invoer, bevestigingen en gidsen openen als Minecraft-dialogen.
+  - title: Hoofdmenu en ESC-menu
+    text: |
+      Er zijn drie manieren om het Vystorm-hoofdmenu te openen:
+      1. /vmenu in de chat.
+      2. Druk op ESC en kies "Vystorm-menu".
+      3. De sneltoets voor snelle acties (Minecraft-toetsbinding "Snelle acties").
+
+      Het hoofdmenu sorteert alle plugins in gebieden: Personage, Economie, Gemeenschap, Wereld & avontuur, Bouwen & techniek, Handleidingen en – voor admins – Beheer. Een gebied verschijnt alleen als er iets is wat je mag openen.
+  - title: Instellingen
+    text: |
+      Hoofdmenu → "Instellingen" of /vsettings opent je persoonlijke instellingen van alle plugins. Wijzig waarden en druk op "Opslaan"; alleen gewijzigde waarden worden toegepast.
+
+      Hier kies je ook je taal ("Taal"). "Automatisch" volgt je Minecraft-taal.
+
+      Admins zien ook "Serverinstellingen": de configuratie van de plugins. Wijzigingen gelden direct voor de hele server. /vsettings server opent ze rechtstreeks.
+  - title: Gidsen vinden
+    text: |
+      1. Open /vmenu en kies "Handleidingen".
+      2. Kies "<plugin name> · Gids".
+      3. Kies een onderwerp. "Volgende" en "Terug" bladeren door de gids; "Alle onderwerpen" brengt je terug naar het overzicht.
+
+      /vmenu tutorials opent de handleidingcategorie direct; directe sleutels zoals /vmenu deepinventory:tutorial blijven werken.
+
+      /vmenu list toont de beschikbare menusleutels. Je kunt een sleutel direct achter /vmenu zetten, bijv. /vmenu deepinventory:tutorial. De Tab-toets helpt je kiezen.
+  - title: Dialogen gebruiken
+    text: |
+      Invoer: vul de velden met label in en druk op "Toepassen" of op de getoonde actieknop.
+      Bevestigingen: lees het doel en de kosten voordat je bevestigt. "Annuleren" voert de actie niet uit.
+      Gidsen: de knoppen bladeren alleen; ze kopen, bouwen of wijzigen nooit iets.
+
+      Dialogen verlopen na ongeveer een minuut. Open het menu opnieuw als een oud antwoord niet meer wordt geaccepteerd. Toestemmingen, voorraad of doelen die intussen zijn veranderd kunnen een actie ook ongeldig maken.
+  - title: Als iets niet beschikbaar is
+    text: |
+      Als een onderdeel ontbreekt, controleer dan eerst /vmenu list. Een plugin kan zijn uitgeschakeld of je mist de toestemming.
+
+      Als een actie wordt geweigerd, lees dan het bericht in de chat en de bijbehorende handleiding: vaak ontbreekt ruimte, saldo, een volledige setup of toegang tot het doel.
+
+      Als er iets is veranderd sinds je de weergave opende, open haar opnieuw. Blijft de fout, meld dan aan het serverteam de plugin, je actie en het exacte bericht.

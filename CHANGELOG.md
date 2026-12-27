@@ -1,3 +1,8 @@
+## 0.92.0 - 2026-12-27
+
+- New languages: Dutch, Polish, Indonesian, Japanese, Korean, Turkish, Vietnamese and Greek. All of Core's texts, the tutorial and the setup questions are translated, 16 languages in total. Players get the language of their Minecraft client automatically or pick one with `/language`; the language menu has flags for every one of them.
+- Rankings and placeholders write numbers the way Vietnamese and Greek players expect (1.234,5).
+
 ## 0.91.1 - 2026-12-26
 
 - Minecraft 26.4.1: snow is visible again. Winter Is Coming showed rain instead of snow on 26.4.1 servers, because Core only accepted 26.4 itself. Later patch releases of 26.2, 26.3 and 26.4 are now accepted as well.

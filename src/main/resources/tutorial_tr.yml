@@ -1,0 +1,49 @@
+title: Vystorm Core
+permission: ''
+pages:
+  - title: /vmenu ile başlarken
+    text: |
+      1. Sohbete /vmenu yaz.
+      2. "Eğitimler"i seç.
+      3. "<plugin name> · Rehber"i, sonra bir konu seç.
+      4. "Tüm eğitimler" seni eklenti listesine geri götürür; oradan "/vmenu’ya dön" ana menüye çıkar.
+
+      Core, Vystorm eklentilerinin kullanımını birleştirir. Gerçek eşyalar içeren envanterler envanter olarak kalır; girdiler, onaylar ve rehberler Minecraft iletişim kutuları olarak açılır.
+  - title: Ana menü ve ESC menüsü
+    text: |
+      Vystorm ana menüsünü açmanın üç yolu var:
+      1. Sohbette /vmenu.
+      2. ESC’ye bas ve "Vystorm Menüsü"nü seç.
+      3. Hızlı eylemler tuşu (Minecraft tuş atamasındaki "Hızlı Eylemler").
+
+      Ana menü tüm eklentileri alanlara ayırır: Karakter, Ekonomi, Topluluk, Dünya ve macera, Yapı ve teknik, Eğitimler ve – yöneticiler için – Yönetim. Bir alan yalnızca açabileceğin bir şey varsa görünür.
+  - title: Ayarlar
+    text: |
+      Ana menü → "Ayarlar" veya /vsettings tüm eklentilerin kişisel ayarlarını açar. Değerleri değiştir ve "Kaydet"e bas; yalnızca değişen değerler uygulanır.
+
+      Burada dilini de seçebilirsin ("Dil"). "Otomatik", Minecraft dilini izler.
+
+      Yöneticiler ayrıca "Sunucu ayarları"nı görür: eklentilerin yapılandırması. Değişiklikler tüm sunucuda hemen geçerli olur. /vsettings server onları doğrudan açar.
+  - title: Rehberleri bulma
+    text: |
+      1. /vmenu aç ve "Eğitimler"i seç.
+      2. "<plugin name> · Rehber"i seç.
+      3. Bir konu seç. "İleri" ve "Geri" rehberin sayfalarını çevirir; "Tüm konular" genel bakışa döner.
+
+      /vmenu tutorials eğitim kategorisini doğrudan açar; /vmenu deepinventory:tutorial gibi doğrudan anahtarlar çalışmaya devam eder.
+
+      /vmenu list mevcut menü anahtarlarını gösterir. Bir anahtarı doğrudan /vmenu’nun ardına yazabilirsin, örn. /vmenu deepinventory:tutorial. Tab tuşu seçmene yardım eder.
+  - title: İletişim kutularını kullanma
+    text: |
+      Girdiler: etiketli alanları doldur ve "Uygula"ya ya da gösterilen eylem düğmesine bas.
+      Onaylar: onaylamadan önce hedefi ve maliyetleri oku. "İptal" eylemi çalıştırmaz.
+      Rehberler: düğmeler yalnızca sayfa çevirir; hiçbir şey satın almaz, inşa etmez veya değiştirmez.
+
+      İletişim kutuları yaklaşık bir dakika sonra sona erer. Eski bir yanıt artık kabul edilmiyorsa menüyü yeniden aç. Bu arada değişen izinler, stok veya hedefler de bir eylemi geçersiz kılabilir.
+  - title: Bir şey kullanılamadığında
+    text: |
+      Bir girdi eksikse önce /vmenu list komutuna bak. Bir eklenti devre dışı olabilir ya da iznin olmayabilir.
+
+      Bir eylem reddedilirse sohbetteki iletiyi ve ilgili eğitimi oku: çoğu zaman yer, bakiye, tam bir kurulum veya hedefe erişim eksiktir.
+
+      Görünümü açtığından beri bir şey değiştiyse yeniden aç. Hata sürerse sunucu ekibine eklentiyi, eylemini ve tam iletiyi bildir.
