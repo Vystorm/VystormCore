@@ -1,3 +1,7 @@
+## 0.92.1 - 2027-01-01
+
+- HTML screens no longer fill the console: the renderer's own timing and stylesheet lines ("TIME: parse stylesheets", "Matcher created with ... selectors") showed up as warnings for every page. Only real warnings and errors from the renderer are logged now.
+
 ## 0.92.0 - 2026-12-27
 
 - New languages: Dutch, Polish, Indonesian, Japanese, Korean, Turkish, Vietnamese and Greek. All of Core's texts, the tutorial and the setup questions are translated, 16 languages in total. Players get the language of their Minecraft client automatically or pick one with `/language`; the language menu has flags for every one of them.

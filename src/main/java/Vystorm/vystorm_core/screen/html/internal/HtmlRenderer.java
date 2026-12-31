@@ -67,6 +67,11 @@ public class HtmlRenderer {
     });
     private static volatile byte[] regular, bold, oblique;
 
+    static {
+        // The renderer's default logger prints every timing to standard error, which the console shows as warnings.
+        HtmlLog.install(java.util.logging.Logger.getLogger("Vystorm HTML"));
+    }
+
     /** Renders {@code html} (HTML5; malformed markup is repaired) with extra {@code css} at {@code widthPx}. */
     public HtmlFrame render(String html, String css, HtmlAssets assets, int widthPx, Limits limits) throws HtmlRenderException {
         if (html == null) throw new HtmlRenderException("invalid: no document");
